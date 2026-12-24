@@ -70,9 +70,9 @@ func TestInboxListOpenAndMarkRead(t *testing.T) {
 	}
 	h.key("esc")
 
-	h.key("R") // toggle back to unread: the queued change is dropped
+	h.key("x") // toggle back to unread: the queued change is dropped
 	if n, _ := st.UnreadNotifications(ctx); n != 2 {
-		t.Fatalf("unread = %d after R", n)
+		t.Fatalf("unread = %d after x", n)
 	}
 	if ops, _ := st.ListOps(ctx); len(ops) != 0 {
 		t.Fatalf("ops after toggling back %+v", ops)
@@ -81,7 +81,7 @@ func TestInboxListOpenAndMarkRead(t *testing.T) {
 		t.Fatal("selection should stay on the notification")
 	}
 
-	h.key("space", "Y") // all read
+	h.byName("inbox_read_all")
 	if n, _ := st.UnreadNotifications(ctx); n != 0 {
 		t.Fatalf("unread = %d after mark all", n)
 	}
@@ -106,9 +106,10 @@ func TestInboxUnavailableShowsRecentWithNotice(t *testing.T) {
 	if c := h.m.list.cursor; c >= 0 && h.m.list.rows[c].note {
 		t.Fatal("the notice must not take the cursor")
 	}
-	h.key("space", "R")
-	if !strings.Contains(h.m.status, "使えません") {
-		t.Fatalf("inbox actions should not be available in recent updates: %q", h.m.status)
+	for _, id := range []string{"inbox_read", "inbox_read_all"} {
+		if h.offers(id) {
+			t.Fatalf("%s should not be available in recent updates", id)
+		}
 	}
 }
 
@@ -133,9 +134,9 @@ func TestInboxUncachedTaskAndReadOnly(t *testing.T) {
 	if ops, _ := st.ListOps(ctx); len(ops) != 0 {
 		t.Fatalf("nothing should be queued while marking is refused: %+v", ops)
 	}
-	h.key("esc", "R") // what the user asks for is tried (Asana may allow it again)
+	h.key("esc", "x") // what the user asks for is tried (Asana may allow it again)
 	if ops, _ := st.ListOps(ctx); len(ops) != 1 {
-		t.Fatalf("R should queue the change: %+v", ops)
+		t.Fatalf("x should queue the change: %+v", ops)
 	}
 }
 
@@ -149,7 +150,7 @@ func TestInboxFooterAndReminderText(t *testing.T) {
 	}
 	h.key("h", "j", "l")
 	foot := h.footer()
-	for _, want := range []string{"enter 詳細", "R 既読/未読", "すべて既読"} {
+	for _, want := range []string{"enter 開く", "x 既読", "V 印"} {
 		if !strings.Contains(foot, want) {
 			t.Errorf("the inbox footer lacks %q:\n%s", want, foot)
 		}

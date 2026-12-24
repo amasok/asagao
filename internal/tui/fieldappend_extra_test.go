@@ -47,7 +47,7 @@ func TestFieldExtraStatusHasNoRawEscape(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.openPlacedDetail("t1", itemCustomField, "PR")
-	h.key("+")
+	h.appendTo("PR")
 	h.typeText("x")
 	if raw := h.m.render(); strings.Contains(raw, "\x1b[2Jevil") || strings.Contains(raw, "\x07") {
 		t.Fatalf("the prompt shows a raw escape")
@@ -70,7 +70,7 @@ func TestFieldExtraAppendOverLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.openPlacedDetail("t1", itemCustomField, "PR")
-	h.key("+")
+	h.appendTo("PR")
 	h.typeText("bbbbb")
 	h.key("enter")
 	if n := len(h.ops()); n != 0 {

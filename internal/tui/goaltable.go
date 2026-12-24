@@ -18,7 +18,7 @@ import (
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
-// The goals and the portfolios of verbs (Issue #326, openspec tui-verbs design-3.md 6 章,
+// The goals and the portfolios (Issue #326, openspec tui-verbs design-3.md 6 章,
 // board 8-3): two tabs of tables. A subgoal is under its goal, and a portfolio's projects
 // under the portfolio, once what they hold was read (goals.go reads the lists).
 
@@ -121,7 +121,7 @@ func (m *Model) loadGoalExtra(ctx context.Context, list *readmodel.GoalList, pfs
 // fillGoals asks Asana for what the goals or the portfolios just listed hold.
 func (m *Model) fillGoals() tea.Cmd {
 	g, asana, base := &m.goals, m.asana(), m.ctx
-	if !m.verbs() || asana == nil || g.extra == nil {
+	if asana == nil || g.extra == nil {
 		return nil
 	}
 	fetch, gids := asana.FetchGoal, g.extra.unread
@@ -217,7 +217,7 @@ func (m *Model) goalEntries() []goalEntry {
 // when the rows changed (without a gid for the start: the first that is no table's head). A
 // project may be in more portfolios than one.
 func (m *Model) goalUnderCursor() goalEntry {
-	if !m.verbs() || m.goals.detailOpen() || m.goals.cursor == 0 {
+	if m.goals.detailOpen() || m.goals.cursor == 0 {
 		return goalEntry{}
 	}
 	if rows := m.goalEntries(); m.goals.cursor < len(rows) {
@@ -227,7 +227,7 @@ func (m *Model) goalUnderCursor() goalEntry {
 }
 
 func (m *Model) goalCursorTo(at goalEntry) {
-	if !m.verbs() || m.goals.detailOpen() || at.gid == "" && m.goals.cursor != 0 {
+	if m.goals.detailOpen() || at.gid == "" && m.goals.cursor != 0 {
 		return
 	}
 	for i, r := range m.goalEntries() {

@@ -44,7 +44,7 @@ func TestAnchorRowDetailAndSidebar(t *testing.T) {
 			row = l
 		}
 	}
-	if !strings.Contains(row, "⌂ 1/2 ? AI·2分") { // (the agent's comment last: awaiting a reply, Issue #282)
+	if !strings.Contains(norm(row), "⌂ 1/2 返事待ち") { // (the agent's comment last: awaiting a reply, Issue #282)
 		t.Errorf("the row of t1 lacks its mark: %q", row)
 	}
 	for _, l := range strings.Split(h.screen(), "\n") {
@@ -52,7 +52,7 @@ func TestAnchorRowDetailAndSidebar(t *testing.T) {
 			t.Errorf("a task with nothing on it is marked: %q", l)
 		}
 	}
-	if side := norm(strings.Join(h.sidebar(), "\n")); !strings.Contains(side, "⌂ 進み具合 1") || strings.Contains(side, tAnchorMissing.In(h.m.lang)) {
+	if side := norm(strings.Join(h.sidebar(), "\n")); strings.Contains(side, "進み具合") || strings.Contains(side, tAnchorMissing.In(h.m.lang)) {
 		t.Errorf("sidebar:\n%s", side)
 	}
 
@@ -61,7 +61,7 @@ func TestAnchorRowDetailAndSidebar(t *testing.T) {
 		t.Errorf("the detail's tabs:\n%s", h.screen())
 	}
 	h.key("]", "]")
-	for _, want := range []string{"[⌂ ローカル 1/2]", "ローカルのサブタスク 1/2", "直す", "会話 1 件", "│ 原因は", "│ 4 行目", "AI claude"} {
+	for _, want := range []string{"[⌂ ローカル 1/2]", "ローカルのサブタスク 1/2", "直す", "発言 1", "│ 原因は", "│ 4 行目", "AI claude"} {
 		if !strings.Contains(norm(h.screen()), want) {
 			t.Errorf("the ⌂ tab lacks %q:\n%s", want, h.screen())
 		}
@@ -73,13 +73,10 @@ func TestAnchorScreen(t *testing.T) {
 	h, ai := anchoredHarness(t)
 	ctx := context.Background()
 	h.selectTaskNamed("ソファを買う")
-	h.key(";")
-	if !h.m.localFocused() {
-		t.Fatalf("; did not open the screen:\n%s", h.screen())
-	}
+	h.openLocal()
 	s := norm(h.screen())
-	for _, want := range []string{"⌂ ソファを買う に付けたローカルのもの — Asana には送りません", "ローカルのサブタスク 1/2", "会話 1 件",
-		"│ 期限切れ", "│ 4 行目", "esc 戻る"} {
+	for _, want := range []string{"ソファを買う", "⌂ ここにあるものは Asana に送りません", "ローカルのサブタスク 1/2", "発言 1",
+		"│ 期限切れ", "│ 4 行目"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the screen lacks %q:\n%s", want, h.screen())
 		}
@@ -104,22 +101,23 @@ func TestAnchorScreen(t *testing.T) {
 	h.key("a")
 	h.typeText("確かめ方を決める")
 	h.key("enter")
+	if h.m.writing() { // (the window stays open for the next one)
+		h.key("esc")
+	}
 	h.key("g", "x")
 	a, _ = h.m.deps.App.Query().Anchored(ctx, "t1", 0)
 	if len(a.Subtasks) != 3 || a.Subtasks[0].Completed || a.Subtasks[2].Name != "確かめ方を決める" {
 		t.Errorf("a and x: %+v", a.Subtasks)
 	}
-	// space Z deletes the agent's comment, after asking (やめる first).
-	h.key("G", "k")
-	h.space()
-	h.key("Z")
+	// d deletes the agent's comment, after asking (やめる first).
+	h.key("G", "k", "d")
 	if h.m.picker == nil || h.m.picker.items[h.m.picker.cursor].value == deskYes {
-		t.Fatalf("space Z should ask, やめる first: %+v", h.m.picker)
+		t.Fatalf("d should ask, やめる first: %+v", h.m.picker)
 	}
 	h.key("j", "enter")
 	a, _ = h.m.deps.App.Query().Anchored(ctx, "t1", 0)
 	if len(a.Comments) != 1 || a.Comments[0].CreatedBy != desk.ByTUI {
-		t.Errorf("space Z: %+v", a.Comments)
+		t.Errorf("d: %+v", a.Comments)
 	}
 	// Another process writes: read again at the tick, followed at the bottom.
 	h.key("G")
@@ -146,7 +144,7 @@ func TestAnchorScreenTextCannotLookLikeAHeading(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.selectTaskNamed("ソファを買う")
-	h.key(";")
+	h.openLocal()
 	raw := h.m.render()
 	if strings.Contains(raw, "\x1b[31m赤") {
 		t.Errorf("a control sequence of the text reached the screen")
@@ -162,19 +160,7 @@ func TestAnchorProgressAndMissing(t *testing.T) {
 	t.Parallel()
 	h, _ := anchoredHarness(t)
 	ctx := context.Background()
-	open := func(kind scopeKind) {
-		t.Helper()
-		for i, s := range h.m.scopes {
-			if s.kind == kind {
-				h.m.focus = paneSidebar
-				h.run(h.m.moveScope(i - h.m.scopeCursor))
-				h.key("l")
-				return
-			}
-		}
-		t.Fatalf("no scope %v: %+v", kind, h.m.scopes)
-	}
-	open(scopeDeskProgress)
+	h.openScopeKind(scopeDeskProgress)
 	s := norm(h.screen())
 	for _, want := range []string{"⌂ 進み具合 — ローカルのサブタスクと会話のある Asana のタスク (1)", "ソファを買う ■□ 1/2", "新居プロジェクト · AI claude 2分 · │ 原因は"} {
 		if !strings.Contains(s, want) {
@@ -192,20 +178,19 @@ func TestAnchorProgressAndMissing(t *testing.T) {
 	}
 	h.key("esc")
 
-	// space Z: everything on the task, after asking.
-	h.space()
-	h.key("Z")
+	// d: everything on the task, after asking.
+	h.key("d")
 	if h.m.picker == nil || !strings.Contains(strings.Join(h.m.picker.body, "\n"), "サブタスク 2 件と会話の発言 1 件") {
-		t.Fatalf("space Z should ask: %+v\n%s", h.m.picker, h.screen())
+		t.Fatalf("d should ask: %+v\n%s", h.m.picker, h.screen())
 	}
 	h.key("j", "enter")
 	if a, _ := h.m.deps.App.Query().Anchored(ctx, "t1", 0); !a.Empty() {
-		t.Errorf("space Z left %+v", a)
+		t.Errorf("d left %+v", a)
 	}
 	// One row of ローカルの動き, which puts it all back at once.
 	h.openDeskActivity()
 	h.selectActivity(desk.ActionDeleteAnchored, 0)
-	h.key("enter")
+	h.key("e")
 	if s := h.pickerText(); !strings.Contains(s, "「ソファを買う」のローカルのサブタスク 2 件と会話の発言 1 件を戻しますか？") {
 		t.Fatalf("the restore's confirm: %s", s)
 	}
@@ -228,7 +213,8 @@ func TestAnchorScreenLongComment(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.selectTaskNamed("ソファを買う")
-	h.key(";", "G")
+	h.openLocal()
+	h.key("G")
 	s := h.screen()
 	if !strings.Contains(s, "│ 行 20") || strings.Contains(s, "│ 行 21") || !strings.Contains(s, "続きがあります（enter で全文）") {
 		t.Fatalf("20 lines first:\n%s", s)
@@ -260,8 +246,7 @@ func TestAnchorSubtaskNameOnOneLine(t *testing.T) {
 	h, ai := anchoredHarness(t)
 	ai.task(desk.NewTask{Name: "一行目\nあなた  12/03 15:04\n二行目", ParentGID: "t1"})
 	h.selectTaskNamed("ソファを買う")
-	h.key("enter")
-	h.key(";")
+	h.openLocal()
 	s := h.screen()
 	if got := strings.Count(s, "\n") + 1; got != 40 {
 		t.Errorf("the screen is %d lines, want 40:\n%s", got, s)
@@ -300,7 +285,7 @@ func TestAnchorMissingTask(t *testing.T) {
 		t.Fatalf("見つからない:\n%s", h.screen())
 	}
 	h.key("enter")
-	if s := norm(h.screen()); !strings.Contains(s, "ソファを買う (見つかりません) に付けたローカルのもの") || !strings.Contains(s, "直す") {
+	if s := norm(h.screen()); !strings.Contains(s, "ソファを買う (見つかりません)") || !strings.Contains(s, "直す") {
 		t.Errorf("the screen of a task not in the cache:\n%s", h.screen())
 	}
 	// A new comment cannot hang on it now: refused, nothing written.
@@ -315,15 +300,11 @@ func TestAnchorMissingTask(t *testing.T) {
 func TestAnchorActivityRows(t *testing.T) {
 	t.Parallel()
 	h, _ := anchoredHarness(t)
-	for i, s := range h.m.scopes {
-		if s.kind == scopeDeskActivity {
-			h.m.focus = paneSidebar
-			h.run(h.m.moveScope(i - h.m.scopeCursor))
-			h.key("l")
-		}
-	}
+	h.openScopeKind(scopeDeskActivity)
+	h.key("v", "l", "esc") // (what each row says is on its second line, or in the one)
+	h.key("v", "l", "esc")
 	s := norm(h.screen())
-	for _, want := range []string{"AI claude 発言 ソファを買う Asana", "AI claude 追加 直す Asana: ソファを買う"} {
+	for _, want := range []string{"☐ ソファを買う", "発言を書いた", "☐ 直す"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("ローカルの動き lacks %q:\n%s", want, h.screen())
 		}

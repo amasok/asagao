@@ -44,7 +44,7 @@ func cardFieldHarness(t *testing.T) (*harness, *store.Store) {
 	t.Helper()
 	st := cardFieldStore(t)
 	h := projectHarness(t, st, nil)
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.boardActive() {
 		t.Fatal("board should be active")
 	}
@@ -169,7 +169,7 @@ func TestCardFieldsChooseAndReset(t *testing.T) {
 	if got := t1.fields(); got != "[高]" {
 		t.Fatalf("not chosen: %q, want [高]", got)
 	}
-	h.key(`"`)
+	h.key("v", "p")
 	if h.m.picker == nil || h.m.picker.kind != pickCardFields {
 		t.Fatalf("no chooser: %v", h.m.status)
 	}
@@ -247,7 +247,7 @@ func TestCardFieldsGoneField(t *testing.T) {
 	if got := h.taskByGID("t1").fields(); got != "見積:3" {
 		t.Fatalf("got %q", got)
 	}
-	h.key(`"`)
+	h.key("v", "p")
 	h.cursorToCardField("field:103")
 	h.key("enter")
 	if got := storedCardFields(t, st, "p1"); got != storedChoice(withWords("102", "103")...) {
@@ -396,13 +396,13 @@ func TestCardFieldsGitHub(t *testing.T) {
 	t.Parallel()
 	h, st, _ := newGitHubHarness(t, 160, 40)
 	h.openGitHubProject("amasok/1")
-	h.key("v")
+	h.key("v", "v")
 	h.m.board.lines = false
 	item := h.taskByGID("gh:PVTI_1")
 	if got := item.fields(); got != "" {
 		t.Fatalf("not chosen: %q", got)
 	}
-	h.key(`"`)
+	h.key("v", "p")
 	if h.m.picker == nil || h.m.picker.kind != pickCardFields {
 		t.Fatalf("no chooser: %s", h.m.status)
 	}
@@ -425,8 +425,8 @@ func TestCardFieldsGitHub(t *testing.T) {
 	if got := storedCardFields(t, st, "gh:PVT_1"); got != storedChoice(withWords("F_E", "F_S")...) {
 		t.Fatalf("stored %s", got)
 	}
-	h.m.picker = nil
-	if s := h.screen(); !strings.Contains(s, "見積もり:3") {
+	h.key("q")
+	if s := h.screen(); !strings.Contains(s, "見積もり:3 Todo") {
 		t.Errorf("framed card lacks the field:\n%s", s)
 	}
 	h.m.board.lines = true
@@ -494,20 +494,20 @@ func TestCardFieldsLocalProjectAndWidth(t *testing.T) {
 func TestCardFieldsOnTheList(t *testing.T) {
 	t.Parallel()
 	h, _ := cardFieldHarness(t)
-	h.key("v") // back to the list
+	h.key("v", "v") // back to the list
 	if h.m.boardActive() {
 		t.Fatal("board still active")
 	}
-	h.key(`"`)
+	h.key("v", "p")
 	if h.m.picker == nil || h.m.picker.kind != pickCardFields {
 		t.Fatalf("no chooser on the list: %q", h.m.status)
 	}
-	h.key("esc")
+	h.key("esc", "esc")
 	h.key("h", "g") // My Tasks
 	if h.m.currentProject() != "" {
 		t.Fatalf("at %q", h.m.currentProject())
 	}
-	h.key("l", `"`)
+	h.key("l", "v", "p")
 	if h.m.picker != nil && h.m.picker.kind == pickCardFields {
 		t.Fatal("chooser on My Tasks")
 	}
@@ -524,7 +524,7 @@ func TestCardFieldsOnTheList(t *testing.T) {
 func TestCardFieldsToggleOrder(t *testing.T) {
 	t.Parallel()
 	h, st := cardFieldHarness(t)
-	h.key(`"`)
+	h.key("v", "p")
 	h.cursorToCardField("due")
 	h.key("enter")
 	if got := storedCardFields(t, st, "p1"); got != storedChoice("assignee", "tags", "field:101") {
@@ -548,7 +548,7 @@ func TestCardFieldsToggleOrder(t *testing.T) {
 func TestCardFieldsOrderKeys(t *testing.T) {
 	t.Parallel()
 	h, st := cardFieldHarness(t)
-	h.key(`"`)
+	h.key("v", "p")
 	h.cursorToCardField("field:101")
 	h.key("K")
 	if got := h.checkedCardFields(); !slices.Equal(got, []string{"assignee", "due", "field:101", "tags"}) {
@@ -647,7 +647,7 @@ func TestCardFieldsBoardShows(t *testing.T) {
 	t.Parallel()
 	st := viewsStore(t)
 	h := viewsHarness(t, st, viewsFile(t))
-	h.key("v")
+	h.key("v", "v")
 	h.m.board.lines = false
 	card := func() string {
 		for _, r := range h.m.list.rows {
@@ -662,11 +662,11 @@ func TestCardFieldsBoardShows(t *testing.T) {
 		t.Fatal("no 501")
 		return ""
 	}
-	if c := card(); !strings.Contains(c, "@Me") || !strings.Contains(c, "11/20") || !strings.Contains(c, "急ぎ") {
+	if c := card(); !strings.Contains(c, "· Me") || !strings.Contains(c, "11/20") || !strings.Contains(c, "急ぎ") {
 		t.Fatalf("default card:\n%s", c)
 	}
 	h.run(h.m.setCardFields("1001", cardChoice{items: []string{"due", "tags"}}))
-	if c := card(); strings.Contains(c, "@Me") || !strings.Contains(c, "11/20") {
+	if c := card(); strings.Contains(c, "Me") || !strings.Contains(c, "11/20") {
 		t.Fatalf("without the assignee:\n%s", c)
 	}
 	h.run(h.m.setCardFields("1001", cardChoice{items: []string{"assignee", "due"}}))
@@ -674,7 +674,7 @@ func TestCardFieldsBoardShows(t *testing.T) {
 		t.Fatalf("without the tags:\n%s", c)
 	}
 	h.run(h.m.setCardFields("1001", cardChoice{items: []string{"assignee", "field:3001"}}))
-	if c := card(); strings.Contains(c, "11/20") || !strings.Contains(c, "[高]") {
+	if c := card(); strings.Contains(c, "11/20") || !strings.Contains(c, "高") {
 		t.Fatalf("without the due date:\n%s", c)
 	}
 	h.m.board.lines = true

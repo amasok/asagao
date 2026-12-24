@@ -83,7 +83,7 @@ func TestApprovalVerbsSecondKeyWaits(t *testing.T) {
 	}
 }
 
-// The keys classic has here do nothing in verbs but say where they went.
+// The keys the tab had before v0.20.0 do nothing but say where they went.
 func TestApprovalVerbsMovedKeys(t *testing.T) {
 	t.Parallel()
 	h, st := waitingJa(t, 160, 40)

@@ -303,6 +303,7 @@ When putting task lists or details in notes or shared places (other agents, issu
 | The owner of a GitHub item's project (`project.owner`) | Empty for a personal project (an organization's is kept); a personal project's draft loses its link (`permalink_url`) too |
 
 - **What is left**: the text of descriptions and comments, and task names (names and mentions inside the text too). Nothing but the fields that stand for people is changed, so account names in an attachment's `local_path` (a path in your home) or in GitHub repositories and URLs (of issues and pull requests) are left too. To hide those, do not hand over the text.
+- Taking a request (the CLI's `agent take --redact`, `redact: true` of MCP's `take_agent_request`) redacts only the fields of the material that stand for people. Names in the user's question and in the turns so far are left as they are.
 - The name at the start of a copied comment is redacted only for comments copied by asagao v0.5.0 or later. Those copied by earlier versions keep the name, as their writer was not kept apart from the text (copy the task again to have it redacted). A comment whose leading name was edited is left as it is.
 - Not with lists grouped by assignee (the CLI's `--group-by assignee`, MCP's `group_by: "assignee"`; also two levels where either is the assignee, such as `assignee,Priority` or `section,assignee`). In a list grouped in two levels, the tasks in the second level's groups are redacted too.
 

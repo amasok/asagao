@@ -37,13 +37,11 @@ func TestBulkCompleteAsksThenQueuesEachTask(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.markRows("t2", "t3")
-	if s := h.screen(); !strings.Contains(s, "印 2 件") || strings.Count(s, "●") != 2 {
+	if s := h.screen(); !strings.Contains(s, "印 2 件") || strings.Count(s, markPicked) != 2 {
 		t.Fatalf("marks should be shown:\n%s", s)
 	}
 	h.key("x")
-	if f := h.footer(); !strings.Contains(f, "2 件を完了にします (y/n)") {
-		t.Fatalf("should ask first, footer=%q", f)
-	}
+	h.wantAsk("2 件を済みにしますか", 2, 0)
 	if ops := h.ops(); len(ops) != 0 {
 		t.Fatalf("nothing should be written before y: %+v", ops)
 	}
@@ -96,9 +94,7 @@ func TestBulkReopenWhenAllCompleted(t *testing.T) {
 	h.chooseFilter(filterCompleted)
 	h.markRows("t5")
 	h.key("x")
-	if !strings.Contains(h.footer(), "1 件を未完了に戻します") {
-		t.Fatalf("footer=%q", h.footer())
-	}
+	h.wantAsk("1 件を未完了に戻しますか", 1, 0)
 	h.key("y")
 	if d, _ := storeOf(h.m).GetTask(context.Background(), "t5"); d.Completed {
 		t.Fatal("t5 should be reopened")
@@ -169,14 +165,12 @@ func TestBulkMoveContinuesPastAFailure(t *testing.T) {
 	if _, err := storeOf(h.m).DeleteGoneTasks(context.Background(), []string{"t3"}); err != nil {
 		t.Fatal(err)
 	}
-	h.key("m")
-	if s := h.screen(); !strings.Contains(s, "3 件の移動先のセクション") {
-		t.Fatalf("section picker for the marked tasks:\n%s", s)
+	h.key("m", "m")
+	if p := h.m.picker; p == nil || p.kind != pickSection || len(p.bulk) != 3 {
+		t.Fatalf("section picker for the marked tasks: %+v\n%s", p, h.screen())
 	}
 	h.key("g", "enter") // 家具: t1 is already there
-	if !strings.Contains(h.footer(), "2 件を「家具」に移動します") {
-		t.Fatalf("tasks already in the section are left out, footer=%q", h.footer())
-	}
+	h.wantAsk("家具 へ移しますか", 2, 1)
 	h.key("y")
 	f := h.footer()
 	if !strings.Contains(f, "1 件を「家具」に移動しました") || !strings.Contains(f, "1 件は変更できませんでした") {
@@ -195,8 +189,8 @@ func TestBulkMoveNothingToDo(t *testing.T) {
 	t.Parallel()
 	h := projectHarness(t, fixtureStore(t), nil)
 	h.markRows("t2", "t3")
-	h.key("m", "j", "enter") // 手続き: both are there
-	if h.m.bulkAsk != nil || !strings.Contains(h.footer(), "すべてすでに「手続き」にあります") {
+	h.key("m", "m", "j", "enter") // 手続き: both are there
+	if h.m.bulkAsk != nil || !strings.Contains(h.footer(), "2 件ともその値です") {
 		t.Fatalf("footer=%q", h.footer())
 	}
 }
@@ -205,7 +199,7 @@ func TestBulkAssignee(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.markRows("t2", "t3")
-	h.key("@")
+	h.key("s", "a")
 	p := h.m.picker
 	if p == nil || p.bulk == nil || !strings.Contains(p.title, "2 件の担当者") {
 		t.Fatalf("assignee picker for the marked tasks: %+v", p)
@@ -216,9 +210,7 @@ func TestBulkAssignee(t *testing.T) {
 		}
 	}
 	h.key("enter")
-	if !strings.Contains(h.footer(), "2 件の担当者を Partner にします") {
-		t.Fatalf("footer=%q", h.footer())
-	}
+	h.wantAsk("担当者を Partner に変えますか", 2, 0)
 	h.key("y")
 	for _, gid := range []string{"t2", "t3"} {
 		d, _ := storeOf(h.m).GetTask(context.Background(), gid)
@@ -232,7 +224,7 @@ func TestBulkDuePickerAndPrompt(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.markRows("t2", "t3")
-	h.key(" ", "d")
+	h.key("s", "s")
 	if p := h.m.picker; p == nil || p.bulk == nil {
 		t.Fatalf("due picker for the marked tasks: %+v", p)
 	}
@@ -244,18 +236,14 @@ func TestBulkDuePickerAndPrompt(t *testing.T) {
 		}
 	}
 
-	if !reflectKeys(h.m.list.marked, "t2", "t3") {
-		t.Fatalf("the marks stay after a change: %v", h.m.list.marked)
+	if len(h.m.list.marked) != 0 {
+		t.Fatalf("the marks go after a change: %v", h.m.list.marked)
 	}
-	h.key(" ", "d", "G", "k", "enter") // 日付を入力…
-	if h.m.prompt.mode != promptDue {
-		t.Fatal("should prompt for the date")
-	}
+	h.markRows("t2", "t3")
+	h.typeDue()
 	h.typeText("2026-12-01")
 	h.key("enter")
-	if !strings.Contains(h.footer(), "2 件の期日を") {
-		t.Fatalf("footer=%q", h.footer())
-	}
+	h.wantAsk("期日を ", 2, 0)
 	h.key("y")
 	for _, gid := range []string{"t2", "t3"} {
 		if d, _ := storeOf(h.m).GetTask(context.Background(), gid); d.DueOn != "2026-12-01" {
@@ -273,7 +261,7 @@ func TestBulkOnlyInList(t *testing.T) {
 	t.Parallel()
 	h := projectHarness(t, fixtureStore(t), nil)
 	h.markRows("t2", "t3")
-	h.key("v") // board
+	h.key("v", "v") // board
 	if len(h.m.markedTasks()) != 0 {
 		t.Fatal("marks must not act on the board")
 	}
@@ -295,9 +283,7 @@ func TestBulkQuestionFollowsTheList(t *testing.T) {
 	h.markRows("t1", "t2", "t3")
 	h.key("x")
 	h.dropFromList("t3")
-	if !strings.Contains(h.footer(), "2 件を完了にします (y/n)") {
-		t.Fatalf("the question should count the tasks still shown, footer=%q", h.footer())
-	}
+	h.wantAsk("件を済みにしますか", 2, 0) // the tasks still shown
 	h.dropFromList("t1")
 	h.dropFromList("t2")
 	if h.m.bulkAsk != nil || !strings.Contains(h.footer(), "見えなくなった") {
@@ -310,7 +296,7 @@ func TestBulkQuestionFollowsTheList(t *testing.T) {
 
 	h = newHarness(t, 140, 30)
 	h.markRows("t2", "t3")
-	h.key("@")
+	h.key("s", "a")
 	h.dropFromList("t3")
 	if p := h.m.picker; p == nil || !strings.Contains(p.title, "1 件の担当者") {
 		t.Fatalf("picker title should count the tasks still shown: %+v", p)
@@ -337,7 +323,8 @@ func TestBulkDatePromptEscForgetsTasks(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 140, 30)
 	h.markRows("t2", "t3")
-	h.key(" ", "d", "G", "k", "enter", "esc")
+	h.typeDue()
+	h.key("esc")
 	if h.m.prompt.bulkDue != nil {
 		t.Fatalf("esc should forget the bulk date prompt: %+v", h.m.prompt.bulkDue)
 	}

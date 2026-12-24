@@ -61,8 +61,7 @@ func TestAttackViewOverwriteKeepsMissingValues(t *testing.T) {
 	}
 	// unchanged grouping, changed filter
 	h.chooseFilter(filterAll)
-	h.key("`")
-	h.pickLabel("上書き")
+	h.overwriteChosen()
 	v, _ := viewNamed(loadedViews(t, f), "古い")
 	for _, want := range []string{"9999", "消えたタグ"} {
 		if !slices.Contains(v.Tags, want) {
@@ -94,8 +93,7 @@ func TestAttackViewOverwriteChangedGroupingIsWritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.run(h.m.loadTasks())
-	h.key("`")
-	h.pickLabel("上書き")
+	h.overwriteChosen()
 	v, _ := viewNamed(loadedViews(t, f), "古い")
 	if v.GroupBy != "field:3001" {
 		t.Fatalf("group_by %q", v.GroupBy)
@@ -116,15 +114,14 @@ func TestAttackViewOverwriteKeepsMeWhenUnknown(t *testing.T) {
 		t.Fatalf("me put in without a gid: %+v", h.m.list.assigneeFilters)
 	}
 	h.chooseFilter(filterAll)
-	h.key("`")
-	h.pickLabel("上書き")
+	h.overwriteChosen()
 	v, _ := viewNamed(loadedViews(t, f), "自分")
 	if !slices.Contains(v.Assignees, "me") {
 		t.Fatalf("me lost: %+v (status %q)", v, h.m.status)
 	}
 }
 
-// --- 2. the CLI changes the file between the picker and the choice ---
+// --- 2. the CLI changes the file between the question and the answer ---
 
 func TestAttackViewOverwriteAfterCLIRemoved(t *testing.T) {
 	t.Parallel()
@@ -136,11 +133,12 @@ func TestAttackViewOverwriteAfterCLIRemoved(t *testing.T) {
 	h := viewsHarness(t, st, f)
 	h.key("1")
 	h.chooseFilter(filterOverdue)
-	h.key("`")
+	h.toViewFrame("A")
+	h.key("enter")
 	if err := (appViews(f)).Remove("1001", "A"); err != nil {
 		t.Fatal(err)
 	}
-	h.pickLabel("上書き")
+	h.key("y")
 	vs := loadedViews(t, f)
 	if _, ok := viewNamed(vs, "A"); ok {
 		t.Fatalf("overwrite remade the removed view: %+v", vs)
@@ -160,13 +158,14 @@ func TestAttackViewOverwriteAfterCLIChanged(t *testing.T) {
 	h := viewsHarness(t, st, f)
 	h.key("1")
 	h.chooseFilter(filterOverdue)
-	h.key("`")
+	h.toViewFrame("A")
+	h.key("enter")
 	if err := f.UpdateViews(func(vs []readmodel.SavedView) ([]readmodel.SavedView, error) {
 		return append(vs, readmodel.SavedView{Project: "1001", Name: "C", Mode: "calendar"}), nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	h.pickLabel("上書き")
+	h.key("y")
 	vs := loadedViews(t, f)
 	if _, ok := viewNamed(vs, "C"); !ok || len(vs) != 2 {
 		t.Fatalf("the CLI's view was lost: %+v", vs)
@@ -184,9 +183,8 @@ func TestAttackViewDeleteAfterCLIRemoved(t *testing.T) {
 		readmodel.SavedView{Project: "1001", Name: "B", Mode: "board"},
 	)
 	h := viewsHarness(t, st, f)
-	h.key("`")
-	h.pickLabel("ビューを削除")
-	h.pickLabel("2 B")
+	h.toViewFrame("B")
+	h.key("d")
 	if err := (appViews(f)).Remove("1001", "B"); err != nil {
 		t.Fatal(err)
 	}
@@ -205,8 +203,8 @@ func TestAttackViewSaveNameTakenMeanwhile(t *testing.T) {
 	st := viewsStore(t)
 	f := viewsFile(t)
 	h := viewsHarness(t, st, f)
-	h.key("`")
-	h.pickLabel("新しいビューとして保存")
+	h.toViewFrame("")
+	h.key("enter")
 	h.typeText("同名")
 	other := readmodel.SavedView{Project: "1001", Name: "同名", Mode: "calendar"}
 	if err := f.SaveViews([]readmodel.SavedView{other}); err != nil {
@@ -217,11 +215,11 @@ func TestAttackViewSaveNameTakenMeanwhile(t *testing.T) {
 	if len(vs) != 1 || vs[0].Mode != "calendar" {
 		t.Fatalf("written over the CLI's view: %+v", vs)
 	}
-	if h.m.prompt.mode != promptViewName {
-		t.Fatalf("prompt not back (mode %v, status %q)", h.m.prompt.mode, h.m.status)
+	if h.m.act == nil || h.m.act.show.frame == nil { // the name again, to change it
+		t.Fatalf("the frame is closed (status %q)", h.m.status)
 	}
-	if h.m.prompt.input.Value() != "同名" || h.m.status == "" {
-		t.Fatalf("value %q status %q", h.m.prompt.input.Value(), h.m.status)
+	if f := h.m.act.show.frame; !f.naming || f.saving || f.name != "同名" || h.m.status == "" {
+		t.Fatalf("frame %+v status %q", f, h.m.status)
 	}
 }
 
@@ -230,8 +228,8 @@ func TestAttackViewSave21st(t *testing.T) {
 	st := viewsStore(t)
 	f := viewsFile(t)
 	h := viewsHarness(t, st, f)
-	h.key("`")
-	h.pickLabel("新しいビューとして保存")
+	h.toViewFrame("")
+	h.key("enter")
 	h.typeText("21")
 	var vs []readmodel.SavedView
 	for i := 0; i < 20; i++ {
@@ -244,8 +242,8 @@ func TestAttackViewSave21st(t *testing.T) {
 	if got := loadedViews(t, f); len(got) != 20 {
 		t.Fatalf("%d views", len(got))
 	}
-	if h.m.prompt.mode != promptViewName {
-		t.Fatalf("prompt not back: %v status %q", h.m.prompt.mode, h.m.status)
+	if h.m.act == nil || h.m.act.show.frame == nil || !h.m.act.show.frame.naming || h.m.act.show.frame.name != "21" {
+		t.Fatalf("the name is not back: %+v status %q", h.m.act, h.m.status)
 	}
 }
 
@@ -269,16 +267,18 @@ func TestAttackViewBrokenFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 			h := viewsHarness(t, st, f)
-			if h.m.headerHeight() != 1 || h.m.viewTabsShown() {
-				t.Fatal("tabs of a broken file")
+			h.key("v")
+			if hasCtrlChar(strings.ReplaceAll(h.screen(), "\n", "")) {
+				t.Fatalf("control characters in the window")
 			}
-			h.key("`")
-			if h.m.picker != nil || h.m.status == "" {
-				t.Fatalf("picker %+v status %q", h.m.picker, h.m.status)
+			h.key("s")
+			if h.m.act == nil || h.m.act.show.frame != nil || h.m.status == "" {
+				t.Fatalf("window %+v status %q", h.m.act, h.m.status)
 			}
 			if hasCtrlChar(h.m.status) {
 				t.Fatalf("control characters in status %q", h.m.status)
 			}
+			h.key("esc")
 			h.key("1")
 			if hasCtrlChar(h.m.status) || !strings.Contains(h.m.status, "ビューを読み込めませんでした") {
 				t.Fatalf("status %q", h.m.status)
@@ -303,29 +303,26 @@ func TestAttackViewBrokenFiles(t *testing.T) {
 	}
 }
 
-// --- 4. which tab is lit ---
+// --- 4. which view is said to be shown ---
 
-func litTabs(s string) int { return strings.Count(s, "[") }
-
-func TestAttackViewTwinsOneLit(t *testing.T) {
+func TestAttackViewTwinsOneShown(t *testing.T) {
 	t.Parallel()
 	st := viewsStore(t)
 	same := readmodel.SavedView{Project: "1001", Mode: "board", Status: "all"}
 	a, b, c := same, same, same
 	a.Name, b.Name, c.Name = "A", "B", "C"
 	h := viewsHarness(t, st, viewsFile(t, a, b, c))
-	if n := litTabs(ansi.Strip(h.m.renderViewTabs())); n != 0 {
-		t.Fatalf("lit before anything: %d", n)
+	if s := h.m.headView(); s != "" {
+		t.Fatalf("%q before anything", s)
 	}
 	h.key("2")
-	tabs := ansi.Strip(h.m.renderViewTabs())
-	if litTabs(tabs) != 1 || !strings.Contains(tabs, "[2 B]") {
-		t.Fatalf("tabs %q", tabs)
+	if s := h.m.headView(); s != "2 B" {
+		t.Fatalf("%q", s)
 	}
-	// the chosen one stays lit though the first twin is the same
+	// the chosen one stays though the first twin is the same
 	h.key("3")
-	if tabs = ansi.Strip(h.m.renderViewTabs()); litTabs(tabs) != 1 || !strings.Contains(tabs, "[3 C]") {
-		t.Fatalf("tabs %q", tabs)
+	if s := h.m.headView(); s != "3 C" {
+		t.Fatalf("%q", s)
 	}
 }
 
@@ -339,32 +336,27 @@ func TestAttackViewNoStarRightAfterSwitchByNamesAndMe(t *testing.T) {
 	h := viewsHarness(t, st, f)
 	for _, d := range []string{"1", "2", "1"} {
 		h.key(d)
-		if tabs := ansi.Strip(h.m.renderViewTabs()); strings.Contains(tabs, "*") || litTabs(tabs) != 1 {
-			t.Fatalf("after %s: %q", d, tabs)
+		if s := h.m.headView(); !strings.HasPrefix(s, d+" ") || h.viewChanged() {
+			t.Fatalf("after %s: %q", d, s)
 		}
 	}
 	// f, v change it: *; the same digit goes back
 	h.chooseFilter(filterAll)
-	if tabs := ansi.Strip(h.m.renderViewTabs()); !strings.Contains(tabs, "1 名前*]") {
-		t.Fatalf("no * after f: %q", tabs)
+	if s := h.m.headView(); s != "1 名前*" {
+		t.Fatalf("no * after f: %q", s)
 	}
 	h.key("1")
-	if tabs := ansi.Strip(h.m.renderViewTabs()); strings.Contains(tabs, "*") {
-		t.Fatalf("* after going back: %q", tabs)
+	if h.viewChanged() {
+		t.Fatalf("* after going back: %q", h.m.headView())
 	}
-	h.key("v")
-	if tabs := ansi.Strip(h.m.renderViewTabs()); !strings.Contains(tabs, "*") {
-		t.Fatalf("no * after v: %q", tabs)
+	h.key("v", "v")
+	if !h.viewChanged() {
+		t.Fatalf("no * after v: %q", h.m.headView())
 	}
 	h.key("1")
-	if tabs := ansi.Strip(h.m.renderViewTabs()); strings.Contains(tabs, "*") {
-		t.Fatalf("* after going back: %q", tabs)
+	if h.viewChanged() {
+		t.Fatalf("* after going back: %q", h.m.headView())
 	}
-	h.key("|")
-	if h.m.picker == nil {
-		t.Fatal("no | picker")
-	}
-	h.key("esc")
 	// tag order does not matter
 	h.m.list.tagFilters = []namedGID{h.m.list.tagFilters[1], h.m.list.tagFilters[0]}
 	if _, dirty := h.m.activeView(); dirty {
@@ -385,10 +377,7 @@ func TestAttackViewDeleteKeepsStateAndGrouping(t *testing.T) {
 	h.key("1")
 	ctx := context.Background()
 	// delete the other one: grouping and state stay A's
-	h.key("`")
-	h.pickLabel("ビューを削除")
-	h.pickLabel("2 B")
-	h.pickLabel("削除する")
+	h.deleteViewNamed("B")
 	if raw, _ := st.GroupBy(ctx, "1001"); raw != "assignee" {
 		t.Fatalf("grouping memory %q", raw)
 	}
@@ -399,10 +388,7 @@ func TestAttackViewDeleteKeepsStateAndGrouping(t *testing.T) {
 		t.Fatalf("active %d dirty %v", i, dirty)
 	}
 	// delete the current one: nothing is lit, the state and the memory stay
-	h.key("`")
-	h.pickLabel("ビューを削除")
-	h.pickLabel("1 A")
-	h.pickLabel("削除する")
+	h.deleteViewNamed("A")
 	if raw, _ := st.GroupBy(ctx, "1001"); raw != "assignee" {
 		t.Fatalf("grouping memory %q", raw)
 	}
@@ -412,8 +398,8 @@ func TestAttackViewDeleteKeepsStateAndGrouping(t *testing.T) {
 	if len(loadedViews(t, f)) != 0 {
 		t.Fatal("not deleted")
 	}
-	if h.m.headerHeight() != 1 {
-		t.Fatal("tabs with no views")
+	if s := h.m.headView(); s != "" {
+		t.Fatalf("%q with no views", s)
 	}
 }
 
@@ -426,15 +412,12 @@ func TestAttackViewDeleteCurrentLightsNothing(t *testing.T) {
 	)
 	h := viewsHarness(t, st, f)
 	h.key("1")
-	h.key("`")
-	h.pickLabel("ビューを削除")
-	h.pickLabel("1 A")
-	h.pickLabel("削除する")
+	h.deleteViewNamed("A")
 	if i, _ := h.m.activeView(); i != -1 {
 		t.Fatalf("active %d after deleting the current view", i)
 	}
-	if tabs := ansi.Strip(h.m.renderViewTabs()); litTabs(tabs) != 0 {
-		t.Fatalf("tabs %q", tabs)
+	if s := h.m.headView(); s != "" {
+		t.Fatalf("header %q", s)
 	}
 }
 
@@ -446,15 +429,15 @@ func TestAttackViewDeletedChoiceForgotten(t *testing.T) {
 	f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A", Status: "all"})
 	h := viewsHarness(t, st, f)
 	h.key("1")
-	h.key("`")
-	h.pickLabel("ビューを削除")
-	h.pickLabel("1 A")
-	h.pickLabel("削除する")
+	h.deleteViewNamed("A")
 	if err := f.SaveViews([]readmodel.SavedView{{Project: "1001", Name: "A", Mode: "board"}}); err != nil {
 		t.Fatal(err)
 	}
-	h.key("`")
+	h.key("v") // (reads them again)
 	h.key("esc")
+	if len(h.m.viewsHere()) != 1 {
+		t.Fatal("the new view is not read")
+	}
 	if i, _ := h.m.activeView(); i != -1 {
 		t.Fatalf("a new view of the deleted one's name is current: %d", i)
 	}
@@ -480,13 +463,13 @@ func TestAttackViewKeysNoClash(t *testing.T) {
 				owners[s] = a.id
 			}
 		}
-		if owners["`"] != "views" {
-			t.Errorf("mode %v: ` is %q", mode, owners["`"])
+		if owners["v"] != "show_as" {
+			t.Errorf("mode %v: v is %q", mode, owners["v"])
 		}
 	}
-	// the board's 0 and $, and { } \ are not views'
+	// the board's 0 and $, and { } are not views'
 	h.m.mode = viewBoard
-	for _, k := range []string{"0", "$", "{", "}", "\\"} {
+	for _, k := range []string{"0", "$", "{", "}"} {
 		before := h.m.vw.chosen
 		h.key(k)
 		if len(before) != 0 || len(h.m.vw.chosen) != 0 {
@@ -530,9 +513,14 @@ func TestAttackViewDigitsInOtherPanes(t *testing.T) {
 		h.key("enter", "1")
 		chosen(h, "detail")
 	})
+	t.Run("window", func(t *testing.T) { // (1 is the list there)
+		h := viewsHarness(t, st, f)
+		h.key("v", "1")
+		chosen(h, "window")
+	})
 	t.Run("picker", func(t *testing.T) {
 		h := viewsHarness(t, st, f)
-		h.key("`", "1")
+		h.key("v", "g", "1")
 		chosen(h, "picker")
 	})
 	t.Run("search input", func(t *testing.T) {
@@ -543,14 +531,13 @@ func TestAttackViewDigitsInOtherPanes(t *testing.T) {
 			t.Fatalf("the digit did not reach the input: %q", h.m.search.input.Value())
 		}
 	})
-	t.Run("prompt", func(t *testing.T) {
+	t.Run("name", func(t *testing.T) {
 		h := viewsHarness(t, st, f)
-		h.key("`")
-		h.pickLabel("新しいビューとして保存")
-		h.key("1")
-		chosen(h, "prompt")
-		if h.m.prompt.input.Value() != "1" {
-			t.Fatalf("the digit did not reach the prompt: %q", h.m.prompt.input.Value())
+		h.toViewFrame("")
+		h.key("enter", "1")
+		chosen(h, "name")
+		if got := h.m.act.show.frame.name; got != "1" {
+			t.Fatalf("the digit did not reach the name: %q", got)
 		}
 	})
 	t.Run("help", func(t *testing.T) {
@@ -568,26 +555,27 @@ func TestAttackViewNotInMyTasks(t *testing.T) {
 	if h.m.viewsReady() {
 		t.Fatal("views ready in My Tasks")
 	}
-	if a, ok := mustAvailable(h.m, "`"); ok {
-		t.Fatalf("` in the menu in My Tasks: %+v", a.id)
+	if slices.ContainsFunc(h.m.available(), func(a action) bool { return a.id == "views" }) {
+		t.Fatal("views offered in My Tasks")
 	}
-	if h.m.headerHeight() != 1 {
-		t.Fatal("tabs in My Tasks")
+	if s := h.m.headView(); s != "" {
+		t.Fatalf("%q in My Tasks", s)
 	}
 	h.key("1")
 	if !strings.Contains(h.m.status, "プロジェクトで使えます") {
 		t.Fatalf("status %q", h.m.status)
 	}
-	h.m.status = ""
-	h.key("`")
-	if h.m.picker != nil {
-		t.Fatal("picker in My Tasks")
+	h.key("v", "s")
+	if h.m.act == nil || h.m.act.show.frame != nil {
+		t.Fatal("the frame in My Tasks")
 	}
 }
 
 // --- 7. layout ---
 
-func TestAttackViewTabsNeverWiderThanScreen(t *testing.T) {
+// The views in the window of v are one line of it, the one chosen in brackets, and the
+// header with its name is no wider than the screen.
+func TestAttackViewNamesNeverWiderThanScreen(t *testing.T) {
 	t.Parallel()
 	var vs []readmodel.SavedView
 	names := []string{"とても長い名前のビューその一", "B", "日本語の名前", "D", "EEEEEEEEEEEEEEEEEEEE", "F", "G", "H", "I", "J", "K", "L"}
@@ -603,52 +591,21 @@ func TestAttackViewTabsNeverWiderThanScreen(t *testing.T) {
 				h.send(tea.WindowSizeMsg{Width: w, Height: 30})
 				for d := 1; d <= 9; d++ {
 					h.key(fmt.Sprint(d))
-					s := ansi.Strip(h.m.renderViewTabs())
+					screenFits(t, h.screen(), w, 30, fmt.Sprintf("width %d view %d", w, d))
+					h.key("v")
+					h.m.act.show.view = d - 1
+					s := ansi.Strip(h.m.viewsLabel(h.m.viewsHere(), true))
 					if ansi.StringWidth(s) > w || strings.Contains(s, "\n") {
-						t.Fatalf("width %d digit %d: %d columns: %q", w, d, ansi.StringWidth(s), s)
+						t.Fatalf("width %d view %d: %d columns: %q", w, d, ansi.StringWidth(s), s)
 					}
 					if w >= 20 && !strings.Contains(s, fmt.Sprintf("[%d ", d)) {
-						t.Fatalf("width %d: the lit tab %d is not visible: %q", w, d, s)
+						t.Fatalf("width %d: the view %d is not visible: %q", w, d, s)
 					}
+					screenFits(t, h.screen(), w, 30, fmt.Sprintf("width %d view %d: window", w, d))
+					h.key("esc")
 				}
 			}
 		})
-	}
-}
-
-func TestAttackViewTabsHintAndArrows(t *testing.T) {
-	t.Parallel()
-	st := viewsStore(t)
-	h := viewsHarness(t, st, viewsFile(t,
-		readmodel.SavedView{Project: "1001", Name: "A", Status: "all"},
-		readmodel.SavedView{Project: "1001", Name: "B", Mode: "board"}))
-	if s := ansi.Strip(h.m.renderViewTabs()); !strings.Contains(s, "` ビュー") || strings.ContainsAny(s, "‹›") {
-		t.Fatalf("wide: %q", s)
-	}
-	// tabs fit, the hint does not
-	h.send(tea.WindowSizeMsg{Width: 16, Height: 30})
-	if s := ansi.Strip(h.m.renderViewTabs()); strings.Contains(s, "ビュー") || ansi.StringWidth(s) > 16 || !strings.Contains(s, "1 A") || !strings.Contains(s, "2 B") {
-		t.Fatalf("narrow: %q", s)
-	}
-}
-
-func TestAttackViewHeaderHeightWithoutViews(t *testing.T) {
-	t.Parallel()
-	st := viewsStore(t)
-	h := viewsHarness(t, st, viewsFile(t, readmodel.SavedView{Project: "1002", Name: "実家のビュー"}))
-	if h.m.headerHeight() != 1 || h.m.renderViewTabs() != "" {
-		t.Fatal("tabs in a project without views")
-	}
-	before := len(strings.Split(h.screen(), "\n"))
-	if before != 30 {
-		t.Fatalf("lines %d", before)
-	}
-	h.openProject("1002")
-	if h.m.headerHeight() != 2 {
-		t.Fatal("no tabs in 実家")
-	}
-	if n := len(strings.Split(h.screen(), "\n")); n != 30 {
-		t.Fatalf("lines with tabs %d", n)
 	}
 }
 
@@ -661,7 +618,7 @@ func TestAttackViewScreensFitHeight(t *testing.T) {
 				t.Parallel()
 				st := viewsStore(t)
 				f := viewsFile(t, readmodel.SavedView{Project: "1001", Name: "A", Status: "all"}, readmodel.SavedView{Project: "1001", Name: "B", Mode: "board"})
-				for _, extra := range []string{"", "?", "!", "space", "`"} {
+				for _, extra := range []string{"", "?", "!", "space", "v"} {
 					name := fmt.Sprintf("%dx%d mode %v %q", w, hgt, mode, extra)
 					h := viewsHarness(t, st, f)
 					h.send(tea.WindowSizeMsg{Width: w, Height: hgt})
@@ -673,9 +630,6 @@ func TestAttackViewScreensFitHeight(t *testing.T) {
 					case "":
 					default:
 						h.key(extra)
-					}
-					if h.m.headerHeight() != 2 && extra == "" {
-						t.Fatalf("%s: no tabs", name)
 					}
 					screenFits(t, h.screen(), w, hgt, name)
 				}
@@ -731,8 +685,8 @@ func TestAttackViewLoadedAfterMovingIsDropped(t *testing.T) {
 	if h.m.list.filter != filterOpen || len(h.m.vw.chosen) != 0 {
 		t.Fatalf("the old project's view was put into 実家: filter %v chosen %v", h.m.list.filter, h.m.vw.chosen)
 	}
-	if got := h.m.viewsHere(); len(got) != 0 || h.m.viewTabsShown() {
-		t.Fatalf("tabs of the old project: %+v", got)
+	if got := h.m.viewsHere(); len(got) != 0 || h.m.headView() != "" {
+		t.Fatalf("views of the old project: %+v", got)
 	}
 	for _, c := range cmds {
 		h.run(c)

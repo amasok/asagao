@@ -498,7 +498,7 @@ func (m *Model) statusChoices() choices {
 	return c
 }
 
-// statusName is a status as the window and the header of verbs write it.
+// statusName is a status as the window and the header write it.
 func (m *Model) statusName(f filterMode) string {
 	switch f {
 	case filterDueWeek:
@@ -540,7 +540,7 @@ func (m *Model) filterStatus(f filterMode) tea.Cmd {
 	return m.filtered(true)
 }
 
-// filterBy makes the choice value of the classic chooser of f.
+// filterBy narrows the list by value (chooseFilter) and reads the counts of the window again.
 func (m *Model) filterBy(value string) tea.Cmd {
 	return tea.Batch(m.chooseFilter(value), m.loadFilter())
 }
@@ -631,20 +631,9 @@ func (m *Model) fieldOfChosen(p *picker, item pickerItem) {
 	m.showFieldFilterPickerOf(opts, item.value)
 }
 
-// openFilter is the action filter and its kin: in classic their own chooser, in verbs the
-// window on their heading.
-func openFilter(at string, classic func(*Model) tea.Cmd) func(*Model) tea.Cmd {
-	return inWindow(func(m *Model) tea.Cmd { return m.openFilterWindow(at) }, classic)
-}
-
-// inWindow runs window in verbs and classic in classic.
-func inWindow(window, classic func(*Model) tea.Cmd) func(*Model) tea.Cmd {
-	return func(m *Model) tea.Cmd {
-		if m.verbs() {
-			return window(m)
-		}
-		return classic(m)
-	}
+// openFilter is the action filter and its kin: the window on their heading.
+func openFilter(at string) func(*Model) tea.Cmd {
+	return func(m *Model) tea.Cmd { return m.openFilterWindow(at) }
 }
 
 // --- taking everything off ---

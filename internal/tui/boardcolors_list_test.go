@@ -89,7 +89,7 @@ func TestCardLineColors(t *testing.T) {
 	if !strings.HasPrefix(plain, "☐ ◆ 初回リリース [高]") || strings.Contains(plain, "リリース ◆") {
 		t.Errorf("milestone card line: %q", plain)
 	}
-	if !strings.Contains(line, gold) || !strings.Contains(line, m.st.due.Render(due)) || !strings.Contains(line, m.st.dim.Render(" [高]")) {
+	if !strings.Contains(line, gold) || !strings.Contains(line, m.st.dim.Render(due)) || !strings.Contains(line, m.st.dim.Render(" [高]")) {
 		t.Errorf("milestone card line colors: %q", line)
 	}
 	if got := ansi.StringWidth(plain); got != 40 {

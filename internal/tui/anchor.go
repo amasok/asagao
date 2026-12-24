@@ -12,7 +12,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
-	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -78,11 +77,8 @@ func (m *Model) anchorMark(a readmodel.DeskAnchorSummary) string {
 	if a.Subtasks > 0 {
 		text = fmt.Sprintf("%s %d/%d", markLocal, a.Done, a.Subtasks)
 	}
-	if a.AwaitingReply && m.verbs() { // (the chip 返事待ち says it: verbChips)
+	if a.AwaitingReply { // (the chip 返事待ち says it: taskChips)
 		return text
-	}
-	if a.AwaitingReply { // its thread awaits the user's reply: "? AI·2分", when the agent asked (Issue #282)
-		return text + " " + m.awaitingAgo(a.AwaitingAt)
 	}
 	if who, _ := deskWho(m.lang, &readmodel.TaskSummary{ChangedBy: a.LastBy, ChangedAt: a.LastAt}, m.deps.Now()); who != "" {
 		text += " " + who
@@ -119,60 +115,6 @@ func subtaskCount(subs []readmodel.TaskSummary) string {
 		}
 	}
 	return fmt.Sprintf("%d/%d", done, len(subs))
-}
-
-// anchorWho is who wrote or changed something local-only, on one line, in the local color
-// when it was an agent.
-func (m *Model) anchorWho(by string) string {
-	who := format.ThreadWho(m.lang, by)
-	if desk.IsAI(by) {
-		return m.st.localText.Render(who)
-	}
-	return who
-}
-
-// anchorSubtaskLine is a local subtask in w columns: its check and name, and who changed
-// it last and when on the right (the time with ago).
-func (m *Model) anchorSubtaskLine(s readmodel.TaskSummary, w int, selected, focused bool) string {
-	check := markOpen
-	if s.Completed {
-		check = markDone
-	}
-	right := format.ThreadWho(m.lang, s.ChangedBy)
-	if at, err := time.Parse(time.RFC3339Nano, s.ChangedAt); err == nil && s.ChangedBy != desk.ByTUI {
-		right += " " + shortAgo(m.lang, at, m.deps.Now())
-	}
-	if s.NumSubtasks > 0 {
-		right = fmt.Sprintf("%s%d  ", markSubtasks, s.NumSubtasks) + right
-	}
-	nameW := max(4, w-2-ansi.StringWidth(check)-1-ansi.StringWidth(right)-1)
-	name := padRight(ansi.Truncate(s.Name, nameW, "…"), nameW)
-	plain := "  " + check + " " + name + " " + right
-	if selected {
-		return m.highlight(plain, w, true, focused)
-	}
-	if s.Completed {
-		name = m.st.done.Render(name)
-	}
-	return "  " + check + " " + name + " " + m.st.dim.Render(right)
-}
-
-// anchorCommentHeading is the heading line of a thread comment: who wrote it and when.
-func (m *Model) anchorCommentHeading(c readmodel.DeskCommentRow, w int, selected bool) string {
-	when := format.ThreadWhen(c.CreatedAt, m.deps.Now().Location())
-	sent := format.ThreadSent(m.lang, c.SendState(), c.SentAt, c.SentBy, m.deps.Now().Location()) // (段 4)
-	if selected {
-		left := format.ThreadWho(m.lang, c.CreatedBy) + "  " + when
-		if sent != "" {
-			left += strings.Repeat(" ", max(2, w-ansi.StringWidth(left)-ansi.StringWidth(sent))) + sent
-		}
-		return m.highlight(left, w, true, true)
-	}
-	left := m.anchorWho(c.CreatedBy) + "  " + m.st.dim.Render(when)
-	if sent != "" {
-		left += strings.Repeat(" ", max(2, w-ansi.StringWidth(left)-ansi.StringWidth(sent))) + m.st.dim.Render(sent)
-	}
-	return ansi.Truncate(left, w, "…")
 }
 
 // anchorTextLines are the lines of a thread comment's text in w columns, each starting
@@ -243,7 +185,6 @@ type anchorScreen struct {
 	full      string // the comment shown whole (enter); the others show anchorTextShown lines
 	follow    bool   // the last item is selected: a new comment is followed
 	want      string // what was just written here, to select once it is read ("": nothing)
-	space     bool   // space was pressed: Z deletes
 }
 
 type anchorLoadedMsg struct {
@@ -450,7 +391,7 @@ func (m *Model) localVerb(id string) (tea.Cmd, bool) {
 		if s != nil {
 			return m.toggleAnchorSubtask(*s), true
 		}
-		if c != nil && m.verbs() { // no reply needed (waiting.go)
+		if c != nil { // no reply needed (waiting.go)
 			return m.waiveHere(*c), true
 		}
 		return none()
@@ -472,12 +413,9 @@ func (m *Model) localVerb(id string) (tea.Cmd, bool) {
 		return m.confirmAnchorDelete(), true
 	case "move_to", "move":
 		switch {
-		case s != nil && m.verbs():
-			return m.showAct(&actWindow{kind: windowMove, tasks: []readmodel.TaskSummary{m.anchorSubtask(*s)}, inDetail: true, hung: true, startOK: true}), true
 		case s != nil:
-			m.openAnchorMove(*s)
-			return nil, true
-		case c != nil && m.verbs():
+			return m.showAct(&actWindow{kind: windowMove, tasks: []readmodel.TaskSummary{m.anchorSubtask(*s)}, inDetail: true, hung: true, startOK: true}), true
+		case c != nil:
 			return m.startCommentSend(*c), true
 		}
 		return none()
@@ -585,16 +523,8 @@ func (m *Model) anchorItemGID(i int) string {
 
 func (m *Model) anchorSelectedGID() string { return m.anchorItemGID(m.anchorView.cursor) }
 
-func (m *Model) anchorTitle() string {
-	v, l := &m.anchorView, m.lang
-	name := v.name
-	if v.loaded && !v.found {
-		name += " " + tAnchorMissingMark.In(l)
-	}
-	return markLocal + " " + tAnchorTitle.F(l, name) + " — " + tDeskNotSent.In(l)
-}
-
-// anchorLines are the lines of the ⌂ tab in w columns, and the line each item starts on.
+// anchorLines are the lines of the ⌂ tab in w columns (board 7-4), and the line each item
+// starts on.
 func (m *Model) anchorLines(w int) ([]string, []int) {
 	v, l := &m.anchorView, m.lang
 	var lines []string
@@ -605,50 +535,7 @@ func (m *Model) anchorLines(w int) ([]string, []int) {
 	if !m.localShown() || !v.loaded {
 		return append(lines, m.st.dim.Render(tLoading.In(l))), nil
 	}
-	if m.verbs() {
-		return m.verbAnchorLines(lines, w)
-	}
 	d := v.data
-	lines = append(lines, m.st.sectionHeader.Render(tAnchorSubtasksHead.F(l, subtaskCount(d.Subtasks))))
-	if len(d.Subtasks) == 0 {
-		lines = append(lines, m.st.dim.Render(tAnchorNoSubtasks.In(l)))
-	}
-	for i, s := range d.Subtasks {
-		at = append(at, len(lines))
-		lines = append(lines, m.anchorSubtaskLine(s, w, m.inDetail() && i == v.cursor, true))
-	}
-	head := m.st.sectionHeader.Render(tAnchorThreadHead.N(l, d.CommentsTotal, d.CommentsTotal))
-	if m.awaitsReply(v.gid) { // the agent's question awaits a reply (Issue #282)
-		head += "  " + m.st.localText.Render(tAwaitingHead.F(l, "c"))
-	}
-	lines = append(lines, "", head)
-	if len(d.Comments) == 0 {
-		lines = append(lines, m.st.dim.Render(tAnchorNoThread.In(l)))
-	}
-	for i, c := range d.Comments {
-		at = append(at, len(lines))
-		selected := m.inDetail() && len(d.Subtasks)+i == v.cursor
-		lines = append(lines, "  "+m.anchorCommentHeading(c, w-2, selected))
-		shown := anchorTextShown
-		if c.GID == v.full {
-			shown = -1
-		}
-		text, more := m.anchorTextLines(c.TextMD, w-2, shown)
-		for _, l := range text {
-			lines = append(lines, "  "+l)
-		}
-		if more {
-			lines = append(lines, "  "+m.st.dim.Render(desk.TextBar+tAnchorMore.In(l)))
-		}
-	}
-	return lines, at
-}
-
-// verbAnchorLines are the lines of the ⌂ tab as board 7-4 draws them, after lines.
-func (m *Model) verbAnchorLines(lines []string, w int) ([]string, []int) {
-	v, l := &m.anchorView, m.lang
-	d := v.data
-	var at []int
 	put := func(selected bool, s string) {
 		s = ansi.Truncate(s, w, "…")
 		if selected {
@@ -744,39 +631,11 @@ func (m *Model) localTabLines(w, bodyH int) []string {
 	return slices.Clone(lines[v.top:min(len(lines), v.top+bodyH)])
 }
 
-// anchorFooter is the footer of the ⌂ tab in classic.
-func (m *Model) anchorFooter() [][2]string {
-	l := m.lang
-	out := [][2]string{{"j/k", tFootMove.In(l)}, {"enter", tFootFull.In(l)}, {"ctrl+d/u", tFootScroll.In(l)}}
-	if len(m.detailTabs()) > 1 {
-		out = append(out, [2]string{"[ ]", tFootNextTab.In(l)})
-	}
-	if v := &m.anchorView; !v.loaded || v.found { // (nothing new hangs on a task not in the cache)
-		out = append(out, [2]string{"a", tFootLocalSubtask.In(l)}, [2]string{"c", tFootSay.In(l)}, [2]string{"C", tFootEditor.In(l)})
-	}
-	return append(out, [][2]string{{"x", tFootDone.In(l)}, {"e", tFootFix.In(l)}, {"m", tFootMoveIt.In(l)}, {"~", tFootToAsana.In(l)}, {"space Z", tFootDelete.In(l)}, {"esc", tFootBack.In(l)}}...)
-}
-
-// localTakes reports whether key is the ⌂ tab's. In classic it takes every key but those
-// that turn the tabs, the panes and the zoom, as its own screen did; in verbs those that
-// move and leave (the verbs are runAction's: localVerb).
+// localTakes reports whether key is the ⌂ tab's: those that move and leave (what is done to
+// its items is runAction's: localVerb).
 func (m *Model) localTakes(key string) bool {
 	if m.overlay != overlayNone || !m.localFocused() || m.search.active {
 		return false
-	}
-	if m.anchorView.space {
-		return true
-	}
-	if !m.verbs() {
-		switch key {
-		case "[", "]", "tab", "shift+tab":
-			return false
-		case "z":
-			return m.anchorView.back != nil
-		case "h", "left":
-			return m.zoom
-		}
-		return true
 	}
 	switch key {
 	case "enter", "esc", "q", "backspace", "j", "down", "k", "up", "g", "home", "G", "end":
@@ -790,13 +649,6 @@ func (m *Model) localTakes(key string) bool {
 
 func (m *Model) handleAnchorKey(key string) tea.Cmd {
 	v := &m.anchorView
-	if v.space {
-		v.space = false
-		if key == "Z" {
-			return m.confirmAnchorDelete()
-		}
-		return nil
-	}
 	n := m.anchorItems()
 	move := func(i int) {
 		v.cursor = clamp(i, 0, max(0, n-1))
@@ -806,10 +658,6 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 	if d, ok := pageDelta(key, (m.height-3)/2, m.detail.view.Height()); ok {
 		v.off = max(0, v.off+d)
 		return nil
-	}
-	verb := func(id string) tea.Cmd {
-		cmd, _ := m.localVerb(id)
-		return cmd
 	}
 	_, c := m.anchorItem(v.cursor)
 	switch cmd := m.commandFor(screenAnchor, key); cmd {
@@ -830,24 +678,6 @@ func (m *Model) handleAnchorKey(key string) tea.Cmd {
 		move(0)
 	case "G", "end":
 		move(n - 1)
-	case cmdMore:
-		v.space = true
-	case cmdAddSubtask:
-		return verb("add_subtask")
-	case cmdComment:
-		return verb("comment")
-	case cmdCommentEditor:
-		return verb("comment_editor")
-	case cmdComplete:
-		return verb("complete")
-	case cmdEdit:
-		return verb("edit")
-	case cmdMove:
-		return verb("move")
-	case cmdSendToAsana:
-		return verb("send_to_asana")
-	case cmdDeleteLocal:
-		return verb("delete_task")
 	}
 	return nil
 }
@@ -1142,9 +972,9 @@ func (m *Model) applyAnchorEdit(msg anchorEditDoneMsg) tea.Cmd {
 
 // anchorChoice is what a chooser of the ; screen, or of 進み具合, is for.
 type anchorChoice struct {
-	op        string                  // anchorOpDelete, anchorOpDeleteAll, anchorOpMove, anchorOpSend
+	op        string                  // anchorOpDelete, anchorOpDeleteAll, anchorOpSend
 	send      *app.CommentSendPreview // anchorOpSend: what is sent
-	gid, name string                  // the subtask or comment (anchorOpDelete, anchorOpMove), the Asana task (anchorOpDeleteAll)
+	gid, name string                  // the subtask or comment (anchorOpDelete), the Asana task (anchorOpDeleteAll)
 	comment   bool                    // anchorOpDelete: gid is a comment
 	// anchorOpDeleteAll: what hangs on the task as read for the question (to count it; what
 	// is deleted is what is there then)
@@ -1154,7 +984,6 @@ type anchorChoice struct {
 const (
 	anchorOpDelete    = "delete"
 	anchorOpDeleteAll = "delete_all"
-	anchorOpMove      = "move"
 	anchorOpSend      = "send"
 )
 
@@ -1203,22 +1032,6 @@ func (m *Model) detachedNote(g string) string {
 	return tAnchorDetached.N(m.lang, n, n)
 }
 
-// openAnchorMove offers the local projects to move subtask s to (with its subtasks).
-func (m *Model) openAnchorMove(s readmodel.TaskSummary) {
-	var items []pickerItem
-	for _, sc := range m.scopes {
-		if sc.local {
-			items = append(items, pickerItem{label: markLocal + " " + sc.name, value: sc.project})
-		}
-	}
-	if len(items) == 0 {
-		m.status = tAnchorNoLocal.In(m.lang)
-		return
-	}
-	m.picker = &picker{kind: pickAnchor, anchor: &anchorChoice{op: anchorOpMove, gid: s.GID, name: s.Name},
-		title: tAnchorMoveTitle.F(m.lang, s.Name), items: items}
-}
-
 func (m *Model) handleAnchorPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 	if p.kind != pickAnchor || p.anchor == nil {
 		return nil, false
@@ -1235,14 +1048,6 @@ func (m *Model) handleAnchorPicker(p *picker, item pickerItem) (tea.Cmd, bool) {
 			return m.editToSend(ch.send), true
 		}
 		return nil, true // やめる
-	case anchorOpMove:
-		project := item.value
-		return func() tea.Msg {
-			if err := d.MoveTask(m.ctx, ch.gid, project, "", model.Position{}); err != nil {
-				return writeDoneMsg{err: err}
-			}
-			return writeDoneMsg{status: tAnchorMoved.F(l, ch.name, m.detachedNote(ch.gid))}
-		}, true
 	case anchorOpDelete:
 		if item.value != deskYes {
 			return nil, true

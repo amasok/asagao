@@ -62,34 +62,35 @@ func TestApprovalRationaleHostileNeverLeaksOrOverflows(t *testing.T) {
 	}
 }
 
-// The list line shows the first line of the reason made visible, never raw.
-func TestApprovalListRationaleHeadVisible(t *testing.T) {
+// The rows show what an agent wrote made visible, never raw, and how many fields it changes.
+func TestApprovalListRowVisible(t *testing.T) {
 	h := newHarness(t, 120, 40)
-	it := readmodel.ApprovalItem{ID: "apv_x", State: approval.StateAwaiting, Sealed: true, Summary: "s", CreatedBy: "mcp:x",
-		CreatedAt: "2026-12-18T09:00:00Z", Ops: 3, RationaleHead: "‮head\U000E0041\x1b[2J"}
-	for _, hgt := range []int{20, 29, 30, 60} {
-		h.m.height = hgt
-		s := strings.Join(h.m.approvalItemLines(it, 0, 100, 3), "\n")
-		if strings.ContainsAny(ansi.Strip(s), "‮\U000E0041\x1b") {
-			t.Errorf("height %d: raw %q", hgt, ansi.Strip(s))
-		}
-		if hgt >= 30 && !strings.Contains(s, "U+202E") {
-			t.Errorf("height %d: the reason's head is not shown: %q", hgt, ansi.Strip(s))
-		}
-		if hgt < 30 && strings.Contains(s, "U+202E") {
-			t.Errorf("height %d: shown when short", hgt)
-		}
-		if !strings.Contains(ansi.Strip(s), "3") {
-			t.Errorf("height %d: no count: %q", hgt, ansi.Strip(s))
+	const bad = "‮head\U000E0041\x1b[2J"
+	it := readmodel.ApprovalItem{ID: "apv_x", State: approval.StateAwaiting, Sealed: true, Summary: bad, CreatedBy: "mcp:x" + bad,
+		CreatedAt: "2026-12-18T09:00:00Z", Ops: 3, Places: 3}
+	held := it
+	held.Target, held.Where, held.State, held.Reason = bad, bad, approval.StateHeld, bad
+	for name, it := range map[string]readmodel.ApprovalItem{"awaiting": it, "held": held} {
+		for _, per := range []int{1, 3} {
+			s := strings.Join(h.m.approvalRowLines(it, 0, 200, per), "\n")
+			if strings.ContainsAny(ansi.Strip(s), "‮\U000E0041\x1b") {
+				t.Errorf("%s, %d lines: raw %q", name, per, ansi.Strip(s))
+			}
+			if (per == 3 || name == "awaiting") && !strings.Contains(s, "U+202E") {
+				t.Errorf("%s, %d lines: what it holds is not shown: %q", name, per, ansi.Strip(s))
+			}
+			if name == "awaiting" && !strings.Contains(ansi.Strip(s), "3 か所") {
+				t.Errorf("%s, %d lines: no count: %q", name, per, ansi.Strip(s))
+			}
 		}
 	}
 	// a held one says how many went
 	it.State, it.Reason, it.SentOps, it.Ops = approval.StateHeld, "stopped", 2, 5
-	if s := ansi.Strip(strings.Join(h.m.approvalItemLines(it, 0, 100, 3), "\n")); !strings.Contains(s, "2/5") {
+	if s := ansi.Strip(strings.Join(h.m.approvalRowLines(it, 0, 100, 3), "\n")); !strings.Contains(s, "2/5") {
 		t.Errorf("held: %q", s)
 	}
 	it.SentOps = 0
-	if s := ansi.Strip(strings.Join(h.m.approvalItemLines(it, 0, 100, 3), "\n")); strings.Contains(s, "0/5") {
+	if s := ansi.Strip(strings.Join(h.m.approvalRowLines(it, 0, 100, 3), "\n")); strings.Contains(s, "0/5") {
 		t.Errorf("held, none sent: %q", s)
 	}
 }
@@ -148,7 +149,7 @@ func TestApprovalBuildFailedFlow(t *testing.T) {
 	if !strings.Contains(s, "文言の確認") {
 		t.Fatalf("what would go with it is not named:\n%s", s)
 	}
-	if h.m.apv.ask == nil {
+	if h.m.waiting.ask == nil {
 		t.Fatal("not asking")
 	}
 	h.key("n")

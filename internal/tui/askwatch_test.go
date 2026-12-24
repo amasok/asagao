@@ -158,8 +158,7 @@ func eachSize(t *testing.T, do func(t *testing.T, l i18n.Lang, w int)) {
 	}
 }
 
-// Without a watcher the window is as it was, with one line more; classic says nothing of
-// them, with or without one.
+// Without a watcher the window is as it was, with one line more.
 func TestAskWatchNobody(t *testing.T) {
 	t.Parallel()
 	e := newWatch(t, i18n.Ja, settings.KeymapVerbs, 80, true)
@@ -171,14 +170,6 @@ func TestAskWatchNobody(t *testing.T) {
 	e.key("t")
 	if e.m.picker != nil || e.m.status == "" {
 		t.Errorf("t does something: %q", e.m.status)
-	}
-
-	c := newWatch(t, i18n.Ja, settings.KeymapClassic, 120, true)
-	before := c.m.render()
-	c.watches(1, "claude-code", "app", time.Minute)
-	c.tick()
-	if after := c.m.render(); after != before {
-		t.Errorf("classic changed:\n%s", ansi.Strip(after))
 	}
 }
 

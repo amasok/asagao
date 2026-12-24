@@ -19,7 +19,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The list of the conversations in verbs (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs design-5.md
+// The list of the conversations (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs design-5.md
 // 4 章, board 7-5): a table, found by the name asked about and the last question with /, and
 // d deletes once asked. What it reads and deletes is chatlist.go's.
 //
@@ -244,8 +244,8 @@ func chatScopeName(l i18n.Lang, c readmodel.AgentChatSummary) string {
 	return oneline.String(c.Scope)
 }
 
-// handleChatListVerbs takes the keys of the list in verbs.
-func (m *Model) handleChatListVerbs(msg tea.KeyPressMsg) tea.Cmd {
+// handleChatListKey takes the keys of the list.
+func (m *Model) handleChatListKey(msg tea.KeyPressMsg) tea.Cmd {
 	v, key := &m.chatList, msg.String()
 	last := max(0, v.rows()-1)
 	find := func(q string) {
@@ -345,8 +345,8 @@ func (m *Model) askDeleteChat(c readmodel.AgentChatSummary) {
 	}, do: func(m *Model) tea.Cmd { return m.deleteChat(c.ID) }}
 }
 
-// chatListVerbsFooter are the keys of the list in verbs (board 7-5).
-func (m *Model) chatListVerbsFooter() [][2]string {
+// chatListFooter are the keys of the list (board 7-5).
+func (m *Model) chatListFooter() [][2]string {
 	l, v := m.lang, &m.chatList
 	if v.finding {
 		return [][2]string{{"↑ ↓", tFootMove.In(l)}, {"enter", tFootChoose.In(l)}, {"esc", tFootBack.In(l)}}
@@ -413,7 +413,7 @@ func chatTableLine(cells [5]string, widths [5]int) string {
 	return b.String()
 }
 
-func (m *Model) renderChatListVerbs(w, h int) string {
+func (m *Model) renderChatList(w, h int) string {
 	inner, l, v := max(10, w-4), m.lang, &m.chatList
 	names, on := []string{tTalkTabAll.F(l, v.nAll)}, 0
 	if v.target != "" {

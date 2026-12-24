@@ -42,7 +42,7 @@ func TestMarksInDocs(t *testing.T) {
 			}
 		}
 		l := c.lang
-		for _, words := range []string{deskSectionTitle(l), tDeskMaybeRow.In(l), tDeskNotSent.In(l), tDeskActivityName.In(l), "AI·", "⌂ AI"} {
+		for _, words := range []string{deskSectionTitle(l), tDeskMaybeRow.In(l), tDeskNotSent.In(l), tDeskActivityName.In(l), "AI·"} {
 			if !strings.Contains(list, words) {
 				t.Errorf("%s's %s lacks %q", c.file, c.section, words)
 			}

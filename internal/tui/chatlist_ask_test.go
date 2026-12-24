@@ -364,14 +364,13 @@ func TestChatAskDeletedTwoAnswers(t *testing.T) {
 func TestAskWatchNotToldWhileAsked(t *testing.T) {
 	t.Parallel()
 	for name, on := range map[string]func(m *Model){
-		"proposals y/n":   func(m *Model) { m.openOverlay(overlayProposals); m.proposals.confirm = true },
-		"approval edit":   func(m *Model) { m.openOverlay(overlayWaiting); m.apv.screen = &approvalView{edit: &apvEdit{}} },
-		"approval number": func(m *Model) { m.openOverlay(overlayWaiting); m.apv.screen = &approvalView{ask: "e"} },
-		"passkey y/n":     func(m *Model) { m.wk = &webKeys{ask: "?"} },
-		"arrive y/n":      func(m *Model) { m.arrive.askFor = &arrival{} },
-		"keys notice":     func(m *Model) { m.keysWin = true },
-		"section move":    func(m *Model) { m.secMove = &sectionMove{} },
-		"task move":       func(m *Model) { m.taskMove = &taskMove{} },
+		"approval y/n":  func(m *Model) { m.openOverlay(overlayWaiting); m.waiting.ask = &waitAsk{} },
+		"approval edit": func(m *Model) { m.openOverlay(overlayWaiting); m.apv.screen = &approvalView{edit: &apvEdit{}} },
+		"passkey y/n":   func(m *Model) { m.wk = &webKeys{ask: "?"} },
+		"arrive y/n":    func(m *Model) { m.arrive.askFor = &arrival{} },
+		"keys notice":   func(m *Model) { m.keysWin = true },
+		"section move":  func(m *Model) { m.secMove = &sectionMove{} },
+		"task move":     func(m *Model) { m.taskMove = &taskMove{} },
 	} {
 		e := ended(t)
 		on(e.m)
@@ -638,30 +637,6 @@ func TestWatcherLabelCut(t *testing.T) {
 	}
 	if n := ansi.StringWidth(watcherLabel("mcp:"+long, long)); n != watcherNameWidth+2+watcherLaneWidth {
 		t.Errorf("the name and the lane are %d wide", n)
-	}
-}
-
-// classic has none of it: neither in the list nor in the detail.
-func TestChatAskClassic(t *testing.T) {
-	t.Parallel()
-	e := newWatch(t, i18n.Ja, settings.KeymapClassic, 120, true)
-	shots := func() (out []string) {
-		out = append(out, e.m.render())
-		e.m.openChatList("", false)
-		out = append(out, e.m.render())
-		e.key("esc")
-		return out
-	}
-	before := shots()
-	e.watches(1, "claude-code", "app", time.Minute)
-	id := e.asks(app.AskScopeTask, "login", "ログイン画面の文言を直す", "次は")
-	e.asks(app.AskScopeTask, "top", "トップページの案を決める", "次は")
-	e.must(e.st.RefuseAgentRequest(context.Background(), id, watcherNo(1), "ありません", e.now))
-	e.tick()
-	for i, s := range shots() {
-		if s != before[i] {
-			t.Errorf("screen %d changed:\n%s", i, ansi.Strip(s))
-		}
 	}
 }
 

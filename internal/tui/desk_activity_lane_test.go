@@ -24,7 +24,7 @@ func TestTUIKeyWriteCarriesItsLane(t *testing.T) {
 		h.run(h.m.Init())
 		h.openDeskProject("作業メモ")
 		h.selectTaskNamed("来週の発表")
-		h.key(" ", "Z")
+		h.key("d")
 		h.choose("消す")
 		acts, err := st.DeskActivity(context.Background(), 0, 0)
 		if err != nil {

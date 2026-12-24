@@ -84,7 +84,7 @@ func TestDeskEditClosedAsOpenedChangesNothing(t *testing.T) {
 			memo := ai.project("計画")
 			g := ai.task(desk.NewTask{ProjectGID: memo, SectionGID: ai.section(memo, name), Name: name, DueOn: "2026-12-22", NotesMD: "元の説明"})
 			for _, tail := range []string{"", "\n\n"} {
-				h := verbsOn(t, st, i18n.Ja, settings.KeymapClassic, 160, 40, Deps{RunEditor: fakeEditor(t, func(s string) string { return s + tail })})
+				h := verbsOn(t, st, i18n.Ja, settings.KeymapVerbs, 160, 40, Deps{RunEditor: fakeEditor(t, func(s string) string { return s + tail })})
 				before, err := h.m.deps.App.Query().ReadTask(context.Background(), g)
 				if err != nil {
 					t.Fatal(err)

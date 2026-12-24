@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -75,9 +76,9 @@ func (h *harness) columns() []string {
 // chooseGroup opens the grouping chooser (|) and picks label.
 func (h *harness) chooseGroup(label string) {
 	h.t.Helper()
-	h.key("|")
+	h.key("v", "g")
 	if h.m.picker == nil || h.m.picker.kind != pickGroupBy {
-		h.t.Fatalf("| should open the grouping chooser, status %q", h.m.status)
+		h.t.Fatalf("v g should open the grouping chooser, status %q", h.m.status)
 	}
 	h.pickLabel(label)
 	if h.m.picker != nil && h.m.picker.kind == pickGroupBy2 { // one axis: 分けない
@@ -88,9 +89,9 @@ func (h *harness) chooseGroup(label string) {
 // chooseGroups opens the grouping chooser (|) and picks first, then second (#241).
 func (h *harness) chooseGroups(first, second string) {
 	h.t.Helper()
-	h.key("|")
+	h.key("v", "g")
 	if h.m.picker == nil || h.m.picker.kind != pickGroupBy {
-		h.t.Fatalf("| should open the grouping chooser, status %q", h.m.status)
+		h.t.Fatalf("v g should open the grouping chooser, status %q", h.m.status)
 	}
 	h.pickLabel(first)
 	if h.m.picker == nil || h.m.picker.kind != pickGroupBy2 {
@@ -121,7 +122,7 @@ func TestGroupByFieldListAndBoard(t *testing.T) {
 	if got := h.headers(); !slices.Equal(got, []string{"家具", "手続き"}) {
 		t.Fatalf("by default the list is grouped by section: %v", got)
 	}
-	h.key("|")
+	h.key("v", "g")
 	var labels []string
 	for _, it := range h.m.picker.items {
 		labels = append(labels, it.label+"|"+it.hint)
@@ -130,14 +131,14 @@ func TestGroupByFieldListAndBoard(t *testing.T) {
 	if !slices.Equal(labels, want) {
 		t.Fatalf("chooser = %q, want %q", labels, want)
 	}
-	h.key("esc")
+	h.key("esc", "esc") // the chooser, then the window it is in
 
 	h.chooseGroup("作業ステータス")
 	if got := h.headers(); !slices.Equal(got, []string{"未着手", "進行中", "完了", "未設定"}) {
 		t.Fatalf("headers = %v", got)
 	}
 	s := h.screen()
-	for _, w := range []string{"[グループ: 作業ステータス]", "● 未着手", "● 進行中", "▾ 未設定"} {
+	for _, w := range []string{"作業ステータスで分ける", "▾ 未着手", "▾ 進行中", "▾ 未設定"} {
 		if !strings.Contains(s, w) {
 			t.Fatalf("list missing %q:\n%s", w, s)
 		}
@@ -146,11 +147,11 @@ func TestGroupByFieldListAndBoard(t *testing.T) {
 		t.Fatalf("a disabled option without tasks should not be shown:\n%s", s)
 	}
 
-	h.key("v")
+	h.key("v", "v")
 	if got := h.columns(); !slices.Equal(got, []string{"未着手 *", "進行中 *", "完了 *", "未設定 *"}) {
 		t.Fatalf("columns = %v", got)
 	}
-	if s := h.screen(); !strings.Contains(s, "● 未着手 (1)") || !strings.Contains(s, "未設定 (1)") {
+	if s := h.screen(); !regexp.MustCompile(`│ 未着手 +1 │.*│ 未設定 +1 │`).MatchString(s) {
 		t.Fatalf("board titles:\n%s", s)
 	}
 }
@@ -182,9 +183,9 @@ func TestBoardMovesChangeFieldValue(t *testing.T) {
 	st := groupingStore(t)
 	h := projectHarness(t, st, nil)
 	h.chooseGroup("作業ステータス")
-	h.key("v")
+	h.key("v", "v")
 	h.m.selectInBoard("t1")
-	h.key("L") // 未着手 -> 進行中
+	h.moveCardTo("進行中")
 	if v := h.fieldValue("t1", "cf"); v != "b" {
 		t.Fatalf("value = %v, want b", v)
 	}
@@ -195,18 +196,18 @@ func TestBoardMovesChangeFieldValue(t *testing.T) {
 	if h.selected() != "t1" || h.m.board.col != 1 {
 		t.Fatalf("cursor should follow the card: %q col %d", h.selected(), h.m.board.col)
 	}
-	h.key("L") // 進行中 -> (完了 is disabled) -> 未設定
+	h.key("m", "m")
+	if got := h.pickerLabels(); !slices.Equal(got, []string{"未着手", "進行中", "未設定"}) { // (完了 is disabled)
+		t.Fatalf("the values offered = %q", got)
+	}
+	h.pickLabel("未設定")
 	if v := h.fieldValue("t1", "cf"); v != nil {
 		t.Fatalf("value = %v, want cleared", v)
 	}
 	if h.selected() != "t1" || h.m.boardColumns()[h.m.board.col].Name != "未設定" {
 		t.Fatalf("cursor should be on 未設定 with t1: %q col %d", h.selected(), h.m.board.col)
 	}
-	h.key("L") // the last column: nothing
-	if v := h.fieldValue("t1", "cf"); v != nil {
-		t.Fatalf("L at the right edge changed the value to %v", v)
-	}
-	h.key("H") // 未設定 -> 進行中 (skipping 完了)
+	h.moveCardTo("進行中") // back
 	if v := h.fieldValue("t1", "cf"); v != "b" {
 		t.Fatalf("value = %v, want b", v)
 	}
@@ -223,12 +224,12 @@ func TestBoardMovesChangeAssignee(t *testing.T) {
 	st := groupingStore(t)
 	h := projectHarness(t, st, nil)
 	h.chooseGroup("担当者")
-	h.key("v")
+	h.key("v", "v")
 	if got := h.columns(); !slices.Equal(got, []string{"Me ***", "Partner *", "未割り当て "}) {
 		t.Fatalf("columns = %v", got)
 	}
 	h.m.selectInBoard("t4")
-	h.key("L") // Partner -> 未割り当て
+	h.moveCardTo("未割り当て") // Partner -> 未割り当て
 	d, _ := st.GetTask(context.Background(), "t4")
 	if d.Assignee != nil {
 		t.Fatalf("assignee = %+v, want none", d.Assignee)
@@ -237,7 +238,7 @@ func TestBoardMovesChangeAssignee(t *testing.T) {
 		t.Fatalf("ops = %+v", ops)
 	}
 	h.m.selectInBoard("t1")
-	h.key("L") // Me -> 未割り当て (Partner has no card left, so it is gone)
+	h.moveCardTo("未割り当て") // Me -> 未割り当て (Partner has no card left, so it is gone)
 	d, _ = st.GetTask(context.Background(), "t1")
 	if d.Assignee != nil {
 		t.Fatalf("assignee = %+v, want none", d.Assignee)
@@ -259,9 +260,9 @@ func TestGroupByRefusesAndFallsBack(t *testing.T) {
 	}
 
 	h.chooseGroup("作業ステータス")
-	for _, k := range []string{"E", "n", "K", "J", "H"} {
+	for _, k := range []string{"rename_section", "new_section", "section_up", "section_down", "delete_section"} {
 		h.m.status = ""
-		h.menu(k)
+		h.byName(k)
 		if h.m.prompt.mode != promptNone || h.m.picker != nil || h.m.status != tSectionsOnlyBySection.In(i18n.Ja) {
 			t.Fatalf("%s: prompt %v picker %v status %q: section keys should say they need the section grouping", k, h.m.prompt.mode, h.m.picker, h.m.status)
 		}
@@ -279,7 +280,7 @@ func TestGroupByRefusesAndFallsBack(t *testing.T) {
 func TestGroupByOnlyInProjects(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWith(t, groupingStore(t))
-	h.key("|")
+	h.key("v", "g")
 	if h.m.picker != nil {
 		t.Fatal("| should do nothing outside a project")
 	}
@@ -293,7 +294,8 @@ func TestGroupByDetailRenamesTaskSection(t *testing.T) {
 	h.chooseGroup("作業ステータス")
 	h.m.selectInList("t2")
 	h.run(h.m.loadDetail("t2"))
-	h.key("z", "E")
+	h.key("enter")
+	h.byName("rename_section")
 	if h.m.prompt.mode != promptRenameSection || h.m.prompt.renameGID != "s2" || h.m.prompt.input.Value() != "手続き" {
 		t.Fatalf("prompt %v gid %q value %q, status %q", h.m.prompt.mode, h.m.prompt.renameGID, h.m.prompt.input.Value(), h.m.status)
 	}
@@ -305,7 +307,7 @@ func TestGroupByNotWhileSearching(t *testing.T) {
 	t.Parallel()
 	h := projectHarness(t, groupingStore(t), nil)
 	h.m.search.query = "契約"
-	h.key("|")
+	h.key("v", "g")
 	if h.m.picker != nil || !strings.Contains(h.m.status, "検索中") {
 		t.Fatalf("picker %v status %q", h.m.picker, h.m.status)
 	}
@@ -348,7 +350,7 @@ func TestGroupByChooserPlanRefused(t *testing.T) {
 			t.Fatal(err)
 		}
 		h := projectHarness(t, st, nil)
-		h.key("|")
+		h.key("v", "g")
 		if h.m.picker == nil || h.m.picker.kind != pickGroupBy {
 			t.Fatalf("| should open the chooser, status %q", h.m.status)
 		}

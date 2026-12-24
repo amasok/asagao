@@ -261,7 +261,7 @@ func TestGitHubCommentWindowSizes(t *testing.T) {
 					}
 				}
 				h.key("esc")
-				if keymap == settings.KeymapVerbs && !h.m.writing() {
+				if !h.m.writing() {
 					t.Error("esc threw away what was typed at once")
 				}
 			}

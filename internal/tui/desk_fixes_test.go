@@ -42,13 +42,13 @@ func TestDeskGroupsBySectionsOnly(t *testing.T) {
 	if g := h.m.list.grouping.First(); g.Kind != groupSection {
 		t.Errorf("a local project is grouped by %+v", g)
 	}
-	h.key("|")
+	h.key("v", "g")
 	if p := h.m.picker; p == nil || p.kind != pickGroupBy || len(p.items) != 1 || p.items[0].label != "セクション" {
 		t.Fatalf("| on a local project: %+v (%q)", p, h.m.status)
 	}
-	h.key("esc")
+	h.key("esc", "esc")
 	h.selectTaskNamed("来週の発表")
-	h.key("m")
+	h.key("m", "m")
 	if p := h.m.picker; p == nil || p.kind != pickSection {
 		t.Errorf("m on a local project: %+v (%q)", p, h.m.status)
 	}
@@ -66,11 +66,12 @@ func TestDeskArchiveLocalProjectOffline(t *testing.T) {
 	if ids := h.availableIDs(); !slices.Contains(ids, "archive") {
 		t.Fatalf("archive not offered on a local project: %v", ids)
 	}
-	h.key(" ")
-	if s := h.screen(); !strings.Contains(s, "プロジェクトをアーカイブ") || strings.Contains(s, "アーカイブ（オンライン）") {
-		t.Errorf("the menu:\n%s", s)
+	h.key(" ", "p")
+	if s := h.screen(); !strings.Contains(s, "アーカイブ") || strings.Contains(s, "アーカイブ（オンライン）") {
+		t.Errorf("the window:\n%s", s)
 	}
-	h.key("X")
+	h.key("q")
+	h.do("archive")
 	s := h.pickerText()
 	if !strings.Contains(s, "「作業メモ」をアーカイブしますか？") || strings.Contains(s, "Asana で元に戻せます") || h.m.picker.cursor != 0 {
 		t.Fatalf("confirm: %s", s)
@@ -288,7 +289,7 @@ func TestDeskErrorsInJapanese(t *testing.T) {
 	// Putting back what was already put back.
 	h.openDeskProject("作業メモ")
 	h.selectTaskNamed("#123 を直す手順")
-	h.key(" ", "Z")
+	h.key("d")
 	h.choose("消す")
 	for i, s := range h.m.scopes {
 		if s.kind == scopeDeskActivity {
@@ -306,7 +307,7 @@ func TestDeskErrorsInJapanese(t *testing.T) {
 			}
 			h.key("j")
 		}
-		h.key("enter")
+		h.key("e")
 		if h.m.picker != nil {
 			h.choose("戻す")
 		}
@@ -317,7 +318,7 @@ func TestDeskErrorsInJapanese(t *testing.T) {
 		t.Errorf("put back twice: status %q", h.m.status)
 	}
 
-	// H / L on a card being sent.
+	// Moving a card being sent.
 	if _, err := agent.d.CreateSection(ctx, memo, "次", model.Position{}); err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +327,7 @@ func TestDeskErrorsInJapanese(t *testing.T) {
 	}
 	h.tick()
 	h.openDeskProject("作業メモ")
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.boardActive() {
 		t.Fatalf("no board")
 	}
@@ -340,11 +341,11 @@ func TestDeskErrorsInJapanese(t *testing.T) {
 		t.Fatalf("no card %s on the board", task)
 	}
 	before := len(h.ops())
-	h.key("L")
-	if h.m.status != tDeskSendingRefused.In(i18n.Ja) || len(h.ops()) != before {
-		t.Errorf("L on a card being sent: status %q", h.m.status)
+	h.key("m", "m")
+	if !strings.HasSuffix(h.m.status, tDeskSendingRefused.In(i18n.Ja)) || h.m.picker != nil || len(h.ops()) != before {
+		t.Errorf("m m on a card being sent: status %q", h.m.status)
 	}
-	h.key("v", "v", "v") // back to the list
+	h.key("v", "1") // back to the list
 }
 
 // On a low terminal a confirmation keeps its choices: the body is cut short ("…").
@@ -432,28 +433,28 @@ func TestDeskActivityPutsBackDeletes(t *testing.T) {
 	h.openDeskActivity()
 
 	h.selectActivity(desk.ActionDeleteComment, 0)
-	if s := h.screen(); !strings.Contains(s, "コメント削除") || !strings.Contains(s, "(enter で戻す)") {
-		t.Errorf("the delete row does not say enter puts back:\n%s", s)
+	if s := h.screen(); !strings.Contains(s, "e で戻せます") {
+		t.Errorf("the deletion does not say e puts back:\n%s", s)
 	}
-	if f := h.footer(); !strings.Contains(f, "enter 戻す") {
+	if f := h.footer(); !strings.Contains(f, "e 消したものを戻す") {
 		t.Errorf("footer %q", f)
 	}
 	// The older delete of the task: 2 subtasks then.
 	h.selectActivity(desk.ActionDeleteTask, 2)
-	h.key("enter")
+	h.key("e")
 	if s := h.pickerText(); !strings.Contains(s, "「#123 を直す手順」とサブタスク 2 件を戻しますか？") {
 		t.Errorf("the older delete: %s", s)
 	}
 	h.key("esc")
 	// The newest: 1 subtask; put it back, then the comment.
 	h.selectActivity(desk.ActionDeleteTask, 0)
-	h.key("enter")
+	h.key("e")
 	if s := h.pickerText(); !strings.Contains(s, "「#123 を直す手順」とサブタスク 1 件を戻しますか？") {
 		t.Errorf("the newest delete: %s", s)
 	}
 	h.choose("戻す")
 	h.selectActivity(desk.ActionDeleteComment, 0)
-	h.key("enter")
+	h.key("e")
 	if s := h.pickerText(); !strings.Contains(s, "コメント") || !strings.Contains(s, "戻しますか？") {
 		t.Errorf("the comment's confirm: %s", s)
 	}
@@ -511,7 +512,7 @@ func TestDeskBoardCardsAndEditor(t *testing.T) {
 	if strings.Contains(seen, "assignee") || !strings.Contains(seen, "name: 下書き") {
 		t.Errorf("the editor on a local task:\n%s", seen)
 	}
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.boardActive() {
 		t.Fatal("no board")
 	}
@@ -598,7 +599,7 @@ func TestDeskSendConfirmWidth(t *testing.T) {
 	h := deskHarness(t, st, 160, 40)
 	h.openDeskProject("作業メモ")
 	h.selectTaskNamed("#123 を直す手順")
-	h.key("~")
+	h.key("m", "u")
 	h.choose("★ マイタスク") // (no section to choose)
 	h.m.picker = nil
 	_, cmd := h.m.Update(deskPreviewMsg{c: deskChoice{kind: deskChoiceDest, task: readmodel.TaskSummary{Name: "x"}, myTasks: true, projectName: "マイタスク"}})

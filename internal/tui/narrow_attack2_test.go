@@ -20,7 +20,7 @@ func TestNarrowAttack2English(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
 	h.m.lang = i18n.En
 	narrowOpenProject(h)
-	h.key("T")
+	h.tagPicker()
 	pickAt(t, h, "g1")
 	pickAt(t, h, "g2")
 	s := h.screen()
@@ -72,7 +72,7 @@ func TestNarrowAttack2NarrowTerminal(t *testing.T) {
 		h.m.list.fieldFilters = []fieldFilter{{field: "f", fieldName: "優先度", value: "高"}}
 		h.m.list.assigneeFilters = []namedGID{{gid: "u2", name: "Partner"}}
 		h.run(h.m.loadTasks())
-		h.key("T")
+		h.tagPicker()
 		for i, line := range strings.Split(h.screen(), "\n") {
 			if got := ansi.StringWidth(line); got > w {
 				t.Fatalf("w=%d line %d is %d wide: %q", w, i, got, line)
@@ -86,7 +86,7 @@ func TestNarrowAttack2RepeatedToggle(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
 	narrowOpenProject(h)
-	h.key("T")
+	h.tagPicker()
 	for i := 0; i < 51; i++ {
 		pickAt(t, h, "g1")
 		if i%3 == 0 {
@@ -120,12 +120,12 @@ func TestNarrowAttack2RepeatedToggle(t *testing.T) {
 func TestNarrowAttack2FieldPickerNoOptions(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
-	h.m.showFieldFilterPicker(nil)
+	h.m.showFieldFilterPickerOf(nil, "")
 	if h.m.picker != nil || h.m.status == "" {
 		t.Fatalf("picker %v status %q", h.m.picker, h.m.status)
 	}
 	h.m.list.fieldFilters = []fieldFilter{{field: "f1", fieldName: "優先度", value: "高"}}
-	h.m.showFieldFilterPicker(nil)
+	h.m.showFieldFilterPickerOf(nil, "")
 	if h.m.picker == nil {
 		t.Fatal("no chooser to take the filter off")
 	}
@@ -139,10 +139,10 @@ func TestNarrowAttack2FieldPickerNoOptions(t *testing.T) {
 func TestNarrowAttack2SameValueTwoFields(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
-	h.m.showFieldFilterPicker([]readmodel.FieldOption{
+	h.m.showFieldFilterPickerOf([]readmodel.FieldOption{
 		{FieldGID: "f1", FieldName: "優先度", Option: "高", Tasks: 1},
 		{FieldGID: "f2", FieldName: "重要度", Option: "高", Tasks: 1},
-	})
+	}, "")
 	pickAt(t, h, "f1\x00優先度\x00高")
 	pickAt(t, h, "f2\x00重要度\x00高")
 	if len(h.m.list.fieldFilters) != 2 {
@@ -162,9 +162,9 @@ func TestNarrowAttack2SameValueTwoFields(t *testing.T) {
 func TestNarrowAttack2FieldNameWithNUL(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
-	h.m.showFieldFilterPicker([]readmodel.FieldOption{
+	h.m.showFieldFilterPickerOf([]readmodel.FieldOption{
 		{FieldGID: "f1", FieldName: "優\x00先", Option: "高", Tasks: 1},
-	})
+	}, "")
 	for i := 0; i < 2; i++ {
 		h.m.picker.cursor = 1
 		h.key("enter")

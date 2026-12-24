@@ -240,14 +240,15 @@ func TestAttackListLinesBorder(t *testing.T) {
 	for _, hh := range []int{11, 12, 13} {
 		h := newHarness(t, 100, hh+extra)
 		h.m.focus = paneList
-		h.key("'")
+		h.key("v", "l")
 		if !h.m.list.lines {
-			t.Fatalf("height %d: ' did not choose one line", hh)
+			t.Fatalf("height %d: v l did not choose one line", hh)
 		}
-		h.key("'")
+		h.key("l")
 		if h.m.list.lines {
-			t.Fatalf("height %d: ' again did not return to two", hh)
+			t.Fatalf("height %d: l again did not return to two", hh)
 		}
+		h.key("q")
 		wantOne := hh < 12
 		if h.m.listOneLine() != wantOne {
 			t.Fatalf("height %d: one line %v", hh, h.m.listOneLine())

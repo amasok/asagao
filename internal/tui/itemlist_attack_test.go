@@ -15,9 +15,9 @@ func TestItemListsKeepChosenVisible(t *testing.T) {
 	t.Parallel()
 	type mk func(t *testing.T) *harness
 	cases := map[string]mk{
-		"awaiting": func(t *testing.T) *harness {
+		"progress": func(t *testing.T) *harness {
 			h, _, _ := awaitingHarness(t, 100)
-			h.openScopeKind(scopeDeskAwaiting)
+			h.openScopeKind(scopeDeskProgress)
 			return h
 		},
 		"inbox": func(t *testing.T) *harness {

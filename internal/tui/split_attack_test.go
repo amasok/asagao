@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/amasok/asagao/internal/domain/outbox"
@@ -10,16 +9,20 @@ import (
 
 // --- overlays: switching and closing ---
 
-// The overview hands over to the status updates with U; esc then leaves no overlay.
+// The overview, then the status updates; esc leaves no overlay after either.
 func TestSplitAttackOverviewToStatusesThenEsc(t *testing.T) {
 	h := projectHarness(t, fixtureStore(t), nil)
-	h.menu("O")
+	h.do("overview")
 	if !h.m.showing(overlayOverview) {
-		t.Fatalf("O should open the overview: %d", h.m.overlay)
+		t.Fatalf("the overview did not open: %d", h.m.overlay)
 	}
-	h.key("U")
+	h.key("esc")
+	if h.m.overlay != overlayNone {
+		t.Fatalf("esc left overlay %d", h.m.overlay)
+	}
+	h.do("statuses")
 	if !h.m.showing(overlayStatuses) {
-		t.Fatalf("U should switch to the statuses: %d", h.m.overlay)
+		t.Fatalf("space p should open the statuses: %d", h.m.overlay)
 	}
 	h.key("esc")
 	if h.m.overlay != overlayNone {
@@ -77,21 +80,22 @@ func TestSplitAttackPromptEscClearsTarget(t *testing.T) {
 
 func TestSplitAttackLateOverviewDoesNotReopen(t *testing.T) {
 	h := projectHarness(t, fixtureStore(t), nil)
-	h.menu("O")
+	h.do("overview")
 	h.key("esc")
 	p := h.m.currentProject()
-	h.send(overviewLoadedMsg{project: p, overview: &readmodel.ProjectOverview{GID: p}, fetchErr: errString("403")})
+	h.send(overviewLoadedMsg{project: p, overview: &readmodel.ProjectOverview{GID: p}})
 	if h.m.overlay != overlayNone {
 		t.Fatalf("a late overview opened overlay %d", h.m.overlay)
 	}
-	if strings.Contains(h.m.status, "Asana から取れなかった") {
-		t.Fatalf("a closed overview reported a fetch error: %q", h.m.status)
+	h.send(overviewLoadedMsg{project: p, err: errString("403")})
+	if h.m.overlay != overlayNone {
+		t.Fatalf("a late error opened overlay %d", h.m.overlay)
 	}
 }
 
 func TestSplitAttackLateStatusesDoNotReopen(t *testing.T) {
 	h := projectHarness(t, fixtureStore(t), nil)
-	h.menu("U")
+	h.do("statuses")
 	h.key("esc")
 	h.send(statusesLoadedMsg{project: h.m.currentProject(), updates: []readmodel.StatusUpdateView{{}}})
 	if h.m.overlay != overlayNone {
@@ -163,7 +167,7 @@ func TestSplitAttackViewCycleKeepsSelection(t *testing.T) {
 	h.m.selectInList("t3")
 	want := h.selected()
 	for i := 0; i < 4; i++ {
-		h.key("v")
+		h.key("v", "v")
 	}
 	if h.m.mode != viewList {
 		t.Fatalf("four v should return to the list, got %d", h.m.mode)
@@ -173,7 +177,7 @@ func TestSplitAttackViewCycleKeepsSelection(t *testing.T) {
 	}
 	h.m.search.query = "電気"
 	mode := h.m.mode
-	h.key("v")
+	h.key("v", "v")
 	if h.m.mode != mode {
 		t.Fatal("v changed the view during a search")
 	}
@@ -182,7 +186,7 @@ func TestSplitAttackViewCycleKeepsSelection(t *testing.T) {
 // The mode is kept when moving to a scope that cannot show it, and comes back.
 func TestSplitAttackModeSurvivesScopeWithoutIt(t *testing.T) {
 	h := projectHarness(t, fixtureStore(t), nil)
-	h.key("v")
+	h.key("v", "v")
 	if h.m.mode != viewBoard || !h.m.boardActive() {
 		t.Fatalf("board expected: mode=%d", h.m.mode)
 	}

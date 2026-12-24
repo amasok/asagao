@@ -156,14 +156,19 @@ func (f *wkFixture) step(cmd tea.Cmd) tea.Cmd {
 	}
 }
 
-// receive opens P, presses a, and goes until the key is received; it returns the command
+// passkeys opens the passkeys (space w) and loads them.
+func (f *wkFixture) passkeys() {
+	f.t.Helper()
+	f.key(" ", "w")
+}
+
+// receive opens the passkeys, presses a, and goes until the key is received; it returns the command
 // that watches for an interruption (not run).
 func (f *wkFixture) receive() tea.Cmd {
 	f.t.Helper()
-	f.key("!")
-	f.step(f.press("P")) // loads the list
+	f.passkeys() // loads the list
 	if f.m.wk == nil {
-		f.t.Fatalf("P did not open the passkeys:\n%s", f.screen())
+		f.t.Fatalf("space w did not open the passkeys:\n%s", f.screen())
 	}
 	next := f.step(f.press("a")) // started: waits for the key
 	if f.regr.started != 1 || f.prepared != 1 || len(f.opened) != 1 || f.opened[0] != f.reg.URL() {
@@ -174,13 +179,12 @@ func (f *wkFixture) receive() tea.Cmd {
 
 func TestWebKeysDisabledSaysHow(t *testing.T) {
 	f := newWKFixture(t, false)
-	f.key("!")
-	f.run(f.press("P"))
+	f.passkeys()
 	if f.m.wk != nil || !strings.Contains(f.m.status, "[web_approval] enabled = true") {
 		t.Fatalf("wk %v, status %q", f.m.wk, f.m.status)
 	}
 	f.m.deps.WebApprovalOthersCanWrite = true
-	f.run(f.press("P"))
+	f.passkeys()
 	if !strings.Contains(f.m.status, "ほかの人が書ける") {
 		t.Fatalf("status %q", f.m.status)
 	}
@@ -192,7 +196,7 @@ func TestWebKeysDisabledSaysHow(t *testing.T) {
 // The key received is saved only on y, after the browser had time to break in.
 func TestWebKeysSavesOnlyOnYes(t *testing.T) {
 	f := newWKFixture(t, true)
-	if s := (func() string { f.key("!"); f.step(f.press("P")); return f.screen() })(); !strings.Contains(s, "登録した passkey はありません") {
+	if s := (func() string { f.passkeys(); return f.screen() })(); !strings.Contains(s, "登録した passkey はありません") {
 		t.Fatalf("screen:\n%s", s)
 	}
 	f.key("esc")
@@ -315,8 +319,7 @@ func TestWebKeysHoldRunsOut(t *testing.T) {
 func TestWebKeysRemove(t *testing.T) {
 	f := newWKFixture(t, true)
 	f.creds.list = []webauthn.Credential{{ID: []byte{0x3a, 0x9f, 0x02, 0xc1}, CreatedAt: testNow}}
-	f.key("!")
-	f.step(f.press("P"))
+	f.passkeys()
 	if s := f.screen(); !strings.Contains(s, "3a9f02c1") || !strings.Contains(s, "に登録") {
 		t.Fatalf("screen:\n%s", s)
 	}
@@ -337,8 +340,7 @@ func TestWebKeysRemove(t *testing.T) {
 // Closing the screen while registering stops the registration's server.
 func TestWebKeysCloseStopsTheServer(t *testing.T) {
 	f := newWKFixture(t, true)
-	f.key("!")
-	f.step(f.press("P"))
+	f.passkeys()
 	f.step(f.press("a")) // started
 	_, cmd := f.m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	f.step(cmd)

@@ -235,7 +235,14 @@ type Listener struct {
 	pend  *pending
 	wake  chan struct{}
 
-	quitting chan struct{} // holds one while Options.Quit runs
+	quitting chan struct{} // holds one while a quit is handed over (hand)
+	quitNext time.Time     // when the next quit is due, were they QuitEvery apart (by the holder of quitting)
+
+	quitMu   sync.Mutex
+	asking   *QuitAsk // the last quit: what comes while it is under way waits for it too
+	leaving  bool     // an earlier one was claimed: the TUI ends
+	activity string   // what the TUI said it was doing
+	saidAt   time.Time
 }
 
 type pending struct {

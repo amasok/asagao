@@ -186,7 +186,7 @@ func TestSendWarnWordsLowScreens(t *testing.T) {
 func TestSendWarnWordsProject(t *testing.T) {
 	warnWordsSet(t, "作業", "再現", "調べた")
 	h, _, _, _, _ := projectSendHarness(t)
-	h.key("~")
+	h.key("m", "u")
 	h.choose("開発")
 	h.wantRed("! 「作業」が名前にあります。ほか 1 語")
 	h.wantRed("! コメントも上げると「調べた」が入ります")
@@ -198,7 +198,7 @@ func TestSendWarnWordsProject(t *testing.T) {
 func TestSendWarnWordsGitHub(t *testing.T) {
 	warnWordsSet(t, "再現", "調べた", "asagao")
 	h, _ := githubDeskHarness(t, true)
-	h.key("~")
+	h.key("m", "g")
 	h.choose(markGitHub + " amasok/1 asagao")
 	h.choose("Issue  amasok/asagao")
 	h.choose("Todo")
@@ -212,8 +212,7 @@ func TestSendWarnWordsComment(t *testing.T) {
 	warnWordsSet(t, "期限", "ソファ")
 	h, _ := anchoredHarness(t)
 	h.selectTaskNamed("ソファを買う")
-	h.key(";")
-	h.key("G")
-	h.key("~")
+	h.openLocal()
+	h.key("G", "m")
 	h.wantRed("! 「期限」がコメントにあります")
 }

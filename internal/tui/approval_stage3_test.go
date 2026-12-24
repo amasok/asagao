@@ -86,7 +86,7 @@ func TestAppendPreviewStartsFromBaseWhileAwaiting(t *testing.T) {
 	if _, ok := h.m.detail.task.AwaitingFields["custom_field:cp"]; !ok {
 		t.Fatalf("the field does not await approval: %+v", h.m.detail.task.AwaitingFields)
 	}
-	h.key("+")
+	h.appendTo("PR")
 	h.typeText("追記")
 	s := norm(h.screen())
 	if !strings.Contains(s, "今: 人の値") || !strings.Contains(s, "後: 人の値 追記") || strings.Contains(s, "今: エージェントの値") {

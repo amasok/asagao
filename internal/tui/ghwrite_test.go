@@ -69,15 +69,15 @@ func TestGitHubDetailChangesAField(t *testing.T) {
 	h, _, _ := newGitHubHarnessWith(t, 200, 60, true)
 	h.openGitHubItemField("gh:PVTI_4", "Status")
 	s := ansi.Strip(h.m.renderDetail(200))
-	for _, want := range []string{"フィールドを変えられます", "Status       —", "Iteration    —", "見積もり     —"} {
-		if !strings.Contains(s, want) {
+	for _, want := range []string{"フィールドを変えられます", "Status なし", "Iteration なし", "見積もり なし"} {
+		if !strings.Contains(norm(s), want) {
 			t.Errorf("the detail lacks %q:\n%s", want, s)
 		}
 	}
 	if n := len(h.m.detail.items); n != 3 {
 		t.Errorf("%d things to choose, want the 3 fields", n)
 	}
-	if f := ansi.Strip(h.m.renderFooter()); !strings.Contains(f, "フィールドを変える") {
+	if f := ansi.Strip(h.m.renderFooter()); !strings.Contains(f, "s 変える") {
 		t.Errorf("footer %s", f)
 	}
 	h.key("enter")
@@ -174,11 +174,11 @@ func TestGitHubIterationOrder(t *testing.T) {
 func TestGitHubBoardMovesCard(t *testing.T) {
 	h, _, _ := newGitHubHarnessWith(t, 180, 40, true)
 	h.openGitHubProject("amasok/1")
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.boardActive() {
 		t.Fatal("no board")
 	}
-	if f := ansi.Strip(h.m.renderFooter()); !strings.Contains(f, "列を移す") {
+	if f := ansi.Strip(h.m.renderFooter()); !strings.Contains(f, "s 変える") {
 		t.Errorf("footer %s", f)
 	}
 	for h.m.boardSelected() == nil || h.m.boardSelected().GID != "gh:PVTI_2" { // In Progress
@@ -187,12 +187,12 @@ func TestGitHubBoardMovesCard(t *testing.T) {
 			t.Fatal("no card PVTI_2")
 		}
 	}
-	h.key("L")
+	h.moveCardTo("Done")
 	if got := h.githubOps(); !slices.Equal(got, []string{"PVTI_2 F_S=O_D"}) || !strings.HasPrefix(h.m.status, "Status を Done にしました") {
-		t.Errorf("L: outbox %v, said %q", got, h.m.status)
+		t.Errorf("to Done: outbox %v, said %q", got, h.m.status)
 	}
 	h.m.selectInList("gh:PVTI_2")
-	h.key("L") // Done → 未設定
+	h.moveCardTo("未設定")
 	if got := h.githubOps(); !slices.Equal(got, []string{"PVTI_2 F_S=<nil>"}) {
 		t.Errorf("to 未設定: outbox %v, said %q", got, h.m.status)
 	}
@@ -207,14 +207,14 @@ func TestGitHubListMarksAndM(t *testing.T) {
 	if len(h.m.markedTasks()) != 2 {
 		t.Fatalf("marked %v", h.m.list.marked)
 	}
-	h.key("m")
+	h.key("m", "m")
 	if h.m.picker == nil || h.m.picker.kind != pickGroupValue {
 		t.Fatalf("no chooser (%s)", h.m.status)
 	}
 	h.choose("Done")
-	q, _ := h.m.bulkFooter()
-	if !strings.Contains(q, "2 件の Status を Done にします。GitHub に 2 件の変更を送ります (約 1 秒) (y/n)") {
-		t.Errorf("question %q", q)
+	h.wantAsk("「Status」を Done に変えますか", 2, 0)
+	if s := h.screen(); !strings.Contains(s, "GitHub に 2 件の変更を送ります (約 1 秒)") {
+		t.Errorf("question:\n%s", s)
 	}
 	h.key("y")
 	if got := h.githubOps(); !slices.Equal(got, []string{"PVTI_1 F_S=O_D", "PVTI_3 F_S=O_D"}) || !strings.HasPrefix(h.m.status, "2 件の Status を Done にしました") {
@@ -222,12 +222,12 @@ func TestGitHubListMarksAndM(t *testing.T) {
 	}
 }
 
-// $ on marked items: the field, then its value; a text field takes the same text.
+// The fields of marked items: the field, then its value; a text field takes the same text.
 func TestGitHubBulkEditFields(t *testing.T) {
 	h, _, _ := newGitHubHarnessWith(t, 180, 40, true)
 	h.openGitHubProject("amasok/1")
 	h.markRows("gh:PVTI_1", "gh:PVTI_4")
-	h.key("space", "$")
+	h.byName("edit_fields")
 	if h.m.picker == nil || h.m.picker.kind != pickGitHubFields {
 		t.Fatalf("no field chooser (%s)", h.m.status)
 	}
@@ -261,12 +261,13 @@ func TestGitHubReadOnlyProjectSaysSo(t *testing.T) {
 	if len(h.m.list.marked) != 0 {
 		t.Errorf("marked %v", h.m.list.marked)
 	}
-	for _, k := range [][]string{{"m"}, {"space", "$"}} {
-		h.key(k...)
-		if h.m.picker != nil || h.m.status != tGitHubReadOnly.In(h.m.lang) {
-			t.Errorf("%v: said %q", k, h.m.status)
-			h.m.picker = nil
-		}
+	h.key("m", "m")
+	if h.m.picker != nil || !strings.HasSuffix(h.m.status, tGitHubReadOnly.In(h.m.lang)) {
+		t.Errorf("m m said %q", h.m.status)
+	}
+	h.key("q")
+	if h.offers("edit_fields") {
+		t.Error("the fields can be chosen")
 	}
 	h.key("enter")
 	s := ansi.Strip(h.m.renderDetail(200))
@@ -297,13 +298,13 @@ func TestGitHubOutboxEntries(t *testing.T) {
 	s := h.screen()
 	// (the A5 item of openspec tui-charm design-3.md 1.1: the state's chip, the values here
 	// and there, the keys)
-	for _, want := range []string{"競合 ", markGitHub + " ", "こちら Done   GitHub In Progress", "l こちら • s GitHub", "GitHub に書く権限がありません"} {
-		if !strings.Contains(s, want) {
+	for _, want := range []string{"競合 ", markGitHub + " ", "こちら Done GitHub In Progress", "a こちらの Done で送る", "d こちらを捨てて In Progress を残す", "GitHub に書く権限がありません"} {
+		if !strings.Contains(norm(s), want) {
 			t.Errorf("the outbox lacks %q:\n%s", want, s)
 		}
 	}
-	h.key("s", "y")
+	h.key("d", "y")
 	if h.m.status != "GitHub の値を採りました" || len(h.ops()) != 0 {
-		t.Errorf("s: said %q, ops %v", h.m.status, h.ops())
+		t.Errorf("d: said %q, ops %v", h.m.status, h.ops())
 	}
 }

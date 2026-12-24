@@ -80,10 +80,8 @@ func TestFinishBatchRefusesBadGroupName(t *testing.T) {
 	}
 }
 
-// The list shows the first line of a reason (split at U+2028 too) and how many entries
-// went; a reason that is long, or holds what changes how text reads, is not cut here (the
-// screens make it visible).
-func TestListApprovalsRationaleHeadAndSent(t *testing.T) {
+// The list says that there is a reason, and how many entries went.
+func TestListApprovalsRationaleAndSent(t *testing.T) {
 	s := approvalStore(t)
 	why := "first line second\nthird"
 	ctx := asBatch(testApprovalID, why)
@@ -93,7 +91,7 @@ func TestListApprovalsRationaleHeadAndSent(t *testing.T) {
 	must(t, s.SealApproval(context.Background(), testApprovalID, testNow))
 	items, err := s.ListApprovals(context.Background(), false)
 	must(t, err)
-	if len(items) != 1 || items[0].RationaleHead != "first line" || items[0].Ops != 2 || items[0].SentOps != 0 || !items[0].HasRationale {
+	if len(items) != 1 || items[0].Ops != 2 || items[0].SentOps != 0 || !items[0].HasRationale {
 		t.Fatalf("items = %+v", items)
 	}
 	// an entry sent

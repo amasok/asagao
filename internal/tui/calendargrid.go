@@ -12,24 +12,13 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// The calendar of verbs (Issue #326, board 3-5): a grid from Monday whose day chosen has a
-// frame of its own; the month is in the header.
-
-// calendarRange returns the first and last day shown (whole weeks).
-func (m *Model) calendarRange(month time.Time) (time.Time, time.Time) {
-	start, end := calendarRange(month)
-	if !m.verbs() {
-		return start, end
-	}
-	first := monthStart(month)
-	last := first.AddDate(0, 1, -1)
-	return first.AddDate(0, 0, -(int(first.Weekday())+6)%7), last.AddDate(0, 0, (7-int(last.Weekday()))%7)
-}
+// The calendar where it has room (Issue #326, board 3-5): a grid from Monday whose day
+// chosen has a frame of its own; the month is in the header.
 
 // renderCalendarGrid draws the grid, w×h; ok is false where it has no room.
 func (m *Model) renderCalendarGrid(w, h int) (string, bool) {
 	month := monthStart(m.cal.day)
-	start, end := m.calendarRange(month)
+	start, end := calendarRange(month)
 	weeks := (daysBetween(dayOf(start), dayOf(end)) + 1) / 7
 	head := 1
 	local := m.deskPaneTitle()

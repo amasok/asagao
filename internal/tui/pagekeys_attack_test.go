@@ -56,7 +56,7 @@ func pageOverlays() []pageOverlay {
 				return h
 			},
 			offset: func(h *harness) *int { return &h.m.pullView.offset }},
-		{name: "ask", half: 10, space: 10,
+		{name: "ask", half: 10,
 			setup: func(t *testing.T) *harness {
 				h := newHarness(t, 100, 24)
 				h.m.askView = askScreen{phase: askAnswered, target: askTarget{task: "t1", taskName: "t"}, question: "q",
@@ -68,20 +68,20 @@ func pageOverlays() []pageOverlay {
 		{name: "overview", half: 10,
 			setup: func(t *testing.T) *harness {
 				h := projectHarness(t, fixtureStore(t), nil)
-				h.menu("O")
+				h.do("overview")
 				if !h.m.showing(overlayOverview) {
-					t.Fatal("O did not open the overview")
+					t.Fatal("space p did not open the overview")
 				}
-				h.m.overviewView.data = &readmodel.ProjectOverview{GID: h.m.currentProject(), Name: "p", Notes: longText(300), BriefState: readmodel.BriefNone}
+				h.m.ov.data.o.Notes = longText(300)
 				return h
 			},
 			offset: func(h *harness) *int { return &h.m.overviewView.offset }},
 		{name: "statuses", half: 10,
 			setup: func(t *testing.T) *harness {
 				h := projectHarness(t, fixtureStore(t), nil)
-				h.menu("U")
+				h.do("statuses")
 				if !h.m.showing(overlayStatuses) {
-					t.Fatal("U did not open the statuses")
+					t.Fatal("space p did not open the statuses")
 				}
 				var ups []readmodel.StatusUpdateView
 				for i := range 100 {
@@ -121,7 +121,7 @@ func pageOverlays() []pageOverlay {
 				return h
 			},
 			offset: func(h *harness) *int { return &h.m.outboxView.top }},
-		{name: "approval screen", half: -2, tail: 2, space: -1,
+		{name: "approval screen", half: -2, tail: 2,
 			setup: func(t *testing.T) *harness {
 				h := newHarness(t, 100, 24)
 				h.key("!")
@@ -129,7 +129,7 @@ func pageOverlays() []pageOverlay {
 				return h
 			},
 			offset: func(h *harness) *int { return &h.m.apv.screen.top }},
-		{name: "anchor", half: -3, tail: 1, // (height-3)/2; the line of the tabs
+		{name: "anchor", half: -3, // (height-3)/2
 			setup: func(t *testing.T) *harness {
 				h := newHarness(t, 100, 24)
 				h.run(h.m.openAnchor("t1", "t"))
@@ -237,9 +237,9 @@ func TestPageKeysSpaceUnchanged(t *testing.T) {
 func TestPageKeysGoals(t *testing.T) {
 	t.Parallel()
 	h := goalsHarness(t, goalsStore(t), nil)
-	h.key(" ", "Q")
+	h.do("goals")
 	if !h.m.showing(overlayGoals) {
-		t.Fatal("Q did not open the goals")
+		t.Fatal("space g did not open the goals")
 	}
 	var goals []readmodel.GoalView
 	for i := range 100 {
@@ -307,7 +307,7 @@ func TestPageKeysBoardRowsMatchDrawing(t *testing.T) {
 					h.send(tea.WindowSizeMsg{Width: 120, Height: height})
 				}
 				h.m.board.lines = true // counts lines (cards: TestCardPageKeys)
-				h.key("v")
+				h.key("v", "v")
 				if !h.m.boardActive() {
 					t.Fatal("no board")
 				}
@@ -377,7 +377,7 @@ func TestPageKeysPickerStillChooses(t *testing.T) {
 		t.Run(k, func(t *testing.T) {
 			t.Parallel()
 			h := projectHarness(t, fixtureStore(t), nil)
-			h.key("|")
+			h.key("v", "g")
 			if h.m.picker == nil || h.m.picker.kind != pickGroupBy {
 				t.Fatal("| did not open the chooser")
 			}
@@ -402,23 +402,18 @@ func TestPageKeysPickerStillChooses(t *testing.T) {
 	}
 }
 
-// The space menu turns its pages with ctrl+f / ctrl+b and stays open.
+// A paging key in the space window does no action and leaves it open.
 func TestPageKeysMenuCtrlF(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 80, 12)
 	h.space()
 	if !h.m.showing(overlayMenu) {
-		t.Fatal("space did not open the menu")
+		t.Fatal("space did not open the window")
 	}
-	if _, _, n, _ := h.m.currentMenuPage(); n < 2 {
-		t.Skip("the menu is one page here")
-	}
-	h.send(keyMsg("ctrl+f"))
-	if !h.m.showing(overlayMenu) || h.m.menuPage != 1 {
-		t.Fatalf("ctrl+f: open %v, page %d", h.m.showing(overlayMenu), h.m.menuPage)
-	}
-	h.send(keyMsg("ctrl+b"))
-	if !h.m.showing(overlayMenu) || h.m.menuPage != 0 {
-		t.Fatalf("ctrl+b: open %v, page %d", h.m.showing(overlayMenu), h.m.menuPage)
+	for _, k := range []string{"ctrl+f", "ctrl+b"} {
+		h.send(keyMsg(k))
+		if !h.m.showing(overlayMenu) || h.m.writing() {
+			t.Fatalf("%s: open %v, writing %v", k, h.m.showing(overlayMenu), h.m.writing())
+		}
 	}
 }

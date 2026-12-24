@@ -42,11 +42,11 @@ func TestTimelineNameShowsCustomType(t *testing.T) {
 	h := newHarness(t, 140, 30)
 	custom := readmodel.TaskSummary{GID: "x", Name: "落ちる", ResourceSubtype: "custom",
 		CustomType: &readmodel.CustomTypeRef{GID: "ct1", Name: "バグ"}, CustomTypeStatus: &readmodel.CustomTypeStatusView{GID: "cs1", Name: "対応中"}}
-	if got := ansi.Strip(h.m.tlNameCell(&custom, 0, 40, false, false)); !strings.Contains(got, "落ちる [バグ: 対応中]") {
+	if got := ansi.Strip(h.m.tlDayName(&custom, 0, 40, false, false)); !strings.Contains(got, "落ちる [バグ: 対応中]") {
 		t.Fatalf("custom %q", got)
 	}
 	ms := readmodel.TaskSummary{GID: "y", Name: "リリース", ResourceSubtype: "milestone"}
-	if got := ansi.Strip(h.m.tlNameCell(&ms, 0, 40, false, false)); strings.Count(got, "◆") != 1 {
+	if got := ansi.Strip(h.m.tlDayName(&ms, 0, 40, false, false)); strings.Count(got, "◆") != 1 {
 		t.Fatalf("milestone %q", got)
 	}
 }

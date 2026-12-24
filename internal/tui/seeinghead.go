@@ -28,7 +28,7 @@ func (m *Model) headName() string {
 		return m.st.paneTitle.Render(tGoalsAndPortfolios.In(m.lang))
 	case sc.gh != nil:
 		return m.st.paneTitle.Render(githubName(sc))
-	case sc.local || sc.kind.deskOnly():
+	case sc.local || sc.kind.deskList():
 		return m.st.localHead.Render(markLocal + " " + one(sc.name))
 	}
 	return m.st.paneTitle.Render(one(sc.name))

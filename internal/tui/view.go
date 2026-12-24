@@ -11,12 +11,9 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/oneline"
-	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
-	"github.com/amasok/asagao/internal/ui/format"
 )
 
 const (
@@ -43,9 +40,6 @@ func (m *Model) render() string {
 		return ""
 	}
 	header := flat(m.renderHeader())
-	if tabs := flat(m.renderViewTabs()); tabs != "" { // the project's named views (views.go)
-		header += "\n" + tabs
-	}
 	footer := m.renderFooter()
 	bodyH := m.bodyHeightWith(footer)
 	if m.picker != nil {
@@ -109,41 +103,24 @@ func (m *Model) renderScreen(bodyH, headerH int) string {
 	case picker:
 		body = m.renderPicker(m.width, bodyH)
 		m.picker.area.top += headerH // (the rows above the body)
-	case m.showing(overlayMenu) && m.verbs():
-		body = m.renderMore(m.renderBody(bodyH), bodyH)
 	case m.showing(overlayMenu):
-		body = m.renderMenuPane(bodyH)
+		body = m.renderMore(m.renderBody(bodyH), bodyH)
 	default:
 		body = m.renderBody(bodyH)
 	}
 	return body
 }
 
-// renderMenuPane draws the open space menu below the task list (alone on a short screen),
-// one page of it when it is too high for the screen.
-func (m *Model) renderMenuPane(bodyH int) string {
-	menu, p, n, alone := m.currentMenuPage()
-	title := tMenuTitle.In(m.lang)
-	if n > 1 {
-		title = tMenuTitlePaged.F(m.lang, p+1, n)
-	}
-	if alone {
-		return m.pane(title, menu, m.width, bodyH, true)
-	}
-	menuH := min(len(menu)+3, bodyH-3)
-	return lipgloss.JoinVertical(lipgloss.Left, m.renderBody(bodyH-menuH), m.pane(title, menu, m.width, menuH, true))
-}
-
 // --- layout ---
 
-// sidebarAway reports whether the sidebar is not drawn: hidden, or (verbs) the board, the
-// timeline or the calendar has the whole width until esc goes to the sidebar (boards 3-3,
-// 3-4 and 3-5). Only the first is remembered.
+// sidebarAway reports whether the sidebar is not drawn: hidden, or the board, the timeline
+// or the calendar has the whole width until esc goes to the sidebar (boards 3-3, 3-4 and
+// 3-5). Only the first is remembered.
 func (m *Model) sidebarAway() bool { return m.hideSidebar || m.wideForm() && m.focus != paneSidebar }
 
-// wideForm reports whether a layout that takes the sidebar's place is shown (verbs).
+// wideForm reports whether a layout that takes the sidebar's place is shown.
 func (m *Model) wideForm() bool {
-	return m.verbs() && (m.boardActive() || m.timelineActive() || m.calendarActive())
+	return m.boardActive() || m.timelineActive() || m.calendarActive()
 }
 
 // paneWidths returns the outer widths of sidebar, list and detail (0 = hidden).
@@ -180,19 +157,15 @@ func (m *Model) bodyHeight() int { return m.bodyHeightWith(m.renderFooter()) }
 
 // bodyHeightWith is bodyHeight with the footer already drawn.
 func (m *Model) bodyHeightWith(footer string) int {
-	// the header is one line (two with the views' tabs), the footer one but for the append prompt
-	return max(3, m.height-m.headerHeight()-lipgloss.Height(footer))
+	// the footer is one line but for the append prompt
+	return max(3, m.height-headerHeight-lipgloss.Height(footer))
 }
 
 // sidebarRows is the number of lines inside the sidebar's pane (less its border and title).
 func (m *Model) sidebarRows() int { return max(1, m.bodyHeight()-3) }
 
 func (m *Model) listHeight() int {
-	h := m.height - m.headerHeight() - 1 - 3         // header (and tabs), footer, borders, title
-	if m.timelineActive() && !m.zoom && !m.verbs() { // (verbs: the days are the title's line)
-		h -= 2 // the timeline's month and day rows
-	}
-	return max(1, h)
+	return max(1, m.height-headerHeight-1-3) // header, footer, borders, title (the timeline's: its days)
 }
 
 func (m *Model) layoutDetail() {
@@ -235,9 +208,9 @@ func (m *Model) listRowsFit() int {
 }
 
 // rowLines is the lines row i takes in the list (design-2.md 3 章, design-3.md 2 章): a
-// two-line item two in the two-line form (a task, a notification, a row of 進み具合 or
-// 返事待ち), the line of a comment's head under one of these none (it is the item's
-// second line then), any other row one; and the blank line before it unless first (drawn
+// two-line item two in the two-line form (a task, a notification, a row of 進み具合), the
+// line of a comment's head under one of these none (it is the item's second line then), any
+// other row one; and the blank line before it unless first (drawn
 // on the top line): before every header and every two-line item but one right under a
 // header. The rows of the local activity keep one line and no blank. One line per row in
 // the one-line form.
@@ -251,7 +224,7 @@ func (m *Model) rowLinesIn(i int, first, oneLine bool) int {
 		return 1
 	}
 	r := m.list.rows[i]
-	if r.anchorText || r.awaitingText {
+	if r.anchorText {
 		return 0
 	}
 	n := 1
@@ -266,11 +239,11 @@ func (m *Model) rowLinesIn(i int, first, oneLine bool) int {
 
 // twoLineRow reports whether r is drawn as an item of two lines in the two-line form.
 func twoLineRow(r row) bool {
-	return r.task != nil || r.notif != nil || r.actLines || (r.anchor != nil && !r.anchorText) || (r.awaiting != nil && !r.awaitingText)
+	return r.task != nil || r.notif != nil || r.actLines || (r.anchor != nil && !r.anchorText)
 }
 
 // listItemRow reports whether r is an item of the list ("↓ あと N 件" counts them): a
-// task, a notification, a row of the local activity, 進み具合 or 返事待ち.
+// task, a notification, a row of the local activity or 進み具合.
 func listItemRow(r row) bool { return twoLineRow(r) || r.act != nil }
 
 // blankBefore reports whether the two-line form puts a blank line before row i (not drawn
@@ -280,14 +253,11 @@ func (m *Model) blankBefore(i int) bool {
 		return false
 	}
 	r, p := m.list.rows[i], m.list.rows[i-1]
-	if r.anchorText || r.awaitingText || r.under != "" {
+	if r.anchorText {
 		return false
 	}
-	if p.under != "" { // (it ends the item above it)
-		p = row{task: &readmodel.TaskSummary{}}
-	}
 	// (the line of a comment's head belongs to the item above it)
-	item := func(r row) bool { return twoLineRow(r) || r.anchorText || r.awaitingText || r.isHeader() }
+	item := func(r row) bool { return twoLineRow(r) || r.anchorText || r.isHeader() }
 	return item(r) && item(p) && (r.isHeader() || !p.isHeader())
 }
 
@@ -432,14 +402,11 @@ func (m *Model) renderBody(h int) string {
 		panes = append(panes, m.pane(projects, m.sidebarLines(sw-4, h-3), sw, h, m.focus == paneSidebar))
 	}
 	if lw > 0 {
-		title, right := m.listTitle(), ""
-		if m.verbs() { // (headings.go)
-			right = m.listRight()
-			if t := m.scopeTitle(); t != "" {
-				title = t
-			}
+		title := m.scopeTitle() // (headings.go)
+		if title == "" {
+			title = m.listTitle()
 		}
-		panes = append(panes, m.titledPane(title, "", right, m.listLines(lw-4, h-3), lw, h, m.focus == paneList))
+		panes = append(panes, m.titledPane(title, "", m.listRight(), m.listLines(lw-4, h-3), lw, h, m.focus == paneList))
 	}
 	if side, lines, ok := m.sidePane(dw-4, h-3); ok && dw > 0 { // (the marks, the heading: headings.go)
 		panes = append(panes, m.pane(side, lines, dw, h, false))
@@ -467,12 +434,12 @@ func (m *Model) dotPane(title, titleColor string, lines []string, w, h int, focu
 func (m *Model) titledPane(title, titleColor, right string, lines []string, w, h int, focused bool) string {
 	inner := max(1, w-4)
 	title, right = flat(title), flat(right)
-	titleStyle := m.st.paneTitle.Bold(true)
-	if strings.HasPrefix(title, markLocal+" ") { // a local-only pane (desk.go)
+	titleStyle := m.st.dim.Bold(true) // (the boards: only the pane with the focus has its title colored)
+	switch {
+	case focused && strings.HasPrefix(title, markLocal+" "): // a local-only pane (desk.go)
 		titleStyle = m.st.localHead.Bold(true)
-	}
-	if m.verbs() && !focused { // (the boards: only the pane with the focus has its title colored)
-		titleStyle = m.st.dim.Bold(true)
+	case focused:
+		titleStyle = m.st.paneTitle.Bold(true)
 	}
 	head := withDot(titleStyle, ansi.Truncate(title, inner, "…"), titleColor)
 	if gap := inner - ansi.StringWidth(head) - ansi.StringWidth(right); right != "" && gap >= 2 {
@@ -508,163 +475,63 @@ func (m *Model) headedPane(head string, lines []string, w, h int, focused bool) 
 // --- header / footer ---
 
 // renderHeader draws the header: the scope and what narrows the list on the left; on the
-// right, the last change by an agent to the local-only data (⌂ AI), the outbox's counts
-// and the sync's state. When it does not fit, it leaves out first the scope's name when
-// the pane's title says it (a local project), then ⌂ AI, then the counts; the sync's state
-// and what narrows the list stay (the scope's name is cut to make room for them).
+// right, what the agents do, how many things wait for the user and the sync's state. When it
+// does not fit, it leaves out first the agents, then the scope's name when the pane's title
+// says it (a local project), then the count; the sync's state and what narrows the list stay
+// (the scope's name is cut to make room for them).
 func (m *Model) renderHeader() string {
 	if m.showing(overlayHelp) { // what the help is about (help.go)
 		right := m.headerStatus()
 		left := ansi.Truncate(" "+m.helpHeader(), max(1, m.width-ansi.StringWidth(right)-1), "…")
 		return ansi.Truncate(left+strings.Repeat(" ", max(1, m.width-ansi.StringWidth(left)-ansi.StringWidth(right)))+right, m.width, "")
 	}
-	if m.verbs() && m.narrow() {
+	if m.narrow() {
 		return m.narrowHeader()
 	}
 	sc := m.currentScope()
-	brand := m.st.header.Render(" asagao ")
 	// A local project's name, or 手元の動き, is the pane's title too (marked ⌂ there).
-	local := sc.local || sc.kind.deskOnly()
-	scopeName := " " + m.st.headerScope.Render(sc.name)
-	if local {
-		scopeName = " " + m.st.localHead.Render(markLocal+" "+sc.name)
+	local := sc.local || sc.kind.deskList()
+	// (its status is in the overview; the terminal's title says asagao: View)
+	scopeName, left := " "+m.headName(), ""
+	for _, s := range m.headWords() { // (seeinghead.go)
+		left += "  " + s
 	}
-	if sc.status != "" {
-		scopeName += " " + m.statusBadge(sc.status) // latest project status
-	}
-	l := m.lang
-	left := "  " + m.st.headerFilter.Render("["+m.list.filter.Label(l)+"]")
-	if m.inboxListed() && m.inboxUnread > 0 { // (instead of the filter, which narrows no notification)
-		left = "  " + m.st.headerFilter.Render(tInboxUnreadHead.F(l, m.inboxUnread))
-	}
-	// near the front: a long header is cut from the right (openspec list-zoom design.md 6 章)
-	if m.listZoomed() && !m.zoom {
-		left += "  " + m.st.headerFilter.Render(tHeadListZoom.F(l, m.listZoomBackKey()))
-	}
-	// whose tasks, only where it narrows them (Issue #270 design.md 3.1)
-	switch m.shownWhere() {
-	case whereLocal:
-		left += "  " + m.st.localHead.Render("["+whereLocal.label(l)+"]")
-	case whereAsana:
-		left += "  " + m.st.headerFilter.Render("["+whereAsana.label(l)+"]")
-	}
-	if l := m.savedSearchLabel(); l != "" {
-		left += "  " + m.st.headerFilter.Render(l)
-	}
-	for _, b := range m.narrowing().badges(m.width) { // (none of the assignees on My Tasks)
-		left += "  " + m.st.tag.Render(b)
-	}
-	for _, b := range m.deskFilterBadges() { // (Issue #296)
-		left += "  " + m.st.localHead.Render(b)
-	}
-	if m.boardActive() {
-		left += "  " + m.st.headerFilter.Render(tHeadBoard.In(l))
-	}
-	if m.detailHidden() && !m.listZoomed() {
-		left += "  " + m.st.headerFilter.Render(tHeadNoDetail.In(l))
-	}
-	// two axes even when the first is sections ("セクション › 担当者"); the board, the first
-	// only (design 3.4, 4 章)
-	if gs := m.list.grouping; (gs.Nested() || gs.First().Kind != groupSection) && sc.kind == scopeProject && m.search.query == "" && !m.calendarActive() {
-		label := gs.Label(l)
-		if gs.Nested() && m.boardActive() {
-			label = gs.First().Label(l) + tHeadBoardFirstOnly.In(l)
+	syncPart, countPart := m.headerStatus(), ""
+	if m.showing(overlayWaiting) { // (the number is on the left)
+		countPart = m.waitingTrouble()
+	} else if n, bad := m.waitingCount(); n > 0 { // (what waits for the user: headings.go)
+		kind := chipAsk // (board 1-1)
+		if bad {
+			kind = chipFix
 		}
-		left += "  " + m.st.headerFilter.Render(tHeadGroup.F(l, label))
+		countPart = m.chip(tHeadWaiting.F(m.lang, n), kind) + "  "
 	}
-	if m.timelineActive() {
-		left += "  " + m.st.headerFilter.Render(tHeadTimeline.In(l))
-	}
-	if m.calendarActive() {
-		left += "  " + m.st.headerFilter.Render(tHeadCalendar.In(l))
-	}
-	if m.search.query != "" {
-		left += "  " + m.st.headerFilter.Render(tHeadSearch.F(l, m.search.query))
-	}
-	if m.verbs() { // (its own words: seeinghead.go)
-		// (its status is in the overview; the terminal's title says asagao: View)
-		brand, scopeName, left = "", " "+m.headName(), ""
-		for _, s := range m.headWords() {
-			left += "  " + s
-		}
-	}
-	syncPart := m.headerStatus()
-	var counts []string
-	if awaiting, held := m.approvalCounts(); awaiting+held > 0 { // (approval.go)
-		s := tApvHeadAwaiting.F(l, awaiting)
-		if own := m.ownLaneAwaiting(); own > 0 { // (always all of them; the TUI's own lane's beside: Issue #303)
-			s += tApvHeadLane.F(l, one(m.deps.Lane), own)
-		}
-		if held > 0 {
-			s += tApvHeadHeld.F(l, held)
-		}
-		counts = append(counts, m.st.today.Render(s))
-	}
-	if n := m.outbox.pending; n > 0 {
-		counts = append(counts, m.st.today.Render(tHeadPending.F(l, markPending, n)))
-	}
-	if n := m.outbox.conflict; n > 0 {
-		counts = append(counts, m.st.errorText.Render(tHeadConflict.F(l, markConflict, n)))
-	}
-	if n := m.outbox.failed; n > 0 {
-		counts = append(counts, m.st.errorText.Render(tHeadFailed.F(l, markFailed, n)))
-	}
-	countPart := ""
-	if len(counts) > 0 {
-		countPart = strings.Join(counts, "  ") + m.st.dim.Render(" (!)") + "  "
-	}
-	if m.verbs() { // (one number in their place: what waits for the user, headings.go)
-		countPart = ""
-		if m.showing(overlayWaiting) { // (the number is on the left)
-			countPart = m.waitingTrouble()
-		} else if n, bad := m.waitingCount(); n > 0 {
-			kind := chipAsk // (board 1-1)
-			if bad {
-				kind = chipFix
-			}
-			countPart = m.chip(tHeadWaiting.F(l, n), kind) + "  "
-		}
-	}
-	aiPart := ""
-	if ai := m.deskHeaderAI(); ai != "" && !m.verbs() { // (verbs: only what waits, board 1-1)
-		aiPart = ai + "  "
-	}
-	line := func(scopeName, aiPart, countPart string) (string, int) {
-		l, r := brand+scopeName+left, aiPart+countPart+syncPart
+	line := func(scopeName, agents, countPart string) (string, int) {
+		l, r := scopeName+left, agents+countPart+syncPart
 		return l + strings.Repeat(" ", max(1, m.width-ansi.StringWidth(l)-ansi.StringWidth(r))) + r,
 			ansi.StringWidth(l) + 1 + ansi.StringWidth(r)
 	}
-	if m.verbs() { // (what is said of the agents gives way to all the rest: askwatch.go)
-		for _, s := range m.agentsHead(false) {
-			if line, w := line(scopeName, s, countPart); w <= m.width {
-				return line
-			}
+	for _, s := range m.agentsHead(false) { // (what is said of the agents gives way to all the rest: askwatch.go)
+		if line, w := line(scopeName, s, countPart); w <= m.width {
+			return line
 		}
 	}
 	// What is left out, in order, until it fits.
-	steps := [][3]string{{scopeName, aiPart, countPart}}
+	steps := [][2]string{{scopeName, countPart}, {scopeName, ""}}
 	if local {
-		steps = append(steps, [3]string{"", aiPart, countPart})
-	}
-	steps = append(steps, [3]string{scopeName, "", countPart}, [3]string{scopeName, "", ""})
-	if local {
-		steps[2][0], steps[3][0] = "", ""
+		steps = [][2]string{{scopeName, countPart}, {"", countPart}, {"", ""}}
 	}
 	for _, st := range steps {
-		if s, w := line(st[0], st[1], st[2]); w <= m.width {
+		if s, w := line(st[0], "", st[1]); w <= m.width {
 			return s
 		}
 	}
-	last := steps[len(steps)-1]
-	if last[0] != "" { // cut the scope's name, keeping what narrows the list and the sync
-		room := m.width - ansi.StringWidth(brand+left) - 1 - ansi.StringWidth(syncPart)
-		if room >= 3 {
-			s, _ := line(ansi.Truncate(last[0], room, "…"), "", "")
-			return ansi.Truncate(s, m.width, "")
-		}
-		last[0] = ""
+	name := ""
+	if room := m.width - ansi.StringWidth(left) - 1 - ansi.StringWidth(syncPart); !local && room >= 3 {
+		// cut the scope's name, keeping what narrows the list and the sync
+		name = ansi.Truncate(scopeName, room, "…")
 	}
-	s, _ := line(last[0], "", "")
+	s, _ := line(name, "", "")
 	return ansi.Truncate(s, m.width, "")
 }
 
@@ -694,7 +561,7 @@ func (m *Model) saidBelow(s string, style lipgloss.Style) string {
 	}
 	w := max(1, m.width-1)
 	wrap := func(s string) []string { return strings.Split(ansi.Hardwrap(s, w, true), "\n") }
-	most := max(1, m.height-m.headerHeight()-3) // (the body keeps 3 lines: bodyHeightWith)
+	most := max(1, m.height-headerHeight-3) // (the body keeps 3 lines: bodyHeightWith)
 	lines := append(wrap(s[:at[0]]), wrap(s[at[0]:])...)
 	if len(lines) > min(most, saidMost) { // (a long reason, or a low terminal)
 		path := wrap(s[at[0]:at[1]])
@@ -750,17 +617,11 @@ func (m *Model) renderFooterLines() string {
 	}
 	if m.search.active {
 		m.search.input.SetWidth(max(10, m.width-4))
-		if m.verbs() { // (what tab found, or its keys: seeinghead.go)
-			below := m.hintLine(m.searchHints(), windowHints, m.width)
-			if m.status != "" {
-				below = ansi.Truncate(" "+m.st.footer.Render(oneline.String(m.status)), m.width, "…")
-			}
-			return m.search.input.View() + "\n" + below
+		below := m.hintLine(m.searchHints(), windowHints, m.width) // (seeinghead.go)
+		if m.status != "" {                                        // (what tab found)
+			below = ansi.Truncate(" "+m.st.footer.Render(oneline.String(m.status)), m.width, "…")
 		}
-		return m.search.input.View()
-	}
-	if q, ok := m.bulkFooter(); ok && !m.verbs() {
-		return ansi.Truncate(" "+m.st.today.Render(flat(q)), m.width, "…")
+		return m.search.input.View() + "\n" + below
 	}
 	if m.status != "" { // (it can hold an error with text from outside: Issue #201)
 		return m.saidBelow(m.status, m.st.footer)
@@ -773,7 +634,7 @@ func (m *Model) renderFooterLines() string {
 		return m.hintLine([][2]string{{"esc", tFootClose.In(m.lang)}}, windowHints, m.width)
 	case m.waiting.ask != nil && m.chatScreen():
 		return m.hintLine(m.waitAskFooter(), windowHints, m.width)
-	case m.bulkAsk != nil: // (verbs; the windows: actwindow.go, askwindow.go)
+	case m.bulkAsk != nil: // (the windows: actwindow.go, askwindow.go)
 		return m.hintLine(m.bulkAskFooter(), windowHints, m.width)
 	case m.pickerAsWindow():
 		return m.hintLine(m.pickerFooter(), windowHints, m.width)
@@ -785,205 +646,13 @@ func (m *Model) renderFooterLines() string {
 		return m.hintLine(m.taskMoveFooter(), windowHints, m.width)
 	case m.showing(overlayHelp):
 		return m.hintLine(m.helpFooter(), windowHints, m.width)
-	case m.showing(overlayMenu) && m.verbs():
-		return m.hintLine(m.moreFooter(), windowHints, m.width)
 	case m.showing(overlayMenu):
-		hint := tMenuFooter.In(m.lang)
-		if _, _, n, _ := m.currentMenuPage(); n > 1 {
-			hint = tMenuFooterPaged.In(m.lang)
-		}
-		return ansi.Truncate(" "+m.st.footer.Render(hint), m.width, "…")
+		return m.hintLine(m.moreFooter(), windowHints, m.width)
 	}
-	if m.verbs() {
-		return m.hintLine(m.verbHints(), m.hintCount(), m.width)
-	}
-	keys := m.footerHints()
-	var parts []string
-	for _, k := range keys {
-		parts = append(parts, m.st.footerKey.Render(k[0])+" "+m.st.footer.Render(k[1]))
-	}
-	return ansi.Truncate(" "+strings.Join(fitFooter(parts, m.width-1), m.st.footer.Render(footerSep)), m.width, "…")
-}
-
-// footerSep separates the hints of the footer (openspec tui-charm design-2.md 5 章).
-const footerSep = " • "
-
-// footerKept is how many hints at the end of the footer stay when it is too wide (the
-// menu and the help, or the last ones).
-const footerKept = 2
-
-// fitFooter leaves out whole hints, from the last before the kept ones backwards, until
-// the hints joined fit w; a hint is not cut in the middle (#184: the English ones are
-// longer). When even the kept ones are too wide, renderFooter cuts them.
-func fitFooter(parts []string, w int) []string {
-	width := func(ps []string) int { return ansi.StringWidth(strings.Join(ps, footerSep)) }
-	for width(parts) > w && len(parts) > footerKept {
-		i := len(parts) - footerKept - 1
-		parts = append(parts[:i:i], parts[i+1:]...)
-	}
-	return parts
-}
-
-// helpLines are the lines of the help's この画面 in classic, laid out in columns w wide.
-func (m *Model) helpLines(w int) []string {
-	// block renders a titled list of (keys, label) rows with the key column aligned.
-	block := func(title string, rows [][2]string) []string {
-		kw := 0
-		for _, r := range rows {
-			kw = max(kw, ansi.StringWidth(r[0]))
-		}
-		out := []string{m.st.paneTitle.Render(title)}
-		for _, r := range rows {
-			out = append(out, m.st.footerKey.Render(padRight(r[0], kw))+"  "+r[1])
-		}
-		return out
-	}
-	l := m.lang
-	nav := block(tHelpNavTitle.In(l), m.navHelp())
-	nav = append(nav, "")
-	nav = append(nav, block(tHelpAnywhere.In(l), [][2]string{{"space", tHelpMenu.In(l)}, {"/", tHelpSearch.In(l)},
-		{"esc / q", tHelpBackQuit.In(l)}, {"?", tHelpThis.In(l)}})...)
-	groups := map[string][][2]string{}
-	for _, a := range m.available() {
-		keys := "space " + helpMenuKey(l, a.key)
-		switch {
-		case a.key == "" && len(a.shortcut) == 0: // (in the space window of verbs only)
-			continue
-		case a.key == "":
-			keys = strings.Join(a.shortcut, " / ")
-		case len(a.shortcut) > 0:
-			keys = a.shortcut[0] + " / " + keys
-		}
-		groups[a.group] = append(groups[a.group], [2]string{keys, a.label})
-	}
-	cols := [][]string{nav}
-	for _, g := range groupOrder {
-		if len(groups[g]) > 0 {
-			cols = append(cols, block(groupTitle(l, g), groups[g]))
-		}
-	}
-	return layoutColumns(cols, w-4)
-}
-
-// helpMenuKey is a menu key as the help writes it: "^ (上向き)" for ^, which reads as Ctrl
-// otherwise.
-func helpMenuKey(l i18n.Lang, k string) string {
-	if k == "^" {
-		return tHelpCaret.In(l)
-	}
-	return k
+	return m.hintLine(m.verbHints(), m.hintCount(), m.width)
 }
 
 // --- pane contents ---
-
-func (m *Model) sidebarLines(w, h int) []string {
-	if m.verbs() { // (sidebarverbs.go)
-		return m.verbSidebarLines(w, h)
-	}
-	lines := make([]string, 0, len(m.scopes)+4)
-	cursorLine, group, asana, github := 0, "", false, false
-	for i, s := range m.scopes {
-		switch {
-		case s.gh != nil: // GitHub's Projects, last, under their heading (ghprojects.go)
-			if !github {
-				lines = append(lines, m.githubHeading(w))
-			}
-			github = true
-		case s.kind == scopeDeskActivity: // the local-only data's section starts with it
-			lines = append(lines, m.st.localHead.Render(ansi.Truncate(deskSectionTitle(m.lang), max(1, w), "…")))
-		case s.kind == scopeProject && !s.local:
-			// With the local section above, Asana's projects always start with a heading;
-			// then my favorites and each team (only when there is more than one heading, so
-			// a list of one team's projects stays as it was).
-			if !asana && m.desk.on {
-				lines = append(lines, m.st.dim.Render(ansi.Truncate(deskAsanaHeading, max(1, w), "…")))
-			}
-			asana = true
-			if s.group != group {
-				group = s.group
-				if m.sidebarGrouped() {
-					lines = append(lines, m.st.dim.Render(ansi.Truncate(group, max(1, w), "…")))
-				}
-			}
-		}
-		if i == m.scopeCursor {
-			cursorLine = len(lines)
-		}
-		selected := i == m.scopeCursor
-		label := s.name
-		switch {
-		case s.kind == scopeMyTasks:
-			label = markMyTasks + " " + label
-		case s.kind == scopeRecent:
-			label = markRecent + " " + label
-		case s.kind == scopeInbox:
-			label = markInbox + " " + label
-		case s.kind == scopeDeskActivity:
-			lines = append(lines, m.deskScopeLine(s.name, m.deskUnread(), true, w, selected))
-			continue
-		case s.kind == scopeDeskProgress || s.kind == scopeDeskMissing || s.kind == scopeDeskAwaiting || s.kind == scopeDeskWaitingAgents:
-			lines = append(lines, m.deskScopeLine(s.name, s.open, false, w, selected))
-			continue
-		case s.local:
-			lines = append(lines, m.deskScopeLine(s.name, s.open, false, w, selected))
-			continue
-		case s.gh != nil:
-			lines = append(lines, m.githubScopeLine(s, w, selected))
-			continue
-		case s.fetched:
-			label = "  " + label
-		default:
-			label = unfetchedMark + label
-		}
-		// on the right, the local-only tasks placed in a project and what the line counts
-		placed, count := "", ""
-		if s.kind == scopeProject && s.open > 0 {
-			placed = fmt.Sprintf(" %s%d", markLocal, s.open)
-		}
-		if s.tasks > 0 {
-			count = fmt.Sprintf(" %d", s.tasks)
-		}
-		if placed+count != "" {
-			nameW := max(1, w-ansi.StringWidth(placed+count))
-			label = padRight(ansi.Truncate(label, nameW, "…"), nameW)
-			if selected {
-				label += placed + count
-			} else {
-				label += m.st.localText.Render(placed) + m.st.dim.Render(count)
-			}
-		}
-		lines = append(lines, m.highlight(label, w, selected, m.focus == paneSidebar))
-	}
-	offset := clamp(cursorLine-h+1, 0, max(0, len(lines)-h))
-	return lines[offset:]
-}
-
-// deskScopeLine is a line of the sidebar's local section: "⌂ name" and n (when not 0) on
-// the right (the name is cut first): a local project's incomplete tasks, or in the local
-// color the unread changes by agents (手元の動き).
-func (m *Model) deskScopeLine(name string, n int, unread bool, w int, selected bool) string {
-	count := ""
-	if n > 0 {
-		count = fmt.Sprint(n)
-	}
-	mark := markLocal + " "
-	nameW := max(1, w-ansi.StringWidth(mark)-ansi.StringWidth(count)-1)
-	rest := padRight(ansi.Truncate(name, nameW, "…"), nameW)
-	if selected {
-		if count != "" {
-			count = " " + count
-		}
-		return m.highlight(mark+rest+count, w, true, m.focus == paneSidebar)
-	}
-	if count != "" {
-		style := m.st.dim
-		if unread {
-			style = m.st.localText
-		}
-		count = " " + style.Render(count)
-	}
-	return m.st.localText.Render(markLocal) + " " + rest + count
-}
 
 // sidebarGrouped reports whether Asana's projects are under more than one heading.
 func (m *Model) sidebarGrouped() bool {
@@ -1030,12 +699,6 @@ func (m *Model) listTitle() string {
 	if t := m.anchorListTitle(); t != "" {
 		return t
 	}
-	if t := m.awaitingListTitle(); t != "" {
-		return t
-	}
-	if t := m.waitingAgentsListTitle(n); t != "" {
-		return t + marked
-	}
 	if t := m.deskPaneTitle(); t != "" {
 		return fmt.Sprintf("%s (%d)", t, n) + marked
 	}
@@ -1074,7 +737,7 @@ func (m *Model) emptyListLines() []string {
 		if len(a.shortcut) > 0 {
 			offered[a.id] = a.shortcut[0]
 		} else {
-			offered[a.id] = a.menuPath(m.verbs())
+			offered[a.id] = a.menuPath()
 		}
 	}
 	say := func(id string, t i18n.Text, args ...any) {
@@ -1183,24 +846,12 @@ func (m *Model) listLines(w, h int) []string {
 			lines = append(lines, m.renderItem([]string{m.deskActivityLine(r, max(1, w-2), timeW, whoW, verbW)}, w, state)...)
 			continue
 		}
-		if r.anchorText || r.awaitingText { // (the one-line form: the line under the item)
-			if r.anchor != nil {
-				lines = append(lines, m.anchorLine(r, w))
-			} else {
-				lines = append(lines, m.awaitingLine(r, w))
-			}
+		if r.anchorText { // (the one-line form: the line under the item)
+			lines = append(lines, m.anchorLine(r, w))
 			continue
 		}
 		if r.anchor != nil { // 進み具合, 見つからない (anchor.go)
 			lines = append(lines, m.renderItem(m.anchorRowLines(r, max(1, w-2), oneLine), w, state)...)
-			continue
-		}
-		if r.awaiting != nil { // 返事待ち (awaiting.go)
-			lines = append(lines, m.renderItem(m.awaitingLines(r, max(1, w-2), oneLine), w, state)...)
-			continue
-		}
-		if r.under != "" { // (the line under the task above it)
-			lines = append(lines, "    "+m.st.dim.Render(ansi.Truncate(r.under, max(1, w-4), "…")))
 			continue
 		}
 		if r.note {
@@ -1213,10 +864,10 @@ func (m *Model) listLines(w, h int) []string {
 		}
 		if r.task == nil {
 			header := m.headingText(r)
-			if i == m.list.cursor && m.verbs() && m.focus == paneList { // (board 8-2)
+			if i == m.list.cursor && m.focus == paneList { // (board 8-2)
 				lines = append(lines, m.selectedLine(m.headingLine(r, w), w))
 			} else if i == m.list.cursor {
-				lines = append(lines, m.highlight(header, w, true, m.focus == paneList))
+				lines = append(lines, m.highlight(header, w, true, false))
 			} else {
 				lines = append(lines, m.headingLine(r, w))
 			}
@@ -1226,7 +877,7 @@ func (m *Model) listLines(w, h int) []string {
 		tw := max(3, w-len(indent))
 		cw := tw - 2 // (the bar and its space)
 		mark, _ := m.markGutter(r.task)
-		if m.verbs() && !oneLine { // (board 4-1: only what is marked moves)
+		if !oneLine { // (board 4-1: only what is marked moves)
 			if !m.list.marked[r.task.GID] {
 				mark = ""
 			} else if state == itemPlain {
@@ -1271,7 +922,7 @@ func (m *Model) listOnlyHeaders() bool {
 		return false
 	}
 	for _, r := range m.list.all {
-		if r.task != nil || r.act != nil || r.anchor != nil || r.awaiting != nil || r.note || r.notif != nil {
+		if r.task != nil || r.act != nil || r.anchor != nil || r.note || r.notif != nil {
 			return false
 		}
 	}
@@ -1297,11 +948,11 @@ func (m *Model) refreshDetailView() {
 		it := *on
 		on = &it
 	}
-	if m.verbs() && m.detail.task != nil && m.shownTab() == tabFields {
+	if m.detail.task != nil && m.shownTab() == tabFields {
 		drawn = m.detail.task.GID
 	}
 	text := m.renderDetail(w)
-	// In verbs a field moves when its value is cleared, or the pane is another size
+	// A field moves when its value is cleared, or the pane is another size
 	// (verbFields): the cursor stays on it.
 	if drawn != "" && drawn == m.detail.drawnFields && on != nil {
 		i := slices.IndexFunc(m.detail.items, func(it detailItem) bool { return it.kind == on.kind && it.sub == on.sub })
@@ -1336,40 +987,17 @@ func (m *Model) renderDetail(w int) string {
 		if x.b.Len() == 0 {
 			x.line(m.st.dim.Render(tPullNone.In(m.lang)))
 		}
-	case tab == tabTalk && m.verbs():
-		m.renderVerbTalk(x, d)
 	case tab == tabTalk:
-		m.renderDetailComments(&x.b, d, w, x.active, d.Place.IsDesk(), x.item, x.row)
-	case tab == tabSubs && m.verbs():
+		m.renderVerbTalk(x, d)
+	case tab == tabSubs:
 		m.renderVerbSubtasks(x, d)
 		if x.active {
 			x.row(x.item(itemAddSubtask, 0), m.st.dim.Render(tDetailAddSubtask.In(m.lang)))
 		}
-	case tab == tabSubs:
-		m.renderDetailSubtasks(&x.b, d, w, x.active, x.item, x.row)
-	case m.verbs():
-		m.renderVerbFields(x, d)
 	default:
-		m.renderClassicFields(x, d)
+		m.renderVerbFields(x, d)
 	}
 	return x.text()
-}
-
-// renderClassicFields draws 項目 in classic.
-func (m *Model) renderClassicFields(x *detailDraw, d *readmodel.TaskDetail) {
-	// A local-only task has none of Asana's people, tags, fields, files or dependencies:
-	// those items are not drawn (design.md 4 章).
-	b, w, active, local := &x.b, x.w, x.active, d.Place.IsDesk()
-	m.renderDetailHead(b, d, w, local, x.item, x.row)
-	m.renderDetailFields(b, d, active, local, x.item, x.row)
-	m.renderDetailCustomFields(b, d, active, x.item, x.row)
-	m.renderDetailKind(b, d, active, x.item, x.row)
-	m.renderDetailNotes(b, d, w, active, local, x.item, x.row)
-	if !local {
-		m.renderDetailAttachments(b, d, w, active, x.item, x.row)
-	}
-	m.renderDetailSubtasks(b, d, w, active, x.item, x.row)
-	m.renderDetailDependencies(b, d, w, active, x.item, x.row) // (a local-only task's own too, Issue #296)
 }
 
 // imageNumbers are the numbers of the images of d, which its notes and comments refer to.
@@ -1379,279 +1007,6 @@ func imageNumbers(d *readmodel.TaskDetail) map[string]int {
 		out[gid] = i + 1
 	}
 	return out
-}
-
-// detailLabelW is the display width of the detail's labels; "プロジェクト" is 12 columns
-// (the English labels are shorter).
-const detailLabelW = 12
-
-// renderDetailHead draws the way back (a subtask opened in the detail), a local-only
-// task's head and the name.
-func (m *Model) renderDetailHead(b *strings.Builder, d *readmodel.TaskDetail, w int, local bool, item func(itemKind, int) bool, row func(bool, string)) {
-	l := m.lang
-	if len(m.detail.stack) > 1 {
-		b.WriteString(m.st.dim.Render(tDetailBack.In(l)) + "\n")
-	}
-	if local {
-		b.WriteString(m.deskDetailHead(d, w))
-	}
-	title := d.Name
-	if d.Completed {
-		title = "☑ " + title
-	}
-	title += awaitingMark(d, "name", "completed") // (approval.go)
-	sel := item(itemName, 0)
-	if sel {
-		row(true, title+m.st.dim.Render(tDetailEditName.In(l)))
-	} else {
-		b.WriteString(lipgloss.NewStyle().Width(w).Bold(true).Render(title) + "\n")
-	}
-	b.WriteString("\n")
-}
-
-// detailField returns what draws a labelled value as an item: an empty value is drawn
-// (as empty) only while the detail is active.
-func (m *Model) detailField(active bool, item func(itemKind, int) bool, row func(bool, string)) func(kind itemKind, label, value, empty string) {
-	return func(kind itemKind, label, value, empty string) {
-		if value == "" {
-			if !active {
-				return
-			}
-			value = m.st.dim.Render(empty)
-		}
-		text := m.st.label.Render(padRight(label, detailLabelW)) + " " + value
-		row(item(kind, 0), text)
-	}
-}
-
-// renderDetailFields draws the assignee, dates, projects, tags, followers and likes.
-func (m *Model) renderDetailFields(b *strings.Builder, d *readmodel.TaskDetail, active, local bool, item func(itemKind, int) bool, row func(bool, string)) {
-	l := m.lang
-	const labelW = detailLabelW
-	none := tDetailNone2.In(l)
-	field := m.detailField(active, item, row)
-	assignee := ""
-	if d.Assignee != nil {
-		assignee = d.Assignee.Name
-	}
-	// a field an agent's change awaiting approval changes is marked ⏳ (approval.go)
-	if !local {
-		field(itemAssignee, tDetailAssignee.In(l)+awaitingMark(d, "assignee"), assignee, tDetailUnassigned.In(l))
-	} else { // its own: me, an agent, and who decided it when (Issue #296, design-tui.md 7.4)
-		field(itemAssignee, tDetailDeskAssignee.In(l), format.LocalAssigneeLine(l, d.TaskSummary, time.Local), tDetailUnassigned.In(l))
-	}
-	field(itemDue, tDetailDue.In(l)+awaitingMark(d, "due_on", "due_at"), longDue(l, d.DueOn, d.DueAt), none)
-	if m.detail.startOffered {
-		field(itemStart, tDetailStart.In(l)+awaitingMark(d, "start_on"), longDue(l, d.StartOn, ""), none)
-	} else if d.StartOn != "" { // the plan lacks start dates (a recent 402): shown, not offered
-		b.WriteString(m.st.label.Render(padRight(tDetailStart.In(l), labelW)) + " " + longDue(l, d.StartOn, "") + "\n")
-	}
-	for i, ms := range d.Memberships {
-		v := ms.ProjectName
-		if ms.SectionName != "" && ms.SectionName != "(no section)" && ms.SectionName != "Untitled section" {
-			v += " / " + ms.SectionName
-		}
-		label := tDetailProject.In(l)
-		if i > 0 {
-			label = ""
-		}
-		row(item(itemSection, i), m.st.label.Render(padRight(label, labelW))+" "+v)
-	}
-	if active && !local {
-		label := ""
-		if len(d.Memberships) == 0 {
-			label = tDetailProject.In(l)
-		}
-		row(item(itemProjects, 0), m.st.label.Render(padRight(label, labelW))+" "+m.st.dim.Render(tDetailAddProject.In(l)))
-	}
-	// the local projects an Asana task is listed in by reference (Issue #313, design.md 9.3)
-	if line := localProjectsLine(l, d.LocalProjects); line != "" && !local {
-		b.WriteString(m.st.label.Render(padRight(tDetailLocal.F(l, markLocal), labelW)) + " " + m.st.localText.Render(line) +
-			"  " + m.st.dim.Render(tDetailLocalNote.In(l)) + "\n")
-	}
-	tags := ""
-	if len(d.Tags) > 0 {
-		tags = m.st.tag.Render("#" + strings.Join(d.Tags, " #"))
-	}
-	var followers []string
-	for _, f := range d.Followers {
-		followers = append(followers, f.Name)
-	}
-	likes := ""
-	if d.NumLikes > 0 || d.Liked {
-		likes = fmt.Sprintf("%s %d", markLike, d.NumLikes)
-		if d.Liked {
-			likes += tDetailLiked.In(l)
-		}
-	}
-	if !local {
-		field(itemTags, tDetailTags.In(l), tags, none)
-		field(itemFollowers, tDetailFollowers.In(l), strings.Join(followers, tDetailListSep.In(l)), none)
-		field(itemLike, tDetailLikes.In(l), likes, tDetailNoLikes.F(l, markNoLike))
-	}
-}
-
-// renderDetailCustomFields draws the custom fields, and the values of fields the task can
-// no longer have.
-func (m *Model) renderDetailCustomFields(b *strings.Builder, d *readmodel.TaskDetail, active bool, item func(itemKind, int) bool, row func(bool, string)) {
-	l := m.lang
-	const labelW = detailLabelW
-	none := tDetailNone2.In(l)
-	// (a local-only task placed in Asana: its local values of the fields of where it is,
-	// Issue #151 段 3; the others have none)
-	for i, f := range d.CustomFields {
-		value := format.OneLineValue(f.Display) // a newline as ⏎ (Issue #187)
-		if value == "" {
-			if !active {
-				continue
-			}
-			value = m.st.dim.Render(none)
-		} else if f.OptionNotUsable {
-			value = m.st.dim.Render(value)
-		}
-		value += awaitingMark(d, readmodel.AwaitingKey(f.GID)) // (approval.go)
-		if active && !f.Editable {
-			value += m.st.dim.Render(tDetailReadOnly.In(l))
-		}
-		row(item(itemCustomField, i), m.st.label.Render(padRight(ansi.Truncate(f.Name, labelW, "…"), labelW))+" "+value)
-	}
-	for i, f := range d.DetachedFields { // values of fields it can no longer have: cleared only
-		if i == 0 {
-			b.WriteString(m.st.dim.Render(tDetailDetached.In(l)) + "\n")
-		}
-		row(item(itemDetachedField, i), m.st.dim.Render(padRight(ansi.Truncate(f.Name, labelW, "…"), labelW)+" "+format.OneLineValue(f.Display)))
-	}
-}
-
-// renderDetailKind draws the state, the type, the approval, the custom type's status and
-// the parent.
-func (m *Model) renderDetailKind(b *strings.Builder, d *readmodel.TaskDetail, active bool, item func(itemKind, int) bool, row func(bool, string)) {
-	l := m.lang
-	none := tDetailNone2.In(l)
-	field := m.detailField(active, item, row)
-	if active {
-		done := tDetailOpen.In(l)
-		if d.Completed {
-			done = tDetailDone.In(l)
-		}
-		field(itemCompleted, tDetailState.In(l), done, "")
-	}
-	if subtype := d.ResourceSubtype; active || (subtype != "" && subtype != "default_task") { // a local task's too (Issue #293)
-		label := format.KindLabel(l, d.TaskSummary)
-		if subtype == "milestone" {
-			label = "◆ " + label
-		}
-		field(itemSubtype, tDetailKind.In(l), label, tDetailKindTask.In(l))
-	}
-	if d.ResourceSubtype == "approval" {
-		status := d.ApprovalStatus
-		if status == "" {
-			status = "pending"
-		}
-		field(itemApproval, tDetailApproval.In(l), task.ApprovalLabel(l, status), "")
-	}
-	if d.ResourceSubtype == task.SubtypeCustom && d.CustomType != nil {
-		status := ""
-		if d.CustomTypeStatus != nil {
-			status = d.CustomTypeStatus.Name
-		}
-		field(itemCustomStatus, tDetailStatus.In(l), status, none)
-	}
-	if d.Parent != nil {
-		field(itemParent, tDetailParent.In(l), d.Parent.Name, "")
-	}
-}
-
-// renderDetailNotes draws the description.
-func (m *Model) renderDetailNotes(b *strings.Builder, d *readmodel.TaskDetail, w int, active, local bool, item func(itemKind, int) bool, row func(bool, string)) {
-	l := m.lang
-	imageNo := imageNumbers(d)
-	md := textMarkdown(d.HTMLNotes, d.Notes)
-	if local { // a local-only task keeps its notes in Markdown: drawn as they are
-		md = strings.TrimSpace(d.Notes)
-	}
-	if active {
-		b.WriteString("\n")
-		hint := tDetailNotes.In(l)
-		if md == "" {
-			hint += m.st.dim.Render(tDetailNoNotes.In(l))
-		}
-		row(item(itemNotes, 0), m.st.sectionHeader.Render(hint))
-	}
-	if md != "" {
-		if !active {
-			b.WriteString("\n")
-		}
-		if mark := awaitingMark(d, "notes", "html_notes"); mark != "" { // (approval.go)
-			b.WriteString(m.st.today.Render(strings.TrimSpace(mark)) + "\n")
-		}
-		b.WriteString(m.withImages(m.markdown(md, w), w, imageNo) + "\n")
-	}
-	if n := len(imageNo); n > 0 {
-		b.WriteString(m.st.dim.Render(tDetailImages.N(l, n, n)) + "\n")
-	}
-}
-
-// renderDetailAttachments draws the files attached to an Asana task.
-func (m *Model) renderDetailAttachments(b *strings.Builder, d *readmodel.TaskDetail, w int, active bool, item func(itemKind, int) bool, row func(bool, string)) {
-	l := m.lang
-	if len(d.Attachments) > 0 || active {
-		b.WriteString("\n" + m.st.sectionHeader.Render(tDetailAttachments.F(l, len(d.Attachments))) + "\n")
-		for i, a := range d.Attachments {
-			kind := tDetailFile.In(l)
-			if a.IsImage {
-				kind = tDetailImage.In(l)
-			}
-			text := kind + " " + a.Name
-			if sz := formatSize(a.Size); sz != "" {
-				text += "  " + m.st.dim.Render(sz)
-			}
-			if a.LocalPath != "" {
-				text += m.st.dim.Render(tDetailSaved.In(l))
-			}
-			if localgid.IsLocal(a.GID) {
-				text += " ↑"
-			}
-			row(item(itemAttachment, i), ansi.Truncate(text, w, "…"))
-		}
-		if active {
-			row(item(itemAddAttachment, 0), m.st.dim.Render(tDetailAttach.In(l)))
-		}
-	}
-}
-
-// renderDetailSubtasks draws the subtasks.
-func (m *Model) renderDetailSubtasks(b *strings.Builder, d *readmodel.TaskDetail, w int, active bool, item func(itemKind, int) bool, row func(bool, string)) {
-	l := m.lang
-	if len(d.Subtasks) > 0 || active {
-		b.WriteString("\n" + m.st.sectionHeader.Render(tDetailSubtasks.F(l, len(d.Subtasks))) + "\n")
-		for i, s := range d.Subtasks {
-			check := "☐"
-			if s.Completed {
-				check = "☑"
-			}
-			text := check + " " + s.Name
-			if s.NumSubtasks > 0 {
-				text += fmt.Sprintf(" ↳%d", s.NumSubtasks)
-			}
-			if s.Assignee != nil {
-				text += "  " + m.st.dim.Render(s.Assignee.Name)
-			}
-			if s.DueOn != "" {
-				text += "  " + m.st.dim.Render(shortDue(l, s.DueOn, m.deps.Now()))
-			}
-			if s.Pending && !s.Place.IsDesk() {
-				text += " " + markPending
-			}
-			if s.AwaitingApproval {
-				text += " " + markAwaiting
-			}
-			row(item(itemSubtask, i), ansi.Truncate(text, w, "…"))
-		}
-		if active {
-			row(item(itemAddSubtask, 0), m.st.dim.Render(tDetailAddSubtask.In(l)))
-		}
-	}
 }
 
 // renderDetailDependencies draws an Asana task's dependencies: headed lists when there
@@ -1687,64 +1042,6 @@ func (m *Model) renderDetailDependencies(b *strings.Builder, d *readmodel.TaskDe
 		if active {
 			row(item(sec.add, 0), m.st.dim.Render(sec.addLabel))
 		}
-	}
-}
-
-// renderDetailComments draws the comments, all of them, in classic.
-func (m *Model) renderDetailComments(b *strings.Builder, d *readmodel.TaskDetail, w int, active, local bool, item func(itemKind, int) bool, row func(bool, string)) {
-	l := m.lang
-	comments, imageNo := commentsOf(d), imageNumbers(d)
-	if len(comments) > 0 || active {
-		b.WriteString("\n" + m.st.sectionHeader.Render(tDetailComments.F(l, len(comments))))
-		if local && d.AwaitingReply { // its last comment is an agent's question (Issue #282)
-			b.WriteString("  " + m.st.localText.Render(tAwaitingHead.F(l, m.actionKey("comment"))))
-		}
-		b.WriteString("\n")
-		if active {
-			row(item(itemAddComment, 0), m.st.dim.Render(tDetailAddComment.In(l)))
-		}
-	}
-	switch {
-	case len(comments) > 0:
-		rule := m.st.dim.Render(strings.Repeat("─", max(1, w)))
-		for i, c := range comments {
-			if i > 0 {
-				b.WriteString(rule + "\n")
-			}
-			who := "?"
-			if c.CreatedBy != nil {
-				who = c.CreatedBy.Name
-			}
-			if local { // who wrote it on the desk (tui, mcp:…)
-				who = format.DeskActor(m.lang, who)
-			}
-			meta := m.st.headerScope.Render(who) + "  " + m.st.dim.Render(commentTime(l, c.CreatedAt, m.deps.Now()))
-			if c.Pending {
-				meta += "  " + m.st.today.Render(tDetailUnsent.In(l))
-			}
-			if idx := storyIndex(d.Stories, c.GID); active && idx >= 0 && m.canDeleteComment(c) {
-				// my own comment: enter rewrites or deletes it; someone else's of a local
-				// task, deletes it (Issue #324)
-				hint := tDetailEditComment
-				if !m.canEditComment(c) {
-					hint = tDetailDelComment
-				}
-				row(item(itemComment, idx), meta+m.st.dim.Render(hint.In(l)))
-			} else {
-				b.WriteString(meta + "\n")
-			}
-			body := textMarkdown(c.HTMLText, c.Text)
-			if local { // (Markdown, as the description)
-				body = strings.TrimSpace(c.Text)
-			}
-			text := m.withImages(m.markdown(body, max(10, w-2)), max(10, w-2), imageNo)
-			b.WriteString(indentLines(text, 2) + "\n")
-			if r := format.ReactionsLine(c.Reactions); r != "" {
-				b.WriteString("  " + m.st.dim.Render(ansi.Truncate(r, max(1, w-2), "…")) + "\n")
-			}
-		}
-	default:
-		b.WriteString(strings.Join(m.noComments(w), "\n") + "\n")
 	}
 }
 

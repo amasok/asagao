@@ -149,7 +149,7 @@ func TestApprovalScreenLongBodyNotCut(t *testing.T) {
 	h := storeHarness(t, st, 100, 30)
 	h.openApprovals()
 	h.key("enter")
-	if !strings.Contains(h.screen(), "(下にあと ") {
+	if !strings.Contains(h.screen(), "↓ あと ") {
 		t.Errorf("does not say that lines are left below:\n%s", h.screen())
 	}
 	v := h.m.apv.screen
@@ -172,7 +172,7 @@ func TestApprovalScreenLongBodyNotCut(t *testing.T) {
 	for range 200 {
 		h.key("j")
 	}
-	if strings.Contains(h.screen(), "(下にあと ") {
+	if strings.Contains(h.screen(), "↓ あと ") {
 		t.Errorf("at the end, it still says that lines are left below:\n%s", h.screen())
 	}
 	if !strings.Contains(h.screen(), "行079") {
@@ -235,10 +235,10 @@ func TestApprovalApproveOnce(t *testing.T) {
 		t.Errorf("status = %q", h.m.status)
 	}
 	s := h.screen()
-	if !strings.Contains(s, markAwaiting+" 承認待ち 1") {
-		t.Errorf("the header does not count it:\n%s", s)
+	if !strings.Contains(s, "[承認待ち 1]") {
+		t.Errorf("the tab does not count it:\n%s", s)
 	}
-	for _, want := range []string{"期日", "2026-11-20", "2026-12-24", "前 (Asana "} {
+	for _, want := range []string{"期日", "11/20 (金) → 12/24 (木)", "前 (Asana "} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the preview lacks %q:\n%s", want, s)
 		}
@@ -296,7 +296,7 @@ func TestApprovalApproveOnce(t *testing.T) {
 	}
 	h.key("a")
 	h.key("d")
-	if h.m.apv.ask != nil || h.m.apv.screen == nil || !h.m.apv.screen.sent {
+	if h.m.apv.asking || h.m.waiting.ask != nil || h.m.apv.screen == nil || !h.m.apv.screen.sent {
 		t.Error("a or d act on a done approval")
 	}
 }
@@ -360,7 +360,7 @@ func TestApprovalFieldValueNotAField(t *testing.T) {
 	e := readmodel.ApprovalEntry{Op: outbox.Op{Kind: outbox.KindUpdateTask, TaskGID: "t1", Payload: map[string]any{
 		"notes": fake}}, Before: map[string]any{"notes": "x"}}
 	lines := h.m.changeLines(h.m.fieldChanges(&approvalView{}, e), 100)
-	indent := strings.Repeat(" ", diffLabelWidth(100))
+	indent := strings.Repeat(" ", 8)
 	var inValue int
 	for _, ln := range lines {
 		s := ansi.Strip(ln)
@@ -391,8 +391,8 @@ func TestApprovalDiscardKeepsHumanValue(t *testing.T) {
 	if h.m.detail.task == nil || h.m.detail.task.AwaitingFields["due_on"].ApprovalID != tuiApvID {
 		t.Fatalf("the detail does not know the field awaits approval: %+v", h.m.detail.task)
 	}
-	if !strings.Contains(h.screen(), markAwaiting) {
-		t.Errorf("no %s on the task:\n%s", markAwaiting, h.screen())
+	if !strings.Contains(h.screen(), "ソファを買う  要承認") && !strings.Contains(h.flat(), "ソファを買う  要承認") {
+		t.Errorf("not said on the task:\n%s", h.screen())
 	}
 	tk := h.m.selectedTask()
 	h.run(h.m.startDuePrompt(*tk))
@@ -421,7 +421,7 @@ func TestApprovalDiscardKeepsHumanValue(t *testing.T) {
 
 	h.openApprovals()
 	h.key("d")
-	if !strings.Contains(h.screen(), "1 件の承認待ちを捨てます") {
+	if !strings.Contains(h.screen(), tApvDiscardTitle.N(h.m.lang, 1, 1)) {
 		t.Errorf("no question:\n%s", h.screen())
 	}
 	h.key("y")

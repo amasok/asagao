@@ -9,7 +9,6 @@ import "github.com/amasok/asagao/internal/i18n"
 var (
 	tDeskSectionTitle  = i18n.New("ローカル", "Local")
 	tDeskActivityName  = i18n.New("ローカルの動き", "Local activity")
-	tDeskOnlyHere      = i18n.New("ローカルだけ", "Local only")
 	tDeskSendingDetail = i18n.New("Asana に上げています。次の同期で Asana に作ります（それまでは変えられません）",
 		"Sending to Asana: the next sync makes it there (it cannot be changed until then)")
 	tDeskMaybeDetail = i18n.New("前に上げたときの結果が分からないので、次の同期で Asana にできているかを確かめています。確かめるまでは上げられません。見つかったら、この画面で書き足した内容は%sに移ります",
@@ -18,7 +17,6 @@ var (
 	tDeskMaybeCard  = i18n.New("確かめ中", "checking") // (a board's card is narrow)
 	tDeskMyTasks    = i18n.New("マイタスク", "My Tasks")
 	tDeskCreatedBy  = i18n.New("作った人", "Created by")
-	tDeskChangedBy  = i18n.New("最後に変えた人", "Last changed by")
 	tDeskRestoreHnt = i18n.New("(enter で戻す)", "(enter restores)")
 	// The comments of a thread on an Asana task in ローカルの動き (design 8 章).
 	tDeskSaid       = i18n.New("発言", "commented")
@@ -91,8 +89,7 @@ var (
 	tDeskMyTasksHint   = i18n.New("自分に割り当てて", "assigned to you")
 	tDeskSectionsTitle = i18n.New("「%s」のセクション", "Section of \"%s\"")
 	tDeskArrow         = i18n.New("「%s」→ %s", "\"%s\" → %s")
-	tDeskAlsoSubtasks  = i18n.NewN("サブタスク %d 件も上げます。", "Its %d subtask is sent too.", "Its %d subtasks are sent too.")
-	// tDeskAlsoMilestones is tDeskAlsoSubtasks when some subtasks are milestones (Issue #293).
+	// tDeskAlsoMilestones is said when some subtasks are milestones (Issue #293).
 	tDeskAlsoMilestones = i18n.NewN("サブタスク %[1]d 件（うちマイルストーン %[2]d 件）も上げます。",
 		"Its %[1]d subtask is sent too (milestones: %[2]d).", "Its %[1]d subtasks are sent too (milestones: %[2]d).")
 	tDeskSendMilestone = i18n.New("◆ マイルストーンのまま上げます。", "◆ It is sent as a milestone.")

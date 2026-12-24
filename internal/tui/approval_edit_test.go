@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,9 +48,24 @@ func entryPayload(t *testing.T, st *store.Store, seq int) map[string]any {
 	return nil
 }
 
-// 6・6a: e asks which change, the editor changes the due date alone, s saves it: the
-// description is byte for byte the agent's, the screen is read again with ✎ and the
-// agent's value, and the fingerprint says the change made it.
+// tableRowOn puts the cursor of the table on the row of kind of change seq.
+func (h *harness) tableRowOn(kind tableKind, seq int) {
+	h.t.Helper()
+	v := h.m.apv.screen
+	if v == nil || v.table == nil {
+		h.t.Fatalf("not in the table (%s):\n%s", h.m.status, h.screen())
+	}
+	rows := h.m.tableRows(v)
+	i := slices.IndexFunc(rows, func(r tableRow) bool { return r.kind == kind && r.seq == seq })
+	if i < 0 {
+		h.t.Fatalf("no row %d of change %d:\n%s", kind, seq, h.screen())
+	}
+	v.table.tablePut(rows, i)
+}
+
+// 6・6a: e in the table opens the change in the editor, which changes the due date alone;
+// it is saved: the description is byte for byte the agent's, the screen is read again with
+// ✎ and the agent's value, and the fingerprint says the change made it.
 func TestApprovalEditDueInEditor(t *testing.T) {
 	st := fixtureStore(t)
 	twoChanges(t, st)
@@ -62,34 +78,23 @@ func TestApprovalEditDueInEditor(t *testing.T) {
 		return strings.Replace(s, "due_on: 2026-12-24", "due_on: 2026-12-26", 1)
 	})
 	h.openApprovals()
-	h.key("enter")
 	h.key("e")
-	if v := h.m.apv.screen; v == nil || v.ask != "e" {
-		t.Fatalf("e does not ask the number: %+v", v)
-	}
-	h.key("1", "enter")
-	v := h.m.apv.screen
-	if v.edit == nil || v.edit.seq != 1 {
-		t.Fatalf("no list of fields: %+v", v.edit)
-	}
-	h.key("E")
-	if v.edit.draft["due_on"] != "2026-12-26" || v.edit.draft["notes"] != v.edit.shown["notes"] {
-		t.Fatalf("draft = %+v", v.edit.draft)
-	}
-	if s := h.screen(); !strings.Contains(s, "✎") {
-		t.Errorf("the list does not mark the change:\n%s", s)
-	}
-	h.key("s")
+	h.tableRowOn(tableField, 1)
+	h.key("e")
 	after := entryPayload(t, st, 1)
 	if after["due_on"] != "2026-12-26" || after["html_notes"] != before["html_notes"] || after["notes"] != before["notes"] {
 		t.Fatalf("payload = %+v", after)
 	}
-	v = h.m.apv.screen
+	v := h.m.apv.screen
 	if v == nil || v.edit != nil || v.loading {
 		t.Fatalf("not read again: %+v", v)
 	}
+	if s := h.screen(); !strings.Contains(s, "12/26 (土)") || strings.Count(s, tApvYouChanged.In(h.m.lang)) != 1 {
+		t.Errorf("the table does not mark the change alone:\n%s", s)
+	}
+	h.key("a") // what it sends, whole
 	s := h.screen()
-	for _, want := range []string{"✎", "2026-12-24", tApvFingerEdit.In(h.m.lang)[1:]} {
+	for _, want := range []string{"✎", "12/26 (土)", "2026-12-24", tApvFingerEdit.In(h.m.lang)[1:]} {
 		if !strings.Contains(s, want) {
 			t.Errorf("screen lacks %q:\n%s", want, s)
 		}
@@ -102,51 +107,51 @@ func TestApprovalEditDueInEditor(t *testing.T) {
 	// approving here would leave the process's approval key to the tests after it)
 }
 
-// u puts a field back as it was shown; esc leaves the draft unsaved.
+// A name typed is saved with enter; esc while it is typed saves nothing. (d puts a field back
+// as the agent wrote it: TestApprovalTableLeavesOut.)
 func TestApprovalEditPutBackAndCancel(t *testing.T) {
 	st := fixtureStore(t)
 	twoChanges(t, st)
 	h := storeHarness(t, st, 140, 50)
 	h.openApprovals()
-	h.key("enter", "e", "2", "enter")
-	v := h.m.apv.screen
-	if v.edit == nil || v.edit.fields[0] != "name" {
-		t.Fatalf("edit = %+v", v.edit)
-	}
+	h.key("enter", "e") // (from the screen of the whole approval too)
+	h.tableRowOn(tableField, 2)
 	h.key("enter") // the line of the name
-	if v.edit.input == nil {
-		t.Fatal("enter does not open the line")
+	if e := h.m.apv.screen.edit; e == nil || e.input == nil || e.fields[0] != "name" {
+		t.Fatalf("enter does not open the line: %+v", e)
 	}
 	h.key("X", "enter")
-	if v.edit.draft["name"] != "転居届を出す (AI)X" {
-		t.Fatalf("draft = %q", v.edit.draft["name"])
+	if n := entryPayload(t, st, 2)["name"]; n != "転居届を出す (AI)X" {
+		t.Fatalf("saved %q", n)
 	}
-	h.key("u")
-	if v.edit.draft["name"] != v.edit.shown["name"] {
-		t.Errorf("u = %q", v.edit.draft["name"])
+	h.key("d") // (the only field of the change: not left out alone)
+	if n := entryPayload(t, st, 2)["name"]; n != "転居届を出す (AI)X" || !strings.Contains(h.m.status, "[2]") {
+		t.Errorf("d = %q (%s)", n, h.m.status)
 	}
-	h.key("enter", "Y", "enter", "esc")
-	if v.edit != nil || entryPayload(t, st, 2)["name"] != "転居届を出す (AI)" {
+	h.key("enter", "Y", "esc")
+	if h.m.apv.screen.edit != nil || entryPayload(t, st, 2)["name"] != "転居届を出す (AI)X" {
 		t.Errorf("esc saved: %+v", entryPayload(t, st, 2))
 	}
 }
 
-// 7: decided elsewhere while the draft is open (here discarded): s writes nothing, and the
-// screen is read again without the draft.
+// 7: decided elsewhere while a value is typed (here discarded): enter writes nothing, and
+// the screen is read again without the draft.
 func TestApprovalEditDecidedMeanwhile(t *testing.T) {
 	st := fixtureStore(t)
 	twoChanges(t, st)
 	h := storeHarness(t, st, 140, 50)
 	h.openApprovals()
-	h.key("enter", "e", "2", "enter", "enter", "X", "enter")
-	if v := h.m.apv.screen; v == nil || v.edit == nil || v.edit.draft["name"] != "転居届を出す (AI)X" {
-		t.Fatalf("draft = %+v", v)
+	h.key("e")
+	h.tableRowOn(tableField, 2)
+	h.key("enter", "X")
+	if v := h.m.apv.screen; v == nil || v.edit == nil || v.edit.input == nil || *v.edit.input != "転居届を出す (AI)X" {
+		t.Fatalf("typed = %+v", v)
 	}
 	tui := audit.WithWho(context.Background(), audit.Who{By: "tui"})
 	if err := st.DiscardApproval(tui, editApvID, testNow, false); err != nil {
 		t.Fatal(err)
 	}
-	h.key("s")
+	h.key("enter")
 	if v := h.m.apv.screen; v != nil && v.edit != nil {
 		t.Errorf("the draft stays after a refusal: %+v", v.edit)
 	}
@@ -155,32 +160,35 @@ func TestApprovalEditDecidedMeanwhile(t *testing.T) {
 	}
 }
 
-// 8: x asks which change, says it before y, and takes it out; what is left is shown again.
+// 8: d on the heading of a change names it before y, and takes it out; what is left is shown
+// again.
 func TestApprovalExcludeAsksFirst(t *testing.T) {
 	st := fixtureStore(t)
 	twoChanges(t, st)
 	h := storeHarness(t, st, 140, 50)
 	h.openApprovals()
-	h.key("enter", "x", "2", "enter")
-	v := h.m.apv.screen
-	if v.exclude == nil || !strings.Contains(h.screen(), "[2]") {
-		t.Fatalf("x does not ask: %+v\n%s", v.exclude, h.screen())
+	h.key("e")
+	h.tableRowOn(tableHead, 2)
+	h.key("d")
+	if a := h.m.waiting.ask; a == nil || !strings.Contains(a.title, "[2]") {
+		t.Fatalf("d does not ask: %+v\n%s", a, h.screen())
 	}
 	h.key("n")
-	if v.exclude != nil || len(entryPayload(t, st, 2)) == 0 {
+	if h.m.waiting.ask != nil || len(entryPayload(t, st, 2)) == 0 {
 		t.Fatal("n took it out")
 	}
-	h.key("x", "2", "enter", "y")
+	h.key("d", "y")
 	if entryPayload(t, st, 2) != nil {
 		t.Fatal("y did not take it out")
 	}
-	if s := h.screen(); !strings.Contains(s, "update_task") || !strings.Contains(s, "[2]") {
+	if s := h.screen(); !strings.Contains(s, "[2] ") || !strings.Contains(s, tApvTakenOut.In(h.m.lang)) {
 		t.Errorf("the screen does not name what was taken out:\n%s", s)
 	}
 	// the only change left: taking it out asks whether to discard the approval
-	h.key("x")
-	if v := h.m.apv.screen; v == nil || !v.excludeAll {
-		t.Fatalf("taking all out does not ask to discard: %+v", v)
+	h.tableRowOn(tableHead, 1)
+	h.key("d")
+	if a := h.m.waiting.ask; a == nil || a.title != askTitle(tApvExcludeAll.In(h.m.lang)) {
+		t.Fatalf("taking all out does not ask to discard: %+v", a)
 	}
 	h.key("y")
 	if got := approvalState(t, st, editApvID); got != approval.StateDiscarded {
@@ -188,7 +196,7 @@ func TestApprovalExcludeAsksFirst(t *testing.T) {
 	}
 }
 
-// On the list, e opens the screen of the approval under the cursor first.
+// On the list, e opens the table of the approval under the cursor.
 func TestApprovalListEditOpensScreen(t *testing.T) {
 	st := fixtureStore(t)
 	twoChanges(t, st)
@@ -196,12 +204,12 @@ func TestApprovalListEditOpensScreen(t *testing.T) {
 	h.openApprovals()
 	h.key("e")
 	v := h.m.apv.screen
-	if v == nil || v.loading || v.ask != "e" {
+	if v == nil || v.loading || v.id != editApvID || v.table == nil {
 		t.Fatalf("e on the list = %+v", v)
 	}
 }
 
-// An entry that may have reached Asana is not offered to e nor x.
+// An entry that may have reached Asana is not rewritten (enter, e) nor left out (d).
 func TestApprovalEditRefusesMaybeSent(t *testing.T) {
 	st := fixtureStore(t)
 	agentCall(t, st, editApvID, func(ctx context.Context) error {
@@ -209,16 +217,19 @@ func TestApprovalEditRefusesMaybeSent(t *testing.T) {
 	})
 	h := storeHarness(t, st, 140, 50)
 	h.openApprovals()
-	h.key("enter")
+	h.key("e")
 	v := h.m.apv.screen
 	v.sc.Entries[0].Op.Attempts = 1
-	h.key("e")
-	if v.edit != nil || v.ask != "" {
-		t.Errorf("e on a maybe sent entry: %+v", v.edit)
+	for _, k := range []string{"enter", "e", "d"} {
+		h.tableOn("due_on")
+		h.m.status = ""
+		h.key(k)
+		if h.m.apv.screen != v || v.edit != nil || v.busy || h.m.waiting.ask != nil || h.m.status == "" {
+			t.Errorf("%s on a maybe sent entry: %+v (%q)", k, v.edit, h.m.status)
+		}
 	}
-	h.key("x")
-	if v.exclude != nil || v.busy {
-		t.Errorf("x on a maybe sent entry")
+	if p := entryPayload(t, st, 1); p["due_on"] != "2026-12-24" {
+		t.Errorf("payload = %+v", p)
 	}
 }
 

@@ -330,14 +330,13 @@ func (m *Model) startOpenScope(i int) tea.Cmd {
 	m.list.saved = nil
 	m.list.cursor, m.list.offset = 0, 0
 	m.board.col, m.board.row, m.board.colOffset = 0, 0, 0
-	cmds := []tea.Cmd{m.markDeskSeen()}
 	if sc := m.scopes[i]; !sc.fetched && sc.project != "" && m.opening != sc.project {
 		if m.start.target != "" {
 			m.start.waitFetch = sc.project
 		}
-		cmds = append(cmds, m.openProject(sc.project, false))
+		return m.openProject(sc.project, false)
 	}
-	return tea.Batch(cmds...)
+	return nil
 }
 
 // startOnViews applies the view of --view once the open project's views are read.

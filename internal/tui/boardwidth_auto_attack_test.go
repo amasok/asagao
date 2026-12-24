@@ -68,14 +68,14 @@ func TestAutoBoardColumnStepAcrossWidths(t *testing.T) {
 		right int
 	}{
 		{99, false, 20, 34},  // narrow: board 99, auto 24 -> nearest 26
-		{100, false, 20, 34}, // not narrow: board 72, auto 24
-		{128, false, 20, 34}, // board 100, auto 25 -> 26
-		{128, true, 26, 44},  // board 128, auto 32 -> 34
-		{160, true, 34, 60},  // auto 40 -> 44 (40-34=6 > 4)
-		{176, true, 34, 60},  // auto 44 -> 44
-		{212, true, 44, 0},   // auto 53 -> 60: { goes to 44, } stays
-		{240, true, 44, 0},   // auto 60 -> 60: } stays
-		{400, true, 44, 0},   // auto 100 -> 60: } stays
+		{100, false, 20, 34}, // not narrow: board 100, auto 25 -> 26
+		{128, false, 26, 44}, // board 128, auto 32 -> 34
+		{128, true, 26, 44},
+		{160, true, 34, 60}, // auto 40 -> 44 (40-34=6 > 4)
+		{176, true, 34, 60}, // auto 44 -> 44
+		{212, true, 44, 0},  // auto 53 -> 60: { goes to 44, } stays
+		{240, true, 44, 0},  // auto 60 -> 60: } stays
+		{400, true, 44, 0},  // auto 100 -> 60: } stays
 	} {
 		if got := autoStepAt(t, c.termW, c.hide, "{"); got != c.left {
 			t.Errorf("w%d hide %v {: colW %d, want %d", c.termW, c.hide, got, c.left)
@@ -107,13 +107,11 @@ func TestAutoBoardColumnFollowsSidebarToggle(t *testing.T) {
 	t.Parallel()
 	h, _ := sixColumnHarness(t)
 	h.send(tea.WindowSizeMsg{Width: 128, Height: 30})
+	h.m.focus = paneSidebar // (it is drawn beside the board while it has the keys)
 	if bw := h.m.boardWidth(); bw != 100 {
 		t.Fatalf("board width %d, want 100", bw)
 	}
-	if got := shownColumns(h); got != 4 {
-		t.Fatalf("100 wide: %d columns, want 4", got)
-	}
-	h.m.hideSidebar = true
+	h.m.focus = paneList
 	if bw := h.m.boardWidth(); bw != 128 {
 		t.Fatalf("board width %d, want 128", bw)
 	}
@@ -137,7 +135,7 @@ func TestAutoBoardColumnResizeWithSidebar(t *testing.T) {
 	t.Parallel()
 	h, _ := sixColumnHarness(t)
 	for _, c := range []struct{ termW, boardW, cols int }{
-		{99, 99, 4}, {100, 72, 3}, {123, 95, 3}, {124, 96, 4}, {75, 75, 3}, {60, 60, 2}, {47, 47, 1}, {30, 30, 1},
+		{99, 99, 4}, {100, 100, 4}, {123, 123, 4}, {124, 124, 4}, {75, 75, 3}, {60, 60, 2}, {47, 47, 1}, {30, 30, 1},
 	} {
 		h.send(tea.WindowSizeMsg{Width: c.termW, Height: 30})
 		if bw := h.m.boardWidth(); bw != c.boardW {
@@ -194,7 +192,7 @@ func TestAutoBoardColumnZoom(t *testing.T) {
 func TestAutoBoardColumnSaveAndRestore(t *testing.T) {
 	t.Parallel()
 	h, st := sixColumnHarness(t)
-	h.key(">") // any layout key: automatic leaves board_column out
+	h.key("v", "b", "b", "esc") // any key that saves the layout: automatic leaves board_column out
 	if _, ok := savedLayout(t, st)["board_column"]; ok {
 		t.Fatalf("automatic wrote board_column: %v", savedLayout(t, st))
 	}
@@ -209,7 +207,7 @@ func TestAutoBoardColumnSaveAndRestore(t *testing.T) {
 	}
 	// 26 is a step like any other: it is saved, not taken for automatic
 	h.m.board.colW = 26
-	h.key("<")
+	h.key("v", "b", "esc")
 	if v := savedLayout(t, st)["board_column"]; v != float64(26) {
 		t.Fatalf("saved %v, want 26", v)
 	}
@@ -245,7 +243,7 @@ func TestAutoBoardColumnGitHubHideSidebar(t *testing.T) {
 	t.Parallel()
 	h, st, _ := newGitHubHarness(t, 180, 40)
 	h.openGitHubProject("amasok/1")
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.boardActive() {
 		t.Fatal("GitHub board not active")
 	}

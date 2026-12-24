@@ -14,7 +14,7 @@ func TestAttackNestedMoveMarkedSectionAxis(t *testing.T) {
 	h.key("V")
 	h.m.selectInList("t4")
 	h.key("V")
-	h.key("m")
+	h.key("m", "m")
 	h.pickLabel("2 段目")
 	if h.m.picker == nil || h.m.picker.kind != pickSection {
 		t.Fatalf("picker %+v status %q", h.m.picker, h.m.status)
@@ -41,7 +41,7 @@ func TestAttackNestedMoveMarkedFirstAxisKeepsSecond(t *testing.T) {
 	h.key("V")
 	h.m.selectInList("t2")
 	h.key("V")
-	h.key("m")
+	h.key("m", "m")
 	h.pickLabel("1 段目")
 	if h.m.picker == nil || h.m.picker.kind != pickAssignee {
 		t.Fatalf("picker %+v status %q", h.m.picker, h.m.status)
@@ -63,7 +63,7 @@ func TestAttackNestedMoveMarkedFirstAxisKeepsSecond(t *testing.T) {
 func TestAttackNestedMoveSectionFirstAssigneeSecond(t *testing.T) {
 	h := nestedHarness(t, "section,assignee")
 	h.m.selectInList("t2")
-	h.key("m")
+	h.key("m", "m")
 	h.pickLabel("2 段目")
 	if h.m.picker == nil || h.m.picker.kind != pickAssignee {
 		t.Fatalf("picker %+v status %q", h.m.picker, h.m.status)
@@ -77,7 +77,7 @@ func TestAttackNestedMoveSectionFirstAssigneeSecond(t *testing.T) {
 	}
 	// the first axis: the section picker; the assignee stays
 	h.m.selectInList("t2")
-	h.key("m")
+	h.key("m", "m")
 	h.pickLabel("1 段目")
 	if h.m.picker == nil || h.m.picker.kind != pickSection {
 		t.Fatalf("picker %+v status %q", h.m.picker, h.m.status)
@@ -92,7 +92,7 @@ func TestAttackNestedMoveSectionFirstAssigneeSecond(t *testing.T) {
 func TestAttackNestedGroupValueChosenStale(t *testing.T) {
 	h := nestedHarness(t, "assignee,field:cf")
 	h.m.selectInList("t1")
-	h.key("m")
+	h.key("m", "m")
 	h.pickLabel("2 段目")
 	p := h.m.picker
 	if p == nil || p.kind != pickGroupValue {
@@ -118,7 +118,7 @@ func TestAttackNestedGroupValueChosenStale(t *testing.T) {
 func TestAttackNestedStaleAxisChooser(t *testing.T) {
 	h := nestedHarness(t, "assignee,field:cf")
 	h.m.selectInList("t1")
-	h.key("m")
+	h.key("m", "m")
 	p := h.m.picker
 	h.key("esc")
 	h.m.list.grouping = h.m.list.grouping[:1]

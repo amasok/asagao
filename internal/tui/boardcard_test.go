@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	asana "github.com/amasok/asagao/internal/asana/model"
@@ -54,18 +55,19 @@ func important(name, display string) readmodel.CustomFieldView {
 	return readmodel.CustomFieldView{GID: "f-" + name, Name: name, Type: readmodel.CFEnum, Display: display, Important: true}
 }
 
-// A card is 3 lines with only a short name, 7 with everything; a line with nothing in it is
-// left out.
+// A card is 4 lines with only a short name (期日なし under it), 6 with everything: the due date
+// and who, the tags and the fields in one line when they fit.
 func TestCardShapeHeights(t *testing.T) {
 	t.Parallel()
 	_, m := cardModel(t)
 	bare := &readmodel.TaskSummary{GID: "x1", Name: "短い"}
 	box := m.cardBox(bare, 20, 20, cardToday, false)
-	if len(box) != 3 || m.cardHeight(bare, 18, 20) != 3 {
+	if len(box) != 4 || m.cardHeight(bare, 18, 20) != 4 {
 		t.Fatalf("bare card %d lines (height %d):\n%s", len(box), m.cardHeight(bare, 18, 20), strings.Join(boxText(box), "\n"))
 	}
 	checkBoxWidths(t, box, 20)
-	if got := boxText(box); got[0] != "╭"+strings.Repeat("─", 18)+"╮" || got[2] != "╰"+strings.Repeat("─", 18)+"╯" || !strings.HasPrefix(got[1], "│☐ 短い") {
+	if got := boxText(box); got[0] != "╭"+strings.Repeat("─", 18)+"╮" || got[3] != "╰"+strings.Repeat("─", 18)+"╯" ||
+		!strings.HasPrefix(got[1], "│短い ") || !strings.HasPrefix(got[2], "│期日なし ") {
 		t.Fatalf("bare card:\n%s", strings.Join(got, "\n"))
 	}
 
@@ -75,17 +77,14 @@ func TestCardShapeHeights(t *testing.T) {
 	box = m.cardBox(full, 24, 20, cardToday, false)
 	checkBoxWidths(t, box, 24)
 	got := boxText(box)
-	if len(got) != 7 || m.cardHeight(full, 22, 20) != 7 {
+	if len(got) != 6 || m.cardHeight(full, 22, 20) != 6 {
 		t.Fatalf("full card %d lines:\n%s", len(got), strings.Join(got, "\n"))
 	}
-	if !strings.HasPrefix(got[3], "│@山田") || !strings.HasSuffix(got[3], "11/20│") {
-		t.Errorf("assignee line %q", got[3])
+	if !strings.HasPrefix(got[3], "│11/20 · 山田 ") {
+		t.Errorf("due line %q", got[3])
 	}
-	if !strings.Contains(got[4], " 急ぎ   外部 ") || !strings.Contains(got[5], "[高]") {
+	if !strings.HasPrefix(got[4], "│#急ぎ #外部 高 ") {
 		t.Errorf("tags / fields:\n%s", strings.Join(got, "\n"))
-	}
-	if !strings.HasPrefix(got[2], "│  ") {
-		t.Errorf("the name's second line is not indented: %q", got[2])
 	}
 }
 
@@ -99,11 +98,13 @@ func TestCardNameWrap(t *testing.T) {
 		cut   bool
 	}{
 		{"abc def", 1, false},
+		{"abcdefg hij klmn", 1, false}, // (just as wide)
 		{"abcdef ghijkl mnopq", 2, false},
 		{"abcdef ghijkl mnopq rstuv wxyz abcdef ghijkl", 2, true},
 		{strings.Repeat("あ", 30), 2, true}, // no spaces: cut by width
 	} {
 		rows := m.cardRows(&readmodel.TaskSummary{Name: c.name}, 16, 20)
+		rows = rows[:len(rows)-1] // (期日なし)
 		if len(rows) != c.lines {
 			t.Errorf("%q: %d lines %v", c.name, len(rows), rows)
 			continue
@@ -120,24 +121,27 @@ func TestCardNameWrap(t *testing.T) {
 	}
 }
 
-// A Japanese name has no spaces: its first line is filled by width, not left with ☐ alone
-// (a local task's with ☐ ⌂ alone).
+// A Japanese name has no spaces: its first line is filled by width, not left with the ✓ of a
+// task done or the ⌂ of a local one alone. The second is under the name, after a ✓.
 func TestCardNameWrapNoSpaces(t *testing.T) {
 	t.Parallel()
 	_, m := cardModel(t)
 	for _, c := range []struct {
-		task *readmodel.TaskSummary
-		cw   int
-		head string
+		task   *readmodel.TaskSummary
+		cw     int
+		head   string
+		second string
 	}{
-		{&readmodel.TaskSummary{Name: "見積もりを出す（取引先Aの分と、追加の作業）"}, 22, "☐ 見積もりを出す（取引"},
-		{&readmodel.TaskSummary{GID: "desk:0123456789abcdef", Name: "手元の作業をとても長い名前で書いたもの", Place: gid.PlaceDesk}, 20, "☐ ⌂ 手元の作業をとて"},
+		{&readmodel.TaskSummary{Name: "見積もりを出す（取引先Aの分と、追加の作業）"}, 22, "見積もりを出す（取引先", "Aの分と、追加の作業）"},
+		{&readmodel.TaskSummary{Name: "見積もりを出す（取引先Aの分と、追加の作業）", Completed: true}, 22, "✓ 見積もりを出す（取引", "  先Aの分と、追加の作…"},
+		{&readmodel.TaskSummary{GID: "desk:0123456789abcdef", Name: "手元の作業をとても長い名前で書いたもの", Place: gid.PlaceDesk}, 20, "⌂ 手元の作業をとても", "長い名前で書いたもの"},
 	} {
 		rows := m.cardRows(c.task, c.cw, 20)
-		if len(rows) != 2 || rows[0].text != c.head || ansi.StringWidth(rows[0].text) < c.cw-1 {
+		if len(rows) != 3 || rows[0].text != c.head || ansi.StringWidth(rows[0].text) < c.cw-1 {
 			t.Errorf("%q: %+v", c.task.Name, rows)
+			continue
 		}
-		if strings.HasPrefix(rows[1].text, "   ") || !strings.HasPrefix(rows[1].text, "  ") {
+		if rows[1].text != c.second {
 			t.Errorf("%q: second line %q", c.task.Name, rows[1].text)
 		}
 	}
@@ -173,7 +177,7 @@ func TestCardColors(t *testing.T) {
 	}
 	done := &readmodel.TaskSummary{Name: "済み", Completed: true, DueOn: "2026-11-10"}
 	box = m.cardBox(done, 24, 20, cardToday, false)
-	if !strings.Contains(box[1], m.st.done.Render(padRight("☑ 済み", 22))) {
+	if !strings.Contains(box[1], onBackground(m.st.done.Render(padRight("✓ 済み", 22)), m.st.itemBg)) {
 		t.Errorf("done name not in the done style: %q", box[1])
 	}
 	if strings.Contains(box[2], m.st.overdue.Render(due)) {
@@ -189,19 +193,19 @@ func TestCardLocalTask(t *testing.T) {
 	task := &readmodel.TaskSummary{GID: "desk:0123456789abcdef", Name: "手元の作業", DueOn: "2026-11-20", Place: gid.PlaceDesk}
 	box := m.cardBox(task, 24, 20, cardToday, false)
 	got := boxText(box)
-	if len(got) != 4 || !strings.HasPrefix(got[1], "│☐ ⌂ 手元の作業") {
+	if len(got) != 4 || !strings.HasPrefix(got[1], "│⌂ 手元の作業") {
 		t.Fatalf("local card:\n%s", strings.Join(got, "\n"))
 	}
 	if strings.TrimSpace(strings.Trim(got[2], "│")) != shortDue(m.lang, task.DueOn, testNow) {
 		t.Errorf("due line %q", got[2])
 	}
-	if !strings.Contains(box[1], m.st.localText.Render(markLocal)) {
+	if !strings.Contains(box[1], strings.TrimSuffix(m.st.localText.Render(markLocal), "\x1b[m")) {
 		t.Errorf("⌂ not in the local color: %q", box[1])
 	}
 	checkBoxWidths(t, box, 24)
 }
 
-// A GitHub item: its number and title, every assignee as @login, labels as #name.
+// A GitHub item: its number and title, every assignee, its labels.
 func TestCardGitHubItem(t *testing.T) {
 	t.Parallel()
 	_, m := cardModel(t)
@@ -210,44 +214,44 @@ func TestCardGitHubItem(t *testing.T) {
 		CustomFields: []readmodel.CustomFieldView{important("x", "出さない")}}
 	got := boxText(m.cardBox(task, 40, 20, cardToday, false))
 	all := strings.Join(got, "\n")
-	for _, want := range []string{"repo#12 ログインを直す", "@alice @bob", " bug   ui "} {
+	for _, want := range []string{"│repo#12 ログインを直す ", "│alice bob ", "│bug ui "} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no %q:\n%s", want, all)
 		}
 	}
-	if strings.Contains(got[1], "@alice") || strings.Contains(all, "出さない") {
+	if strings.Contains(got[1], "alice") || strings.Contains(all, "出さない") {
 		t.Errorf("assignee in the name line or a field shown:\n%s", all)
 	}
 }
 
-// The selected card has a heavy border: the accent color with the board focused, muted
-// without.
+// The selected card has a heavy border: the color of the selection's bar with the board
+// focused, that of the others without.
 func TestCardSelected(t *testing.T) {
 	t.Parallel()
 	_, m := cardModel(t)
 	task := &readmodel.TaskSummary{Name: "選んだ"}
 	m.focus = paneList
 	focused := m.cardBox(task, 20, 20, cardToday, true)
-	if got := boxText(focused); !strings.HasPrefix(got[0], "┏━") || !strings.HasPrefix(got[1], "┃") || !strings.HasPrefix(got[2], "┗━") {
+	if got := boxText(focused); !strings.HasPrefix(got[0], "┏━") || !strings.HasPrefix(got[1], "┃") || !strings.HasPrefix(got[2], "┃") || !strings.HasPrefix(got[3], "┗━") {
 		t.Fatalf("selected:\n%s", strings.Join(got, "\n"))
 	}
 	top := "┏" + strings.Repeat("━", 18) + "┓"
-	if focused[0] != m.st.dim.Foreground(m.st.accent).Render(top) {
-		t.Errorf("focused border not in the accent color: %q", focused[0])
+	if focused[0] != lipgloss.NewStyle().Foreground(m.st.bar).Render(top) {
+		t.Errorf("focused border not in the bar's color: %q", focused[0])
 	}
 	m.focus = paneSidebar
-	if blurred := m.cardBox(task, 20, 20, cardToday, true); blurred[0] != m.st.dim.Render(top) {
+	if blurred := m.cardBox(task, 20, 20, cardToday, true); blurred[0] != lipgloss.NewStyle().Foreground(m.st.line).Render(top) {
 		t.Errorf("unfocused border not muted: %q", blurred[0])
 	}
 }
 
-// Too high for the column: fields, then tags, then the assignee, then the name's second
-// line (the first then ends in …) are left out.
+// Too high for the column: the second line of tags and fields, then the first, then the due
+// date, then the name's second line (the first then ends in …) are left out.
 func TestCardTrimOrder(t *testing.T) {
 	t.Parallel()
 	_, m := cardModel(t)
 	task := &readmodel.TaskSummary{Name: "abcdef ghijkl mnopq", DueOn: "2026-11-20",
-		Assignee: &readmodel.UserRef{Name: "me"}, Tags: []string{"t"},
+		Assignee: &readmodel.UserRef{Name: "me"}, Tags: []string{"abcdefghijklm"},
 		CustomFields: []readmodel.CustomFieldView{important("x", "高")}}
 	kinds := func(rows int) []cardRowKind {
 		var k []cardRowKind
@@ -257,7 +261,7 @@ func TestCardTrimOrder(t *testing.T) {
 		return k
 	}
 	for rows, want := range map[int][]cardRowKind{
-		7: {cardRowName, cardRowName2, cardRowWho, cardRowTags, cardRowFields},
+		7: {cardRowName, cardRowName2, cardRowWho, cardRowTags, cardRowTags2},
 		6: {cardRowName, cardRowName2, cardRowWho, cardRowTags},
 		5: {cardRowName, cardRowName2, cardRowWho},
 		4: {cardRowName, cardRowName2},
@@ -334,7 +338,7 @@ func tallHarness(t *testing.T, w, height int) *harness {
 	}
 	h := projectHarness(t, st, nil)
 	h.send(tea.WindowSizeMsg{Width: w, Height: height})
-	h.key("v")
+	h.key("v", "v")
 	h.m.board.lines = false
 	h.m.focus = paneList
 	return h
@@ -369,7 +373,7 @@ func TestCardScrollKeepsSelectedWhole(t *testing.T) {
 			t.Fatalf("j %d: the selected card is not whole on screen:\n%s", i, s)
 		}
 		name := ansi.Truncate(h.m.boardSelected().Name, 6, "")
-		if !strings.Contains(s, "┃☐ "+name) {
+		if !strings.Contains(s, "┃"+name) {
 			t.Fatalf("j %d: %s not shown:\n%s", i, name, s)
 		}
 	}
@@ -379,7 +383,7 @@ func TestCardScrollKeepsSelectedWhole(t *testing.T) {
 	// the count above is the offset of the last card
 	w := h.m.boardWidth()
 	off := h.m.cardOffset(h.m.boardColumns()[0].tasks, n-1, h.m.boardColW(w, h.m.boardFitColumns(w, 3), 0)-6, boardColumnRows(h.m.boardColumnsHeight(h.m.bodyHeight())))
-	if want := fmt.Sprintf("(%d) ↑%d", n, off); off == 0 || !strings.Contains(s, want) {
+	if want := fmt.Sprintf("%d ↑%d", n, off); off == 0 || !strings.Contains(s, want) {
 		t.Errorf("title: no %q:\n%s", want, s)
 	}
 }
@@ -431,8 +435,8 @@ func TestCardFallsBackToLines(t *testing.T) {
 	}
 }
 
-// ' switches the board between cards and one line, says so, remembers it, and a new start
-// reads it back. Not in the list.
+// v l switches the board between cards and one line, says so, remembers it, and a new start
+// reads it back. (In the list it is the list's own two lines: TestListTwoLines…)
 func TestBoardCardsToggle(t *testing.T) {
 	t.Parallel()
 	h, st := boardHarness(t)
@@ -443,56 +447,49 @@ func TestBoardCardsToggle(t *testing.T) {
 	if v, ok := savedLayout(t, st)["board_lines"]; ok {
 		t.Fatalf("board_lines %v written for cards", v)
 	}
-	h.key("'")
+	h.key("v", "l")
 	if !h.m.board.lines || h.m.status != tBoardShownLines.In(h.m.lang) {
-		t.Fatalf("' : lines %v status %q", h.m.board.lines, h.m.status)
+		t.Fatalf("v l: lines %v status %q", h.m.board.lines, h.m.status)
 	}
 	if v, ok := savedLayout(t, st)["board_lines"]; !ok || v != true {
 		t.Fatalf("saved board_lines %v (%v)", v, ok)
 	}
+	h.key("esc")
 	if s := h.screen(); strings.Contains(s, "┏") { // (╭ is also the panes' border)
-		t.Fatalf("cards after ':\n%s", s)
+		t.Fatalf("cards after v l:\n%s", s)
 	}
 	if h2 := projectHarness(t, st, nil); !h2.m.board.lines {
 		t.Fatal("one line not restored")
 	}
-	h.key("'")
+	h.key("v", "l")
 	if h.m.board.lines || h.m.status != tBoardShownCards.In(h.m.lang) {
-		t.Fatalf("' again: lines %v status %q", h.m.board.lines, h.m.status)
+		t.Fatalf("v l again: lines %v status %q", h.m.board.lines, h.m.status)
 	}
 	if v, ok := savedLayout(t, st)["board_lines"]; ok {
 		t.Fatalf("board_lines %v still written for cards", v)
 	}
+	h.key("esc")
 	if !strings.Contains(h.screen(), "┏") {
-		t.Fatalf("no cards after ' again:\n%s", h.screen())
+		t.Fatalf("no cards after v l again:\n%s", h.screen())
 	}
 	if h3 := projectHarness(t, st, nil); h3.m.board.lines {
 		t.Fatal("cards not restored")
 	}
 
 	h.m.focus = paneList
-	found := false
-	for _, row := range h.m.navHelp() {
-		if row[0] == "'" {
-			found = true
-		}
-	}
-	if !found {
-		t.Error("the board's help has no '")
-	}
-	h.key("v", "v", "v") // back to the list
+	h.key("v", "1") // back to the list
 	if h.m.boardActive() {
 		t.Fatal("still the board")
 	}
 	for _, a := range h.m.available() {
 		if a.id == "board_cards" {
-			t.Fatal("' offered in the list")
+			t.Fatal("the board's cards offered in the list")
 		}
 	}
 	lines := h.m.board.lines
-	h.key("'")
+	h.key("v", "l")
 	if h.m.board.lines != lines {
-		t.Fatal("' in the list switched the board")
+		t.Fatal("v l in the list switched the board")
 	}
 }
 
@@ -501,7 +498,7 @@ func TestBoardCardsToggle(t *testing.T) {
 func TestBoardDefaultIsCards(t *testing.T) {
 	t.Parallel()
 	h, st := boardHarness(t)
-	if v := savedLayout(t, st); v != nil {
+	if v := savedLayout(t, st); len(v) > 1 || len(v) == 1 && v["keys_notice"] != true { // (onStore's)
 		t.Fatalf("a layout is remembered: %v", v)
 	}
 	if h.m.board.lines {

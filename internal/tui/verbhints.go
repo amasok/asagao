@@ -34,8 +34,8 @@ func (m *Model) offline() bool {
 	return !ok
 }
 
-// headerStatus is syncStatus drawn for the header. In verbs what is synced is green, and
-// offline it says when the last sync was (board 9-4).
+// headerStatus is syncStatus drawn for the header: what is synced is green, and offline it
+// says when the last sync was (board 9-4).
 func (m *Model) headerStatus() string {
 	s, ok := m.syncStatus()
 	last := m.syncState.last
@@ -43,10 +43,10 @@ func (m *Model) headerStatus() string {
 	switch {
 	case !ok:
 		style = m.st.errorText
-		if m.verbs() && !last.IsZero() {
+		if !last.IsZero() {
 			return style.Render(s) + m.st.dim.Render("  "+tSyncLast.F(m.lang, last.Format("15:04"))+" ")
 		}
-	case m.verbs() && m.synced():
+	case m.synced():
 		style = m.st.due
 	}
 	return style.Render(s + " ")
@@ -57,7 +57,7 @@ func (m *Model) synced() bool {
 	return !m.offline() && !m.syncState.running && !m.syncState.busy && !m.syncState.last.IsZero()
 }
 
-// verbHints are the hints of verbs for what is shown: the verbs that can be used here, with
+// verbHints are the hints for what is shown: the verbs that can be used here, with
 // the keys in force. The movement is never among them.
 func (m *Model) verbHints() [][2]string {
 	l := m.lang
@@ -257,13 +257,13 @@ func (m *Model) narrowHeader() string {
 // noteInFields reports whether queuedNote is drawn in 項目, right under the notes (board 9-4).
 func (m *Model) noteInFields() bool {
 	d := m.detail.task
-	return m.verbs() && m.narrow() && d != nil && d.GitHub == nil && m.shownTab() == tabFields
+	return m.narrow() && d != nil && d.GitHub == nil && m.shownTab() == tabFields
 }
 
 // queuedNote says, while offline, how many changes of the task shown wait to be sent ("":
 // none).
 func (m *Model) queuedNote() string {
-	if !m.verbs() || m.detail.task == nil || len(m.outboxView.ops) == 0 || !m.offline() {
+	if m.detail.task == nil || len(m.outboxView.ops) == 0 || !m.offline() {
 		return ""
 	}
 	n, comments := 0, 0

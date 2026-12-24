@@ -20,10 +20,10 @@ import (
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
-// The table of what an approval sends (verbs, Issue #326, openspec tui-verbs design-4.md 4
+// The table of what an approval sends (Issue #326, openspec tui-verbs design-4.md 4
 // 章, board 6-2): every field of every change in one table (what Asana has, what the agent
 // proposed, what is sent), changed one value at a time. Each value is saved as soon as it is
-// decided, through the same functions as the draft of classic (approval_edit.go): what
+// decided, through the draft of its change (approval_edit.go): what
 // changed meanwhile is refused and read again. a approves from here only what the preview
 // of the list would (tableApprovesNow); anything else is shown whole first.
 
@@ -417,8 +417,13 @@ func (m *Model) tableChanges(v *approvalView, rows []tableRow) int {
 func (m *Model) handleTableKey(v *approvalView, key string) tea.Cmd {
 	t, l := v.table, m.lang
 	if m.typingApproval() {
+		var cmd tea.Cmd
 		p := v.edit.pick
-		cmd := m.handleApprovalEditKey(v, key)
+		if v.edit.input != nil {
+			cmd = m.handleTypedValue(v, key)
+		} else {
+			cmd = m.handleApvPickKey(v, key)
+		}
 		none := key == "enter" && p != nil && !p.plus && p.field != plusCustomField
 		return tea.Batch(cmd, m.cellDone(v, key == "esc", none))
 	}
@@ -516,12 +521,12 @@ func (m *Model) draftOf(v *approvalView, seq int) bool {
 		m.status = tApvDraftLeft.In(m.lang)
 		return false
 	}
-	_ = m.pickSeq(v, "e", seq)
+	m.startDraft(v, seq)
 	return v.edit != nil
 }
 
-// editCell is enter on a field: its value is chosen, typed or written in the editor as in
-// classic; it is saved once decided (cellDone).
+// editCell is enter on a field: its value is chosen, typed or written in the
+// editor; it is saved once decided (cellDone).
 func (m *Model) editCell(v *approvalView, row tableRow) tea.Cmd {
 	if !m.draftOf(v, row.seq) {
 		return nil
@@ -619,7 +624,7 @@ func (m *Model) leaveOut(v *approvalView, row tableRow) tea.Cmd {
 	case tableOut:
 		return m.restoreSeq(v, row.seq)
 	case tableHead:
-		return m.pickSeq(v, "x", row.seq)
+		return m.takeOut(v, row.seq)
 	}
 	op := v.sc.Entries[row.entry].Op
 	if approval.MaybeSent(op) {
@@ -787,10 +792,7 @@ func (m *Model) tableRowLine(v *approvalView, r tableRow, selected bool, w [4]in
 
 // changedHere draws what a person changed of what the agent sent (board 6-2).
 func (m *Model) changedHere(s string) string {
-	if m.verbs() {
-		return lipgloss.NewStyle().Foreground(m.st.bar).Render(s)
-	}
-	return m.st.approval.Render(s)
+	return lipgloss.NewStyle().Foreground(m.st.bar).Render(s)
 }
 
 // tableDetail are the lines of the frame below: the value of the row under the cursor in

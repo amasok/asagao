@@ -34,13 +34,12 @@ func TestAttackTabOnADeskTaskInADeskProject(t *testing.T) {
 	h.openDeskProject("作業メモ")
 	h.m.focus = paneList
 	h.selectTaskNamed("手順")
-	h.space()
-	h.key(".")
+	h.key("@", "@")
 	if h.m.prompt.mode != promptAsk {
-		t.Fatalf("space . on a desk task did not open the prompt (%s)", h.m.status)
+		t.Fatalf("@ @ on a desk task did not open the prompt (%s)", h.m.status)
 	}
 	got := scopesOf(h)
-	want := []app.AskScope{app.AskScopeTask, app.AskScopeTree, app.AskScopeProject, app.AskScopeTask}
+	want := []app.AskScope{app.AskScopeTree, app.AskScopeTask, app.AskScopeProject, app.AskScopeTree}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("tab went %v, want %v", got, want)
 	}
@@ -58,7 +57,8 @@ func TestAttackTabOnATaskWithoutAProjectSkipsTheProject(t *testing.T) {
 	}
 	cp := *tk
 	cp.Memberships = nil
-	h.m.openAskPrompt(askTaskTarget(cp, app.AskScopeProject), "")
+	h.m.openAskWindow(askTaskTarget(cp, app.AskScopeProject), "")
+	h.key("@")
 	if h.m.prompt.ask.scope != app.AskScopeTask {
 		t.Fatalf("a project scope without a project: %s", h.m.prompt.ask.scope)
 	}
@@ -83,10 +83,9 @@ func TestAttackSidebarDeskProjectAsksTheProject(t *testing.T) {
 			h.run(h.m.moveScope(i - h.m.scopeCursor))
 		}
 	}
-	h.space()
-	h.key(".")
+	h.key("@", "@")
 	if h.m.prompt.mode != promptAsk || h.m.prompt.ask.scope != app.AskScopeProject || h.m.prompt.ask.project != p {
-		t.Fatalf("space . on a desk project in the sidebar: %+v (%s)", h.m.prompt.ask, h.m.status)
+		t.Fatalf("@ @ on a desk project in the sidebar: %+v (%s)", h.m.prompt.ask, h.m.status)
 	}
 	h.key("tab")
 	if h.m.prompt.ask.scope != app.AskScopeProject {
@@ -105,10 +104,9 @@ func TestAttackSidebarGitHubProjectAndOtherScopesDoNotAsk(t *testing.T) {
 	h.m.scopes = append(h.m.scopes, scope{kind: scopeProject, name: "GH", project: "gh:amasok/1", gh: &readmodel.GitHubProjectInfo{}})
 	h.m.focus = paneSidebar
 	h.m.scopeCursor = len(h.m.scopes) - 1
-	h.space()
-	h.key(".")
-	if h.m.prompt.mode == promptAsk {
-		t.Fatalf("a GitHub Project's prompt opened")
+	h.key("@")
+	if h.m.askWin != nil || h.m.prompt.mode == promptAsk {
+		t.Fatalf("a GitHub Project's window opened")
 	}
 	if !strings.Contains(h.m.status, "GitHub") {
 		t.Errorf("status: %q", h.m.status)
@@ -116,10 +114,9 @@ func TestAttackSidebarGitHubProjectAndOtherScopesDoNotAsk(t *testing.T) {
 	// a scope that is not a project (My Tasks)
 	h.m.status = ""
 	h.m.scopeCursor = 0
-	h.space()
-	h.key(".")
-	if h.m.prompt.mode == promptAsk {
-		t.Fatalf("the prompt opened on %v", h.m.currentScope().kind)
+	h.key("@")
+	if h.m.askWin != nil || h.m.prompt.mode == promptAsk {
+		t.Fatalf("the window opened on %v", h.m.currentScope().kind)
 	}
 	if f.calls() != 0 {
 		t.Fatalf("the agent was asked")
@@ -133,7 +130,7 @@ func TestAttackMovedWhenTheConversationIsDeletedWhileWaiting(t *testing.T) {
 	old := h.chats(readmodel.AgentChatFilter{})[0].ID
 	f.release = make(chan struct{})
 	f.ans = agentask.Answer{Text: "SECOND"}
-	h.key("a")
+	h.askOn()
 	ch := h.submit("and then")
 	f.waitStarted(t)
 	if err := h.m.deps.App.AgentChats(h.m.deps.Now).Delete(h.m.ctx, old); err != nil {
@@ -160,7 +157,7 @@ func TestAttackMovedWhenTheConversationFillsWhileWaiting(t *testing.T) {
 	id := h.chats(readmodel.AgentChatFilter{})[0].ID
 	f.release = make(chan struct{})
 	f.ans = agentask.Answer{Text: "LAST"}
-	h.key("a")
+	h.askOn()
 	ch := h.submit("and then")
 	f.waitStarted(t)
 	chats := h.m.deps.App.AgentChats(h.m.deps.Now)
@@ -195,7 +192,7 @@ func TestAttackContinuingADeletedConversationIsNotAsked(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := f.calls()
-	h.key("a")
+	h.askOn()
 	h.askNext("and then")
 	if f.calls() != before {
 		// the agent was asked about a conversation that is gone: acceptable only if it was kept somewhere
@@ -211,7 +208,7 @@ func TestAttackKeepFailureShowsTheAnswerNotKept(t *testing.T) {
 	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: "FIRST"})
 	f.release = make(chan struct{})
 	f.ans = agentask.Answer{Text: "UNSAVED-ANSWER"}
-	h.key("a")
+	h.askOn()
 	ch := h.submit("and then")
 	f.waitStarted(t)
 	h.m.deps.App.AgentChats(h.m.deps.Now).Store.(interface{ Close() error }).Close()
@@ -236,17 +233,17 @@ func TestAttackFailedTurnHasNoD(t *testing.T) {
 	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: "FIRST"})
 	f.release = make(chan struct{})
 	f.err = errors.New("boom")
-	h.key("a")
+	h.askOn()
 	ch := h.submit("again")
 	f.waitStarted(t)
 	close(f.release)
 	h.deliver(ch)
-	h.key("d")
+	h.key("m")
 	if cs := h.threadCommentsOf("t1"); len(cs) != 0 {
 		t.Fatalf("d put a failed turn: %+v", cs)
 	}
 	h.key("[") // the kept first turn's answer is now open: d puts that one
-	h.key("d")
+	h.key("m")
 	if cs := h.threadCommentsOf("t1"); len(cs) != 1 || !strings.Contains(cs[0].TextMD, "FIRST") {
 		t.Fatalf("d on the kept turn: %+v", cs)
 	}
@@ -258,41 +255,42 @@ func TestAttackThirtiethTurnFillsTheConversation(t *testing.T) {
 	close(f.release)
 	h, _ := agentHarness(t, askerOf(f))
 	h.seedChat("t1", "ソファを買う", readmodel.MaxAgentChatTurns-1)
-	h.menu(",")
+	h.do("agent_chats")
 	h.key("enter")
-	if !strings.Contains(h.footer(), "a 続けて聞く") {
-		t.Fatalf("a is not offered at 29 turns:\n%s", h.footer())
+	if !strings.Contains(h.footer(), "@ 続けて聞く") {
+		t.Fatalf("going on is not offered at 29 turns:\n%s", h.footer())
 	}
-	h.key("a")
+	h.askOn()
 	h.askNext("the 30th")
 	if got := h.chats(readmodel.AgentChatFilter{}); len(got) != 1 || got[0].Turns != readmodel.MaxAgentChatTurns {
 		t.Fatalf("%+v", got)
 	}
-	if strings.Contains(h.footer(), "a 続けて聞く") {
-		t.Errorf("a is offered at 30 turns:\n%s", h.footer())
+	if strings.Contains(h.footer(), "続けて聞く") {
+		t.Errorf("going on is offered at 30 turns:\n%s", h.footer())
 	}
-	h.key("a")
+	h.key("@", askGoOnKey, "enter")
 	if h.m.prompt.mode == promptAsk {
-		t.Fatalf("a opened a prompt on a full conversation")
+		t.Fatalf("a prompt opened on a full conversation")
 	}
 }
 
 func TestAttackChatListEmpty(t *testing.T) {
 	f := newFakeAsker()
 	h, _ := agentHarness(t, askerOf(f))
-	h.menu(",")
+	h.do("agent_chats")
 	if !h.m.showing(overlayChatList) || !strings.Contains(h.screen(), "保存した会話はありません") {
 		t.Fatalf("empty list:\n%s", h.screen())
 	}
-	h.key("enter", "x", "j", "G", "k", "g")
-	if h.m.chatList.confirm || h.m.showing(overlayAsk) {
-		t.Fatalf("enter/x acted on nothing: %+v", h.m.chatList)
+	h.key("enter", "d", "j", "G", "k", "g")
+	if h.m.waiting.ask != nil || h.m.showing(overlayAsk) {
+		t.Fatalf("enter/d acted on nothing: %+v", h.m.chatList)
 	}
+	h.m.status = ""
 	foot := h.footer()
-	if strings.Contains(foot, "enter") || strings.Contains(foot, "x 消す") {
-		t.Errorf("an empty list offers enter/x:\n%s", foot)
+	if strings.Contains(foot, "enter") || strings.Contains(foot, "d 消す") {
+		t.Errorf("an empty list offers enter/d:\n%s", foot)
 	}
-	h.key("x", "y")
+	h.key("d", "y")
 	h.key("esc")
 	if h.m.showing(overlayChatList) {
 		t.Fatalf("esc did not close")
@@ -304,13 +302,13 @@ func TestAttackChatListDeleteOtherThenEscGoesBackToTheConversation(t *testing.T)
 	h, _ := agentHarness(t, askerOf(f))
 	h.seedChat("t2", "転居届を出す", 2)
 	h.askAndAnswer(f, "ソファを買う", agentask.Answer{Text: "KEEP-ME"})
-	h.key("l", "tab") // all
+	h.key("tab") // all
 	for i, it := range h.m.chatList.items {
 		if it.TargetGID == "t2" {
 			h.m.chatList.cursor = i
 		}
 	}
-	h.key("x", "y")
+	h.key("d", "y")
 	if len(h.chats(readmodel.AgentChatFilter{})) != 1 {
 		t.Fatalf("not deleted")
 	}
@@ -325,12 +323,12 @@ func TestAttackChatListDeleteLastRowClampsTheCursor(t *testing.T) {
 	h, _ := agentHarness(t, askerOf(f))
 	h.seedChat("t2", "a", 1)
 	h.seedChat("t3", "b", 1)
-	h.menu(",")
-	h.key("G", "x", "y")
+	h.do("agent_chats")
+	h.key("G", "d", "y")
 	if len(h.m.chatList.items) != 1 || h.m.chatList.cursor != 0 {
 		t.Fatalf("cursor: %+v", h.m.chatList)
 	}
-	h.key("x", "y", "x", "y", "enter")
+	h.key("d", "y", "d", "y", "enter")
 	if len(h.m.chatList.items) != 0 || h.m.showing(overlayAsk) {
 		t.Fatalf("%+v", h.m.chatList)
 	}
@@ -345,7 +343,7 @@ func TestAttackChatListTerminalControlCharacters(t *testing.T) {
 		Agent: evil, Question: "Q" + evil, Answer: "A" + evil, Took: 0}); err != nil {
 		t.Fatal(err)
 	}
-	h.menu(",")
+	h.do("agent_chats")
 	check := func(what string) {
 		t.Helper()
 		raw := h.m.render()
@@ -358,7 +356,7 @@ func TestAttackChatListTerminalControlCharacters(t *testing.T) {
 	check("list")
 	h.key("enter")
 	check("conversation")
-	h.key("l")
+	h.key("tab")
 	check("list from the conversation")
 }
 
@@ -368,20 +366,21 @@ func TestAttackFootersEnglish(t *testing.T) {
 	h.m.lang = i18n.En
 	h.m.width = 200
 	h.seedChat("t1", "ソファを買う", 1)
-	h.menu(",")
-	if foot := h.footer(); !strings.Contains(foot, "enter open") || !strings.Contains(foot, "x delete") || !strings.Contains(foot, "esc close") || strings.Contains(foot, "tab") {
-		t.Errorf("list (menu) footer:\n%s", foot)
+	h.do("agent_chats")
+	if foot := h.footer(); !strings.Contains(foot, "enter open") || !strings.Contains(foot, "d delete") || !strings.Contains(foot, "esc close") || strings.Contains(foot, "tab") {
+		t.Errorf("list (space window) footer:\n%s", foot)
 	}
-	h.key("x")
-	if foot := h.footer(); !strings.Contains(foot, "y delete") || !strings.Contains(foot, "n back") || strings.Contains(foot, "esc") {
+	h.key("d")
+	if foot := h.footer(); !strings.Contains(foot, "y ") || !strings.Contains(foot, "esc Cancel") || strings.Contains(foot, "enter") {
 		t.Errorf("confirm footer:\n%s", foot)
 	}
-	h.key("n", "enter", "l")
-	if foot := h.footer(); !strings.Contains(foot, "tab this one/all") || !strings.Contains(foot, "enter open") {
+	h.key("n", "enter", "tab")
+	h.m.status = ""
+	if foot := h.footer(); !strings.Contains(foot, "tab ") || !strings.Contains(foot, "enter open") {
 		t.Errorf("list from the conversation footer:\n%s", foot)
 	}
 	h.key("esc")
-	if foot := h.footer(); !strings.Contains(foot, "n new chat") || !strings.Contains(foot, "l chats") {
+	if foot := h.footer(); !strings.Contains(foot, "@ ask on") || !strings.Contains(foot, "tab all of them") {
 		t.Errorf("back on the conversation:\n%s", foot)
 	}
 }

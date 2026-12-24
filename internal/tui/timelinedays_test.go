@@ -192,7 +192,7 @@ func TestTimelineDaysColors(t *testing.T) {
 	}
 }
 
-// Without a check, a milestone's ◆ after its name; classic keeps its own.
+// Without a check, a milestone's ◆ after its name.
 func TestTimelineDaysNames(t *testing.T) {
 	t.Parallel()
 	h, _ := daysOn(t, 160)

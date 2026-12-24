@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +43,7 @@ func TestDeskAssigneeMarksInTheList(t *testing.T) {
 	h := deskHarness(t, st, 160, 30)
 	h.openDeskProject("調べもの")
 	s := h.screen()
-	if l := itemOf(t, s, "仕様を確かめる"); !strings.Contains(l, "@自分←AI") || !strings.Contains(l, "⧗AI 1") {
+	if l := itemOf(t, s, "☐ 仕様を確かめる"); !strings.Contains(l, "@自分←AI") || !strings.Contains(l, "⧗AI 1") {
 		t.Errorf("the user's task an agent waits on: %q", l)
 	}
 	if l := itemOf(t, s, "API を直す"); !strings.Contains(l, "@AI") || !strings.Contains(l, "待ち 1") || strings.Contains(l, "⧗AI") {
@@ -90,20 +91,14 @@ func TestDeskAssigneeRightNarrow(t *testing.T) {
 	}
 }
 
-func TestDeskWaitingAgentsSidebar(t *testing.T) {
+func TestDeskWaitingAgentsTab(t *testing.T) {
 	st := fixtureStore(t)
 	assigneeDesk(t, st)
 	h := deskHarness(t, st, 140, 30)
-	found := false
-	for _, l := range h.sidebar() {
-		if strings.HasPrefix(l, "⌂ AI が待っている") && strings.HasSuffix(l, "1") {
-			found = true
-		}
+	if n := h.awaitingCount(); n != 1 {
+		t.Fatalf("the header should say 1: %d", n)
 	}
-	if !found {
-		t.Fatalf("the sidebar should say ⌂ AI が待っている 1: %q", h.sidebar())
-	}
-	h.openScopeKind(scopeDeskWaitingAgents)
+	h.openTab(sectionAgents)
 	s := h.screen()
 	if !strings.Contains(s, "仕様を確かめる") || !strings.Contains(s, "⧗ API を直す") || strings.Contains(s, "自分のメモ") {
 		t.Errorf("⌂ AI が待っている lists the user's task and the agent's waiting on it:\n%s", s)
@@ -122,12 +117,12 @@ func TestDeskAssigneePicker(t *testing.T) {
 			t.Fatal("自分のメモ is not in the list")
 		}
 	}
-	h.key("@")
+	h.key("s", "a")
 	if h.m.picker == nil || h.m.picker.kind != pickLocalAssignee {
-		t.Fatalf("@ on a local task offers its own assignees: %+v\n%s", h.m.picker, h.screen())
+		t.Fatalf("s a on a local task offers its own assignees: %+v\n%s", h.m.picker, h.screen())
 	}
 	s := h.screen()
-	for _, want := range []string{"担当 (ローカル。Asana には送りません)", "自分", "AI (エージェント)", "未設定"} {
+	for _, want := range []string{"╭ 担当者 ", "自分", "AI (エージェント)", "未設定"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the picker lacks %q:\n%s", want, s)
 		}
@@ -149,7 +144,7 @@ func TestDeskDetailAssigneeAndPrerequisites(t *testing.T) {
 	}
 	h.key("tab")
 	s := h.screen()
-	for _, want := range []string{"担当", "自分（mcp:claude-code が", "待っているタスク (1)", "API を直す  @AI", "＋ 前提を足す"} {
+	for _, want := range []string{"担当", "担当の指定  AI claude", "待っているタスク (1)", "API を直す  @AI", "＋ 前提を足す"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the detail lacks %q:\n%s", want, s)
 		}
@@ -247,13 +242,14 @@ func TestDeskFilterGroups(t *testing.T) {
 	st := fixtureStore(t)
 	assigneeDesk(t, st)
 	h := deskHarness(t, st, 160, 30)
-	// My Tasks: the groups are shown but cannot be chosen
+	h.openDeskProject("調べもの") // (My Tasks: TestDeskFilterCannotBeChosenInMyTasks)
 	h.key("f")
-	if s := h.screen(); !strings.Contains(s, "担当 (ローカル)") || !strings.Contains(s, "ローカルのタスクが出る一覧だけ") {
-		t.Errorf("f on My Tasks:\n%s", s)
+	for _, id := range []string{"desk", "deps"} {
+		if !slices.ContainsFunc(h.m.actRows(), func(r windowRow) bool { return r.id == id && r.why == "" }) {
+			t.Errorf("f has no row %q:\n%s", id, h.screen())
+		}
 	}
 	h.key("esc")
-	h.openDeskProject("調べもの")
 	listed := func() string {
 		var names []string
 		for _, r := range h.m.list.rows {
@@ -264,12 +260,13 @@ func TestDeskFilterGroups(t *testing.T) {
 		return strings.Join(names, ",")
 	}
 	h.run(h.m.chooseFilter(filterValueDeskAssignee + desk.AssigneeAgent))
-	if got := listed(); got != "API を直す" || !strings.Contains(h.screen(), "[@AI]") {
+	head := func() string { return strings.Split(h.screen(), "\n")[0] }
+	if got := listed(); got != "API を直す" || !strings.Contains(head(), "@AI") {
 		t.Errorf("担当 (ローカル) AI: %q\n%s", got, h.screen())
 	}
 	h.run(h.m.chooseFilter(filterValueDeskAssignee))
 	h.run(h.m.chooseFilter(filterValueDeskDeps + deskDepsBlockingAgent))
-	if got := listed(); got != "仕様を確かめる" || !strings.Contains(h.screen(), "[AI が待っている]") {
+	if got := listed(); got != "仕様を確かめる" || !strings.Contains(head(), "AI が待っている") {
 		t.Errorf("前提 AI が待っている: %q", got)
 	}
 	h.run(h.m.chooseFilter(filterValueDeskDeps + deskDepsBlocked))

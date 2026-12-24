@@ -3,8 +3,8 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"slices"
-	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -25,7 +25,7 @@ func sixColumnHarness(t *testing.T) (*harness, *store.Store) {
 	}
 	h := projectHarness(t, st, nil)
 	h.send(tea.WindowSizeMsg{Width: 120, Height: 30})
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.boardActive() {
 		t.Fatal("board should be active")
 	}
@@ -39,13 +39,17 @@ func sixColumnHarness(t *testing.T) (*harness, *store.Store) {
 // shownColumns counts the columns the board draws (by their titles on the screen).
 func shownColumns(h *harness) int {
 	n := 0
-	s := h.screen()
-	for _, c := range h.m.boardColumns() {
-		if strings.Contains(s, c.Name+" (") {
+	for i := range h.m.boardColumns() {
+		if columnShown(h, i) {
 			n++
 		}
 	}
 	return n
+}
+
+// columnShown reports whether the head of the board's column i is on the screen.
+func columnShown(h *harness, i int) bool {
+	return regexp.MustCompile(regexp.QuoteMeta(h.m.boardColumns()[i].Name) + ` +\d`).MatchString(h.screen())
 }
 
 func savedLayout(t *testing.T, st *store.Store) map[string]any {
@@ -71,13 +75,13 @@ func boardColW(h *harness) int { return h.m.boardColumnWidth(h.m.boardWidth()) }
 // the width is saved and restored.
 func TestBoardColumnWidthKeys(t *testing.T) {
 	h, st := sixColumnHarness(t)
-	if got := shownColumns(h); got != 3 {
-		t.Fatalf("default: %d columns, want 3:\n%s", got, h.screen())
+	if got := shownColumns(h); got != 4 {
+		t.Fatalf("default: %d columns, want 4:\n%s", got, h.screen())
 	}
 	col := h.m.board.col
 	h.key("{", "{")
-	if got := shownColumns(h); got != 5 || boardColW(h) != 16 {
-		t.Fatalf("{ {: %d columns (width %d), want 5 (16):\n%s", got, boardColW(h), h.screen())
+	if got := shownColumns(h); got != 6 || boardColW(h) != 16 {
+		t.Fatalf("{ {: %d columns (width %d), want 6 (16):\n%s", got, boardColW(h), h.screen())
 	}
 	if h.m.board.col != col {
 		t.Fatalf("{ moved the selected column: %d -> %d", col, h.m.board.col)
@@ -86,7 +90,7 @@ func TestBoardColumnWidthKeys(t *testing.T) {
 		t.Fatalf("saved board_column %v, want 16", v)
 	}
 	h.key("{") // the narrowest: stays
-	if boardColW(h) != 16 || shownColumns(h) != 5 {
+	if boardColW(h) != 16 || shownColumns(h) != 6 {
 		t.Fatalf("{ at the narrowest: width %d", boardColW(h))
 	}
 	h.key("}", "}", "}", "}")
@@ -94,7 +98,7 @@ func TestBoardColumnWidthKeys(t *testing.T) {
 		t.Fatalf("back to 44: %d columns (width %d), want 2:\n%s", got, boardColW(h), h.screen())
 	}
 	h.key("}", "}", "}") // 60, then stays
-	if boardColW(h) != 60 || shownColumns(h) != 1 {
+	if boardColW(h) != 60 || shownColumns(h) != 2 {
 		t.Fatalf("} at the widest: width %d, %d columns", boardColW(h), shownColumns(h))
 	}
 	if v := savedLayout(t, st)["board_column"]; v != float64(60) {
@@ -111,7 +115,7 @@ func TestBoardColumnWidthKeys(t *testing.T) {
 	}
 	// back to automatic (colW 0): the JSON leaves it out
 	h.m.board.colW = 0
-	h.key(">")
+	h.key("v", "b", "esc") // (any key that saves the layout)
 	if _, ok := savedLayout(t, st)["board_column"]; ok {
 		t.Fatalf("the automatic width should not be written: %v", savedLayout(t, st))
 	}
@@ -171,19 +175,11 @@ func TestAutoBoardColumnColumns(t *testing.T) {
 			t.Errorf("w%d: %d columns, want %d:\n%s", c.w, got, c.cols, h.screen())
 		}
 	}
-	// 92 beside the sidebar (terminal 120): 3 columns
-	h.m.hideSidebar = false
-	h.send(tea.WindowSizeMsg{Width: 120, Height: 30})
-	if bw := h.m.boardWidth(); bw != 92 {
-		t.Fatalf("board width beside the sidebar %d, want 92", bw)
-	}
-	if got := shownColumns(h); got != 3 {
-		t.Errorf("92: %d columns, want 3", got)
-	}
 }
 
 // { / } from the automatic width move a step from the one nearest to it (the smaller on a
-// tie): 92 (auto 24, nearest 26) -> { 20 / } 34; 120 (auto 30, nearest 26) -> } 34.
+// tie): 120 (auto 30, nearest 26) -> { 20 / } 34. The sidebar, away while the board has the
+// keys, does not matter.
 func TestAutoBoardColumnStep(t *testing.T) {
 	for _, c := range []struct {
 		termW int
@@ -191,7 +187,7 @@ func TestAutoBoardColumnStep(t *testing.T) {
 		key   string
 		want  int
 	}{
-		{120, false, "{", 20}, // board 92
+		{120, false, "{", 20},
 		{120, false, "}", 34},
 		{120, true, "}", 34}, // board 120
 		{120, true, "{", 20},

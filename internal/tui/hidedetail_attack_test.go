@@ -13,7 +13,6 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
-	"github.com/amasok/asagao/internal/settings"
 )
 
 // 1. \ works on 手元の動き (the desk's activity list) too, and hides the detail there.
@@ -22,7 +21,7 @@ func TestHideDetailAttackDeskActivity(t *testing.T) {
 	ai := newDeskWriter(t, st, "mcp:claude-code", testNow.Add(-time.Hour))
 	ai.task(desk.NewTask{ProjectGID: ai.project("作業メモ"), Name: "直す"})
 	h := deskHarness(t, st, 140, 30)
-	openScope(t, h, scopeDeskActivity)
+	h.openScopeKind(scopeDeskActivity)
 	if !h.m.currentScope().kind.deskList() {
 		t.Fatalf("not on a desk list: %+v", h.m.currentScope())
 	}
@@ -32,28 +31,24 @@ func TestHideDetailAttackDeskActivity(t *testing.T) {
 	if !deskActivityAction(action{group: groupView, id: "hide_detail"}) {
 		t.Error("deskActivityAction should keep hide_detail")
 	}
-	h.key("\\")
+	h.key("v", "d", "esc")
 	if !h.m.detailHidden() {
 		t.Fatal("\\ on 手元の動き should hide the detail")
 	}
 	if _, _, dw := h.m.paneWidths(); dw != 0 {
 		t.Errorf("detail width %d, want 0", dw)
 	}
-	h.key("¥")
+	h.key("v", "d", "esc")
 	if h.m.detailHidden() {
-		t.Error("¥ on 手元の動き should show the detail again")
+		t.Error("v d on 手元の動き should show the detail again")
 	}
 }
 
-// 2. [keys] hide_detail = "H" moves the key; ActionIDs (asagao keys) lists it; conflicts
-// with another action's key are told, the defaults have none.
+// 2. [keys] hide_detail = "H" gives it a key of its own beside v d; ActionIDs (asagao keys)
+// lists it; conflicts with another action's key are told, the defaults have none.
 func TestHideDetailAttackRebind(t *testing.T) {
 	h := projectHarness(t, fixtureStore(t), nil)
 	h.m.deps.KeyBindings = map[string][]string{"hide_detail": {"H"}}
-	h.key("\\")
-	if h.m.detailHidden() {
-		t.Fatal("\\ still hides after rebinding to H")
-	}
 	h.key("H")
 	if !h.m.detailHidden() {
 		t.Fatal("H should hide the detail")
@@ -66,16 +61,16 @@ func TestHideDetailAttackRebind(t *testing.T) {
 	if !slices.Contains(ActionIDs(), "hide_detail") {
 		t.Error("ActionIDs lacks hide_detail")
 	}
-	if c := KeyConflicts(i18n.En, settings.KeymapClassic, nil); len(c) != 0 {
+	if c := KeyConflicts(i18n.En, nil); len(c) != 0 {
 		t.Errorf("default keys conflict: %v", c)
 	}
-	c := KeyConflicts(i18n.En, settings.KeymapClassic, map[string][]string{"hide_detail": {"b"}})
+	c := LostKeys(i18n.En, map[string][]string{"hide_detail": {"x"}})
 	if len(c) == 0 || !strings.Contains(strings.Join(c, "\n"), "hide_detail") {
-		t.Errorf("hide_detail bound to b (sidebar) should conflict: %v", c)
+		t.Errorf("hide_detail bound to x (complete) should be told: %v", c)
 	}
-	c = KeyConflicts(i18n.En, settings.KeymapClassic, map[string][]string{"sidebar": {"\\"}})
+	c = KeyConflicts(i18n.En, map[string][]string{"sidebar": {"\\"}, "hide_detail": {"\\"}})
 	if len(c) == 0 {
-		t.Errorf("sidebar bound to \\ should conflict with hide_detail: %v", c)
+		t.Errorf("sidebar and hide_detail both bound to \\ should conflict: %v", c)
 	}
 }
 
@@ -84,7 +79,7 @@ func TestHideDetailAttackRebind(t *testing.T) {
 func TestHideDetailAttackNarrowRemembered(t *testing.T) {
 	st := fixtureStore(t)
 	h := projectHarness(t, st, nil)
-	h.key("\\")
+	h.key("v", "d", "esc")
 	h.send(tea.WindowSizeMsg{Width: 80, Height: 30})
 	if h.m.detailHidden() {
 		t.Fatal("hidden on a narrow terminal")
@@ -117,7 +112,7 @@ func TestHideDetailAttackNarrowRemembered(t *testing.T) {
 // content; a resize while hidden leaves the detail's width alone.
 func TestHideDetailAttackLoadsWhileHidden(t *testing.T) {
 	h := projectHarness(t, fixtureStore(t), nil)
-	h.key("\\")
+	h.key("v", "d", "esc")
 	wBefore := h.m.detail.view.Width()
 	h.send(tea.WindowSizeMsg{Width: 150, Height: 32})
 	h.send(tea.WindowSizeMsg{Width: 110, Height: 28})
@@ -136,15 +131,15 @@ func TestHideDetailAttackLoadsWhileHidden(t *testing.T) {
 	if h.m.detail.task == nil || h.m.detail.task.GID != "t1" {
 		t.Fatalf("detail not loaded while hidden: %+v", h.m.detail.task)
 	}
-	h.key("z")
+	h.key("enter")
 	if !h.m.zoom {
-		t.Fatal("z should open the full-screen detail")
+		t.Fatal("enter should open the full-screen detail")
 	}
 	if s := h.screen(); !strings.Contains(s, "リビング用") {
 		t.Errorf("full-screen detail lacks the notes:\n%s", s)
 	}
 	h.key("esc")
-	h.key("\\")
+	h.key("v", "d", "esc")
 	if h.m.detailHidden() {
 		t.Fatal("\\ should show the detail")
 	}
@@ -157,7 +152,7 @@ func TestHideDetailAttackLoadsWhileHidden(t *testing.T) {
 // no line is wider than the terminal.
 func TestHideDetailAttackBothHidden(t *testing.T) {
 	h := projectHarness(t, fixtureStore(t), nil)
-	h.key("b", "\\")
+	h.key("v", "b", "d", "esc")
 	if !h.m.hideSidebar || !h.m.detailHidden() {
 		t.Fatalf("sidebar hidden %v, detail hidden %v", h.m.hideSidebar, h.m.detailHidden())
 	}
@@ -195,7 +190,7 @@ func TestHideDetailAttackSavedLayout(t *testing.T) {
 	if h.m.hideDetail || h.m.detailRatio != 40 {
 		t.Fatalf("old JSON: hideDetail %v ratio %d", h.m.hideDetail, h.m.detailRatio)
 	}
-	h.key("\\")
+	h.key("v", "d", "esc")
 	saved := savedLayout(t, st)
 	if saved["hide_detail"] != true || saved["detail_ratio"] != float64(40) {
 		t.Errorf("saved %v, want hide_detail with the ratio kept", saved)

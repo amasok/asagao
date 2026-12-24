@@ -23,9 +23,7 @@ import (
 
 // The write windows (Issue #326): a adds a task (board 2-2), c writes a comment (2-5). They
 // are prompts (write.go promptState) drawn over the panes with tabs that say where what is
-// typed goes. What the keys do differs between the sets of keys only where classic keeps
-// what it did: enter adds and closes there, esc closes at once, ctrl+e goes to the end of
-// the line.
+// typed goes.
 
 // writeTab is a tab of a write window: the kind of prompt it makes and whether it is
 // local-only.
@@ -57,7 +55,7 @@ type writeState struct {
 	cand      int                 // the candidate chosen
 	candOff   bool                // esc took the candidates off, until the @ is gone
 
-	leaving bool // esc was pressed on what is typed: once more throws it away (verbs)
+	leaving bool // esc was pressed on what is typed: once more throws it away
 	opening bool // ctrl+e was pressed and the editor is not up yet: keys do nothing
 	// row is the row of the body it is drawn on, chosen once for a body rowOf high so that
 	// it stays as the list behind it changes (0: not chosen).
@@ -114,23 +112,11 @@ func (m *Model) offers(id string) bool {
 	return slices.ContainsFunc(m.available(), func(a action) bool { return a.id == id })
 }
 
-// setAddTabs gives the add window, just opened for mode, its tabs: in classic those tab
-// switched between (Asana ⇄ local), in verbs the three of them.
+// setAddTabs gives the add window, just opened for mode, its tabs.
 func (m *Model) setAddTabs() {
 	p := &m.prompt
 	sc := m.currentScope()
 	p.tab = 0
-	desk := sc.kind == scopeProject && sc.local // (everything there is local)
-	if p.mode == promptSubtask {
-		desk = app.LocalOnly(p.subtaskParent)
-	}
-	if !m.verbs() {
-		p.tabs = []writeTab{{mode: p.mode, local: desk}}
-		if p.canLocal {
-			p.tabs = append(p.tabs, writeTab{mode: p.mode, local: true})
-		}
-		return
-	}
 	if p.mode == promptSubtask && !p.scoped { // (S by [keys]: the add window on its second tab)
 		p.openScope, p.scoped = keyOf(sc), true
 		p.localTo = m.localPlace()
@@ -335,7 +321,7 @@ func (m *Model) handleWriteKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	switch key {
 	case "esc":
-		if m.verbs() && !leaving && strings.TrimSpace(m.typedText()) != "" {
+		if !leaving && strings.TrimSpace(m.typedText()) != "" {
 			p.leaving = true
 			return m, nil
 		}
@@ -351,9 +337,7 @@ func (m *Model) handleWriteKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "enter":
 		return m, m.submitWrite()
 	case "ctrl+e":
-		if m.verbs() {
-			return m, m.writeInEditor()
-		}
+		return m, m.writeInEditor()
 	}
 	return m, m.typeInWindow(msg)
 }
@@ -377,16 +361,12 @@ func (m *Model) typeInWindow(msg tea.Msg) tea.Cmd {
 	return tea.Batch(cmd, m.readTyped())
 }
 
-// submitWrite does what enter does: adds the task or sends the comment. In verbs the add
-// window stays open for the next one.
+// submitWrite does what enter does: adds the task or sends the comment. The add window
+// stays open for the next one.
 func (m *Model) submitWrite() tea.Cmd {
 	p := &m.prompt
 	text := strings.TrimSpace(m.typedText())
-	stay := m.verbs()
 	if text == "" {
-		if !stay {
-			m.closePrompt()
-		}
 		return nil
 	}
 	if m.commenting() {
@@ -403,10 +383,6 @@ func (m *Model) submitWrite() tea.Cmd {
 	kind, id, local := p.mode, p.id, m.localWrite()
 	p.input.Reset()
 	p.preview, p.notice = app.QuickAddResult{}, ""
-	if !stay { // (what it was for is read below, as ever)
-		p.mode = promptNone
-		p.input.Blur()
-	}
 	var cmd tea.Cmd
 	switch kind {
 	case promptSubtask:
@@ -416,8 +392,8 @@ func (m *Model) submitWrite() tea.Cmd {
 	default:
 		cmd = m.createTask(text) // (it may open the window again with text, reopenCreate)
 	}
-	if !stay || cmd == nil {
-		return cmd
+	if cmd == nil {
+		return nil
 	}
 	return tea.Batch(func() tea.Msg {
 		msg := cmd()
@@ -553,10 +529,9 @@ func isASCIIAlnum(r rune) bool {
 	return r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
 }
 
-// candidates are the people whose name has what is typed after @, at most maxCandidates
-// (verbs: in classic enter always sends, as ever).
+// candidates are the people whose name has what is typed after @, at most maxCandidates.
 func (m *Model) candidates() []readmodel.UserRef {
-	if !m.verbs() || m.prompt.mode != promptComment || m.localWrite() || m.githubCommenting() || m.prompt.candOff {
+	if m.prompt.mode != promptComment || m.localWrite() || m.githubCommenting() || m.prompt.candOff {
 		return nil
 	}
 	q, ok := m.mentionTyped()
@@ -928,8 +903,6 @@ func (m *Model) writeTabLine() string {
 			names[i] = markLocal + " " + tCommentToLocal.In(m.lang)
 		case t.mode == promptAnchorSubtask:
 			names[i] = markLocal + " " + tAddSubtask.In(m.lang)
-		case t.mode == promptSubtask && t.local && !m.verbs() && i > 0:
-			names[i] = markLocal + " " + tAddLocal.In(m.lang)
 		case t.mode == promptSubtask:
 			names[i] = tAddSubtask.In(m.lang)
 		case t.local && i > 0:
@@ -951,9 +924,6 @@ func (m *Model) field(name i18n.Text, value string) string {
 
 func (m *Model) addLines(w, room int, edge color.Color) []string {
 	p, l := &m.prompt, m.lang
-	if p.mode == promptCreate && !p.placed { // (classic: the calendar's day is shown too)
-		m.rememberPlace()
-	}
 	framed := room >= 9
 	in := w
 	if framed {
@@ -1118,22 +1088,16 @@ func (m *Model) commentLines(w, room int, edge color.Color) []string {
 	if github != nil {
 		return append(lines, github...)
 	}
-	notify, hint := "", tCommentHintOld
+	notify, hint := "", tCommentHint
 	switch {
 	case m.localWrite():
-		notify, hint = m.st.localText.Render(tCommentLocal.In(l)), tCommentHintLo2
+		notify, hint = m.st.localText.Render(tCommentLocal.In(l)), tCommentHintLoc
 	case p.followers > 0:
 		notify = m.st.today.Render(tCommentNotify.N(l, p.followers, p.followers))
 	case p.followers == 0:
 		notify = m.st.dim.Render(tCommentNotify0.In(l))
 	default:
 		notify = m.st.today.Render(tCommentNotifyQ.In(l))
-	}
-	if m.verbs() { // (ctrl+e is the end of the line in classic)
-		hint = tCommentHint
-		if m.localWrite() {
-			hint = tCommentHintLoc
-		}
 	}
 	return append(append(lines, m.writeTabLine(), notify), m.said(hint.In(l), w)...)
 }
@@ -1148,23 +1112,17 @@ func (m *Model) writeFooter() [][2]string {
 	if m.githubCommenting() { // (design-327.md 2 章)
 		return [][2]string{{"enter", tFootSend.In(l)}, {"shift+enter", tFootNewline.In(l)}, {"esc", tFootQuitWrite.In(l)}}
 	}
-	switch {
-	case m.commenting():
+	if m.commenting() {
 		enter, tab, esc = tFootSend, tFootSendTo, tFootQuitWrite
 		if m.localWrite() {
 			enter = tFootKeep
 		}
-	case !m.verbs():
-		enter = tFootAddOnce
 	}
 	out := [][2]string{{"enter", enter.In(l)}}
 	if len(p.tabs) > 1 {
 		out = append(out, [2]string{"tab", tab.In(l)})
 	}
-	if m.verbs() {
-		out = append(out, [2]string{"ctrl+e", tFootEditor.In(l)})
-	}
-	return append(out, [2]string{"esc", esc.In(l)})
+	return append(out, [2]string{"ctrl+e", tFootEditor.In(l)}, [2]string{"esc", esc.In(l)})
 }
 
 // --- where a new task goes ---

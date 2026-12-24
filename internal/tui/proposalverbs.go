@@ -17,10 +17,10 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 )
 
-// The proposals of a turn in verbs (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs design-5.md 3 章,
+// The proposals of a turn (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs design-5.md 3 章,
 // board 7-3): a makes the marked ones (or the cursor's) once asked, e writes the name and
 // the text again in the editor, d takes one off this screen only. What may be made, and
-// where, is told by app.Proposals as in classic (proposals.go).
+// where, is told by app.Proposals (proposals.go).
 
 const proposalsWide = 100 // the least width the text is beside the list at
 
@@ -66,8 +66,8 @@ func (m *Model) chosenProposals() []app.ProposalState {
 	return nil
 }
 
-// handleProposalVerbs takes the keys of the screen in verbs.
-func (m *Model) handleProposalVerbs(key string) tea.Cmd {
+// handleProposalsKey takes the keys of the screen.
+func (m *Model) handleProposalsKey(key string) tea.Cmd {
 	v := &m.proposals
 	if v.applying {
 		return nil
@@ -332,7 +332,7 @@ func (m *Model) onProposalEditor(msg proposalEditorMsg) {
 	m.status = tPropFixed.F(l, st.N)
 }
 
-// proposalsMade is what Apply did, in verbs: the screen stays with those made marked, until
+// proposalsMade is what Apply did: the screen stays with those made marked, until
 // none is left to make; then the place they were made at is shown.
 func (m *Model) proposalsMade(res app.ApplyResult) tea.Cmd {
 	v := &m.proposals
@@ -385,8 +385,8 @@ func (m *Model) proposalsMade(res app.ApplyResult) tea.Cmd {
 	return tea.Batch(m.reloadShown(), open)
 }
 
-// proposalVerbsFooter are the keys of the screen in verbs (board 7-3).
-func (m *Model) proposalVerbsFooter() [][2]string {
+// proposalsFooter are the keys of the screen (board 7-3).
+func (m *Model) proposalsFooter() [][2]string {
 	l, v := m.lang, &m.proposals
 	switch {
 	case v.applying:
@@ -400,9 +400,9 @@ func (m *Model) proposalVerbsFooter() [][2]string {
 
 // --- drawing ---
 
-// renderProposalVerbs draws the screen in w×h: the proposals, and the text of the one under
+// renderProposals draws the screen in w×h: the proposals, and the text of the one under
 // the cursor beside them (below them on a narrow terminal).
-func (m *Model) renderProposalVerbs(w, h int) string {
+func (m *Model) renderProposals(w, h int) string {
 	l, v := m.lang, &m.proposals
 	items := m.shownProposals()
 	v.cursor = clamp(v.cursor, 0, max(0, len(items)-1))

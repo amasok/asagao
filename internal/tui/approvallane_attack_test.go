@@ -25,12 +25,12 @@ func apvStateOf(t *testing.T, st *store.Store, id string) string {
 	return rec.State
 }
 
-// pickLane chooses the lane named in n's chooser (the row whose label has name).
+// pickLane chooses the lane named in f's chooser (the row whose label has name).
 func (h *harness) pickLane(name string) {
 	h.t.Helper()
-	h.key("n")
+	h.key("f")
 	if !h.m.lanePickerOpen() {
-		h.t.Fatalf("n did not open the chooser:\n%s", h.screen())
+		h.t.Fatalf("f did not open the chooser:\n%s", h.screen())
 	}
 	for i, l := range h.pickerLabels() {
 		if strings.Contains(l, name) {
@@ -60,7 +60,7 @@ func TestApprovalLaneAttackPickedThenFilterThenDiscard(t *testing.T) {
 	h.openApprovals()
 	for i := range h.m.apv.items { // choose all five with space
 		h.m.apv.cursor = i
-		h.space()
+		h.key("V")
 	}
 	if len(h.m.apv.picked) != 5 {
 		t.Fatalf("picked %v", h.m.apv.picked)
@@ -71,8 +71,9 @@ func TestApprovalLaneAttackPickedThenFilterThenDiscard(t *testing.T) {
 	}
 	shown := shownIDs(h)
 	h.key("d")
-	if len(h.m.apv.ask) != 1 || h.m.apv.ask[0] != h.m.cursorApprovalID() {
-		t.Fatalf("d would discard %v, cursor %q", h.m.apv.ask, h.m.cursorApprovalID())
+	name := h.m.approvalName(h.m.apv.items[h.m.apv.cursor])
+	if a := h.m.waiting.ask; a == nil || a.title != tApvDiscardTitle.N(h.m.lang, 1, 1) || !strings.Contains(a.lines[0], name) {
+		t.Fatalf("d would discard %+v, cursor %q", a, name)
 	}
 	h.key("y")
 	assertHiddenAwaiting(t, st, laneApvB1, laneApvB2, laneApvN1)
@@ -96,7 +97,7 @@ func TestApprovalLaneAttackApproveAfterFilter(t *testing.T) {
 	h.openApprovals()
 	for i := range h.m.apv.items {
 		h.m.apv.cursor = i
-		h.space()
+		h.key("V")
 	}
 	h.pickLane("prj-b")
 	h.key("a")
@@ -161,15 +162,15 @@ func TestApprovalLaneAttackEmptyFilterKeys(t *testing.T) {
 	if s := norm(h.screen()); !strings.Contains(s, "prj-a の承認待ちはありません · ほかに 3 件") {
 		t.Errorf("empty line:\n%s", h.screen())
 	}
-	for _, k := range []string{"enter", "a", "d", "e", "x", " ", "j", "k", "J", "K"} {
+	for _, k := range []string{"enter", "a", "d", "e", "V", "*", "j", "k", "ctrl+d", "ctrl+u"} {
 		h.key(k)
-		if h.m.apv.screen != nil || h.m.apv.ask != nil {
+		if h.m.apv.screen != nil || h.m.waiting.ask != nil || !h.m.showApprovals() {
 			t.Fatalf("%q opened something with nothing shown", k)
 		}
 	}
 	h.m.render()
 	assertHiddenAwaiting(t, st, laneApvB1, laneApvB2, laneApvN1)
-	// n still shows all
+	// f still shows all
 	h.pickLane("全部")
 	if len(h.m.apv.items) != 3 {
 		t.Errorf("all: %d", len(h.m.apv.items))
@@ -188,7 +189,7 @@ func TestApprovalLaneAttackReloadKeepsState(t *testing.T) {
 	}
 	h.key("j")
 	cur := h.m.cursorApprovalID()
-	h.space()
+	h.key("V")
 	if !h.m.apv.picked[cur] {
 		t.Fatal("not picked")
 	}
@@ -310,7 +311,7 @@ func TestApprovalLaneAttackArriveApprovalsHeldWhileOnList(t *testing.T) {
 	t.Parallel()
 	h := laneHarness(t, laneStore(t), "")
 	h.openApprovals()
-	h.space()
+	h.key("V")
 	c := &arriveClock{t: testNow.Add(time.Minute)}
 	h.m.deps.Now = c.now
 	h.m.arrive.lastInput = time.Time{}
@@ -326,7 +327,7 @@ func TestApprovalLaneAttackArriveApprovalsHeldWhileOnList(t *testing.T) {
 	if len(h.m.apv.picked) != 1 || h.m.apv.filter.on || h.m.arrive.held == nil {
 		t.Fatalf("ctrl+o moved over the marks: picked %v filter %+v", h.m.apv.picked, h.m.apv.filter)
 	}
-	h.space() // (unmarked: asked once the marks are gone, y moves)
+	h.key("V") // (unmarked: asked once the marks are gone, y moves)
 	c.add(time.Second)
 	if h.m.arrive.askFor != nil {
 		h.key("y")
@@ -395,12 +396,12 @@ func TestApprovalLaneAttackCheckOpenBadLanes(t *testing.T) {
 	}
 }
 
-// n's chooser sits over the outbox overlay and esc closes it only (the approvals stay).
+// f's chooser sits over the outbox overlay and esc closes it only (the approvals stay).
 func TestApprovalLaneAttackPickerEsc(t *testing.T) {
 	t.Parallel()
 	h := laneHarness(t, laneStore(t), "prj-a")
 	h.openApprovals()
-	h.key("n")
+	h.key("f")
 	if !h.m.lanePickerOpen() {
 		t.Fatal("not open")
 	}
@@ -415,9 +416,8 @@ func TestApprovalLaneAttackPickerEsc(t *testing.T) {
 		t.Errorf("filter %+v changed by esc", f)
 	}
 	// the chooser's keys do not leak to the list underneath
-	h.key("n")
-	h.key("j")
-	h.key("space")
+	h.key("f")
+	h.key("j", "V", "*", "space")
 	if len(h.m.apv.picked) != 0 {
 		t.Errorf("a key in the chooser chose an approval: %v", h.m.apv.picked)
 	}
@@ -428,13 +428,13 @@ func TestApprovalLaneAttackPickerEsc(t *testing.T) {
 	}
 }
 
-// n works also while the outbox is closed (no effect) and on the unsent section.
-func TestApprovalLaneAttackNOutsideApprovals(t *testing.T) {
+// f on the tab of the replies opens no chooser of the lane.
+func TestApprovalLaneAttackFOutsideApprovals(t *testing.T) {
 	t.Parallel()
 	h := laneHarness(t, laneStore(t), "prj-a")
 	h.openApprovals()
 	h.key("tab")
-	h.key("n")
+	h.key("f")
 	if h.m.lanePickerOpen() {
 		t.Errorf("the chooser opened over the unsent section")
 	}
@@ -450,12 +450,12 @@ func TestApprovalLaneAttackEnglish(t *testing.T) {
 	h.run(h.m.Init())
 	h.openApprovals()
 	s := norm(h.screen())
-	for _, want := range []string{"Awaiting approval (2/5)", "lane prj-a only · 3 more", "n switches"} {
+	for _, want := range []string{"[To approve 2/5]", "lane prj-a only · 3 more", "f switches"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("lacks %q:\n%s", want, h.screen())
 		}
 	}
-	h.key("n")
+	h.key("f")
 	labels := strings.Join(h.pickerLabels(), "|")
 	for _, want := range []string{"All", "(this TUI)", "prj-b", "no lane"} {
 		if !strings.Contains(labels, want) {
@@ -473,7 +473,7 @@ func TestApprovalLaneAttackChooserOwnLaneFirstEvenEmpty(t *testing.T) {
 	t.Parallel()
 	h := laneHarness(t, laneStore(t), "prj-z")
 	h.openApprovals()
-	h.key("n")
+	h.key("f")
 	labels := h.pickerLabels()
 	if len(labels) < 2 || !strings.Contains(labels[1], "prj-z") || !strings.Contains(labels[1], "この TUI") {
 		t.Fatalf("labels %q", labels)
@@ -509,8 +509,8 @@ func TestApprovalLaneAttackCursorFollowsAndClamps(t *testing.T) {
 	}
 }
 
-// The status line counts only those of the TUI's lane that await (not the held).
-func TestApprovalLaneAttackOwnLaneCountsAwaitingOnly(t *testing.T) {
+// The tab counts what the list shows of the TUI's lane: a held one too, said to be held.
+func TestApprovalLaneAttackHeldIsCounted(t *testing.T) {
 	t.Parallel()
 	st := laneStore(t)
 	db, err := sql.Open("sqlite", st.Path())
@@ -523,8 +523,8 @@ func TestApprovalLaneAttackOwnLaneCountsAwaitingOnly(t *testing.T) {
 	db.Close()
 	h := laneHarness(t, st, "prj-a")
 	h.openApprovals()
-	if s := norm(h.screen()); !strings.Contains(s, "(prj-a 1)") {
-		t.Errorf("the held one is counted as awaiting:\n%s", h.screen())
+	if s := norm(h.screen()); !strings.Contains(s, "[承認待ち 2/5]") || strings.Count(s, " 保留 ") != 1 {
+		t.Errorf("the held one is not counted, or not said to be held:\n%s", h.screen())
 	}
 }
 
@@ -557,7 +557,7 @@ func TestApprovalLaneAttackStoredBadLane(t *testing.T) {
 	db.Close()
 	h := laneHarness(t, st, "")
 	h.openApprovals()
-	h.key("n")
+	h.key("f")
 	for _, l := range h.pickerLabels() {
 		if strings.ContainsAny(l, "\x1b\x07") || strings.Contains(l, "pwn") {
 			t.Errorf("label %q", l)

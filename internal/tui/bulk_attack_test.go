@@ -31,7 +31,7 @@ func (h *harness) completed(gid string) bool {
 	return d.Completed
 }
 
-// A reload that hides a task while "N 件を完了にします (y/n)" is waiting must not let y change it.
+// A reload that hides a task while the question is waiting must not let the answer change it.
 func TestBulkAttackReloadWhileAskingDropsHiddenTask(t *testing.T) {
 	h := newHarness(t, 140, 30)
 	h.markRows("t2", "t3")
@@ -53,7 +53,7 @@ func TestBulkAttackReloadWhileAskingDropsHiddenTask(t *testing.T) {
 func TestBulkAttackReloadWhilePickerOpenDropsHiddenTask(t *testing.T) {
 	h := newHarness(t, 140, 30)
 	h.markRows("t2", "t3")
-	h.key("@")
+	h.key("s", "a")
 	h.dropFromList("t3")
 	p := h.m.picker
 	if p == nil {
@@ -74,10 +74,7 @@ func TestBulkAttackReloadWhilePickerOpenDropsHiddenTask(t *testing.T) {
 func TestBulkAttackReloadWhileDatePromptDropsHiddenTask(t *testing.T) {
 	h := newHarness(t, 140, 30)
 	h.markRows("t2", "t3")
-	h.key(" ", "d", "G", "k", "enter")
-	if h.m.prompt.mode != promptDue {
-		t.Fatal("should prompt")
-	}
+	h.typeDue()
 	h.dropFromList("t3")
 	h.typeText("2026-12-05")
 	h.key("enter", "y")
@@ -90,17 +87,13 @@ func TestBulkAttackReloadWhileDatePromptDropsHiddenTask(t *testing.T) {
 func TestBulkAttackCancelledDatePromptDoesNotLeakIntoSingleDue(t *testing.T) {
 	h := newHarness(t, 140, 30)
 	h.markRows("t2", "t3")
-	h.key(" ", "d", "G", "k", "enter")
-	if h.m.prompt.mode != promptDue {
-		t.Fatal("should prompt")
+	h.typeDue()
+	h.key("esc", "q", "esc") // and clear the marks
+	if len(h.m.list.marked) != 0 {
+		t.Fatalf("marked %v", h.m.list.marked)
 	}
-	h.key("esc")
-	h.key("esc") // clear marks
 	h.m.selectInList("t1")
-	h.key(" ", "d", "G", "k", "enter") // single-task date entry
-	if h.m.prompt.mode != promptDue {
-		t.Fatal("should prompt")
-	}
+	h.typeDue() // single-task date entry
 	h.m.prompt.input.SetValue("")
 	h.typeText("2026-12-09")
 	h.key("enter")
@@ -117,11 +110,9 @@ func TestBulkAttackAskingKeys(t *testing.T) {
 	h := newHarness(t, 140, 30)
 	h.markRows("t2")
 	h.key("x")
-	for _, k := range []string{"x", "enter", "m", "V", "*", "j", "/"} {
+	for _, k := range []string{"x", "m", "V", "*", "j", "/"} {
 		h.key(k)
-		if h.m.bulkAsk == nil || !strings.Contains(h.footer(), "(y/n)") {
-			t.Fatalf("key %q dropped the question", k)
-		}
+		h.wantAsk("1 件を済みにしますか", 1, 0)
 	}
 	if ops := h.ops(); len(ops) != 0 {
 		t.Fatalf("nothing written: %+v", ops)
@@ -138,10 +129,7 @@ func TestBulkAttackMixedCompletionCountsOnlyChanged(t *testing.T) {
 	h.chooseFilter(filterAll)
 	h.markRows("t2", "t5")
 	h.key("x")
-	f := h.footer()
-	if !strings.Contains(f, "1 件を完了にします") {
-		t.Fatalf("already-completed task must not be counted: %q", f)
-	}
+	h.wantAsk("1 件を済みにしますか", 1, 1)
 }
 
 // Tasks that already have the chosen due date are not counted; none left says so, no question.
@@ -152,16 +140,14 @@ func TestBulkAttackDueSkipsUnchanged(t *testing.T) {
 		t.Skip("t1 has no due date in the fixture")
 	}
 	h.markRows("t1", "t2")
-	h.key(" ", "d", "G", "k", "enter")
+	h.typeDue()
 	h.m.prompt.input.SetValue("")
 	h.typeText(d.DueOn)
 	h.key("enter")
-	if f := h.footer(); !strings.Contains(f, "1 件の期日を") {
-		t.Fatalf("t1 already has the date: %q", f)
-	}
-	h.key("n", "esc")
+	h.wantAsk("期日を ", 1, 1) // t1 has the date already
+	h.key("n", "q", "esc")
 	h.markRows("t1")
-	h.key(" ", "d", "G", "k", "enter")
+	h.typeDue()
 	h.m.prompt.input.SetValue("")
 	h.typeText(d.DueOn)
 	h.key("enter")

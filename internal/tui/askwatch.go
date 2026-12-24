@@ -21,7 +21,7 @@ import (
 )
 
 // Asking an agent that watches (Issue #361, openspec/changes/archive/2026-12-23-agent-watch design-tui.md,
-// design-tui-answer.md 4 章), in verbs only: whom the window of @ (askverbs.go) asks, the
+// design-tui-answer.md 4 章): whom the window of @ (askverbs.go) asks, the
 // request made for it, the screen that waits for its answer and may be closed meanwhile,
 // and what the header and the footer tell of the requests that ended. What the agents and
 // the requests are is read with the desk's tick. A watcher's id is never drawn, nor put in
@@ -67,9 +67,9 @@ type (
 
 func (m *Model) agentRequests() *app.AgentRequests { return m.deps.App.AgentRequests(m.deps.Now) }
 
-// readAgents reads the watchers and the requests (verbs: classic shows none of them).
+// readAgents reads the watchers and the requests.
 func (m *Model) readAgents() tea.Cmd {
-	if !m.verbs() || m.deps.App == nil {
+	if m.deps.App == nil {
 		return nil
 	}
 	m.agents.seq++
@@ -441,8 +441,8 @@ func (m *Model) askToOpen() bool {
 
 // askTyped opens the window's question again with value typed, as it was.
 func (m *Model) askTyped(t askTarget, value string) tea.Cmd {
-	if !m.verbs() || m.askWin == nil {
-		return m.openAskPrompt(t, value)
+	if m.askWin == nil {
+		return m.openAskWindow(t, value)
 	}
 	key := askOwnKey
 	if t.chat != "" && m.askRowOf(askGoOnKey) >= 0 {
@@ -735,17 +735,16 @@ func (m *Model) seeRequests(rs ...agentwatch.Request) tea.Cmd {
 func (m *Model) occupied() bool {
 	switch {
 	case m.prompt.mode != promptNone, m.search.active, m.askWin != nil, m.editorOpen, m.sendAfterEdit != nil,
-		m.showing(overlayChatList) && (m.chatList.finding || m.chatList.confirm), m.showing(overlayMenu) && m.win.search.typing:
+		m.showing(overlayChatList) && m.chatList.finding, m.showing(overlayMenu) && m.win.search.typing:
 		return true
 	case m.secMove != nil, m.taskMove != nil:
 		return true
 	case m.waiting.ask != nil, m.waiting.edit != nil, m.picker != nil, m.bulkAsk != nil, m.act != nil, m.wk != nil,
-		m.arrive.askFor != nil, m.keysWin, m.apv.ask != nil, m.apv.asking, m.showing(overlayProposals) && m.proposals.confirm:
+		m.arrive.askFor != nil, m.keysWin, m.apv.asking:
 		return true
 	}
 	v := m.apv.screen
-	return v != nil && m.showing(overlayWaiting) &&
-		(v.approving || v.ask != "" || v.edit != nil || v.exclude != nil || v.excludeAll || v.busy)
+	return v != nil && m.showing(overlayWaiting) && (v.approving || v.edit != nil || v.busy)
 }
 
 // notCancelled says why a request was not cancelled: it ended before, or err.

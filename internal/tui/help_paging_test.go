@@ -1,16 +1,19 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 )
 
-// The help too high for the screen scrolls: at 80x24 every group and every action shown in
-// it can be reached with j, and only esc, q and ? close it (Issue #232).
+// The help too high for the screen scrolls: at 80x24 every action that works now
+// is in one of its tabs, and can be reached with j, and only esc, q and ? close it (Issue #232).
 func TestHelpPagesReachEverything(t *testing.T) {
-	for _, size := range [][2]int{{80, 24}, {120, 35}} {
+	// what the help says otherwise: the windows by what is in them, [ and ] on one line
+	otherwise := []string{"change", "move_to", "narrow", "show_as", "group_prev", "group_next"}
+	for _, size := range [][2]int{{80, 24}, {99, 14}} {
 		h := newHarness(t, size[0], size[1])
 		h.m.selectInList("t1")
 		h.key("?")
@@ -21,31 +24,30 @@ func TestHelpPagesReachEverything(t *testing.T) {
 			t.Fatalf("%v: the help fits, the test sees no scrolling", size)
 		}
 		var seen strings.Builder
-		for i := range 300 {
-			s := h.screen()
-			if !strings.Contains(h.footer(), "esc 閉じる") {
-				t.Errorf("%v: line %d does not say how to close it:\n%s", size, i+1, s)
+		for range helpTabs {
+			for i := range 300 {
+				s := h.screen()
+				if !strings.Contains(h.footer(), "esc 閉じる") {
+					t.Errorf("%v: line %d does not say how to close it:\n%s", size, i+1, s)
+				}
+				if lines := strings.Split(s, "\n"); len(lines) != size[1] {
+					t.Errorf("%v: line %d: %d lines high", size, i+1, len(lines))
+				}
+				seen.WriteString(s)
+				if !strings.Contains(s, "↓ あと ") {
+					break
+				}
+				h.key("j")
+				if !h.m.showing(overlayHelp) {
+					t.Fatalf("%v: j closed the help", size)
+				}
 			}
-			if lines := strings.Split(s, "\n"); len(lines) != size[1] {
-				t.Errorf("%v: line %d: %d lines high", size, i+1, len(lines))
-			}
-			seen.WriteString(s)
-			if !strings.Contains(s, "↓ あと ") {
-				break
-			}
-			h.key("j")
-			if !h.m.showing(overlayHelp) {
-				t.Fatalf("%v: j closed the help", size)
-			}
+			h.key("tab")
 		}
+		h.key("G")
 		all := seen.String()
-		for _, g := range []string{groupTask, groupView, groupProject, groupOther} {
-			if title := groupTitle(h.m.lang, g); !strings.Contains(all, title) {
-				t.Errorf("%v: the group %q is nowhere", size, title)
-			}
-		}
 		for _, a := range h.m.available() {
-			if a.key == "" && len(a.shortcut) == 0 { // (in the space window of verbs only)
+			if slices.Contains(otherwise, a.id) {
 				continue
 			}
 			// (a label wider than the screen is cut at its end, as any line of a pane)
@@ -108,8 +110,8 @@ func TestHelpFitsALargeScreen(t *testing.T) {
 	}
 }
 
-// u alone does nothing to a local task or an Asana task: send and copy are ~ (space ^),
-// and space u is the assignee, "x / space x" being the same (Issue #232).
+// u alone does nothing to a local task or an Asana task: send and copy are in the window of
+// m (Issue #232).
 func TestUIsNotSendOrCopy(t *testing.T) {
 	st := fixtureStore(t)
 	deskNotes(t, st)
@@ -126,8 +128,8 @@ func TestUIsNotSendOrCopy(t *testing.T) {
 	if h.m.picker != nil || len(h.ops()) != before {
 		t.Errorf("u on a local task: picker %+v", h.m.picker)
 	}
-	h.key("~")
+	h.key("m", "u")
 	if s := h.pickerText(); !strings.Contains(s, "マイタスク") {
-		t.Errorf("~ on a local task does not ask where to: %q (%s)", s, h.m.status)
+		t.Errorf("m u on a local task does not ask where to: %q (%s)", s, h.m.status)
 	}
 }

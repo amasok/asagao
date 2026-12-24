@@ -74,7 +74,7 @@ func TestHintsNameKeyOnce(t *testing.T) {
 }
 
 // The full-screen detail behind the space window is drawn as without it: its name stays in
-// the header, and no classic title ("z / esc") comes out.
+// the header.
 func TestSpaceOverFullDetail(t *testing.T) {
 	h := verbsJa(t, 160, 48)
 	h.key("enter")

@@ -3,7 +3,7 @@ package tuictl
 import (
 	"regexp"
 	"slices"
-	"sync/atomic"
+	"sync"
 	"time"
 )
 
@@ -20,6 +20,15 @@ var (
 	QuitGrace = 500 * time.Millisecond
 	// CloseWait is how long the caller waits for a TUI that answered closing to end.
 	CloseWait = 10 * time.Second
+	// QuitBurst is how many quits a TUI is handed one right after the other; from then on it
+	// is handed one every QuitEvery. Nobody is refused for it: the callers wait for the next
+	// one, together, so that one that asks without end does not keep out the others. asagao
+	// quit asks a TUI that is busy some 10 times in a second.
+	QuitBurst = 20
+	QuitEvery = 500 * time.Millisecond
+	// StatusEvery is how often a TUI is looked at for status: in between, the last answer is
+	// given again.
+	StatusEvery = 100 * time.Millisecond
 )
 
 // How asking a TUI to end ended (QuitOutcome.State, asagao quit --json's state). A TUI
@@ -108,44 +117,94 @@ type QuitOutcome struct {
 
 // The states of a QuitAsk: it leaves askWaiting once.
 const (
-	askWaiting int32 = iota
+	askWaiting = iota
 	askTaken
+	askKept
 	askGivenUp
 )
 
 // QuitAsk is a request to end, handed to the TUI (Options.Quit): the TUI calls Claim once it
 // decided to end, and ends only when it is true; else it calls Answer with why it does not.
+// The callers that ask while it is under way wait for the same one (join).
 type QuitAsk struct {
-	until time.Time // by the wall clock: it goes on while the computer sleeps
-	state atomic.Int32
-	taken chan struct{} // closed by the Claim that is true
-	reply chan string
+	over chan struct{} // closed when state leaves askWaiting
+
+	mu      sync.Mutex // (held for a moment only)
+	until   time.Time  // the last of its callers', by the wall clock: it goes on while the computer sleeps
+	waiting int        // the callers that wait
+	state   int
+	why     string // of askKept
 }
 
+// newQuitAsk is a request with one caller, which waits until until.
 func newQuitAsk(until time.Time) *QuitAsk {
-	return &QuitAsk{until: until, taken: make(chan struct{}), reply: make(chan string, 1)}
+	return &QuitAsk{over: make(chan struct{}), until: until, waiting: 1}
 }
 
-// Claim reports whether the TUI may still end: the caller waits for it. It is true once at
+// settle leaves askWaiting for state (mu held).
+func (q *QuitAsk) settle(state int) {
+	q.state = state
+	close(q.over)
+}
+
+// Claim reports whether the TUI may still end: a caller waits for it. It is true once at
 // most. It does not wait.
 func (q *QuitAsk) Claim() bool {
-	if !time.Now().Before(q.until) || !q.state.CompareAndSwap(askWaiting, askTaken) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.state != askWaiting {
 		return false
 	}
-	close(q.taken)
+	if !time.Now().Before(q.until) {
+		q.settle(askGivenUp)
+		return false
+	}
+	q.settle(askTaken)
 	return true
 }
 
 // Answer says why the TUI does not end (Reason*). It does not wait; only the first counts.
 func (q *QuitAsk) Answer(reason string) {
-	select {
-	case q.reply <- reason:
-	default:
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.state == askWaiting {
+		q.why = reason
+		q.settle(askKept)
 	}
 }
 
-// giveUp ends the wait: Claim is false from now on. false when it was claimed already.
-func (q *QuitAsk) giveUp() bool { return q.state.CompareAndSwap(askWaiting, askGivenUp) }
+// join adds a caller that waits until until. false when the TUI has decided, or nobody waits
+// any more: it is to be asked anew.
+func (q *QuitAsk) join(until time.Time) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.state != askWaiting || !time.Now().Before(q.until) {
+		return false
+	}
+	q.waiting++
+	if until.After(q.until) {
+		q.until = until
+	}
+	return true
+}
+
+// giveUp ends the wait of one caller: after the last one's, Claim is false. false when it
+// was claimed already.
+func (q *QuitAsk) giveUp() bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.waiting--; q.waiting <= 0 && q.state == askWaiting {
+		q.settle(askGivenUp)
+	}
+	return q.state != askTaken
+}
+
+// result is how it went so far: its state, and why the TUI does not end (of askKept).
+func (q *QuitAsk) result() (state int, why string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.state, q.why
+}
 
 // silentLane stands, among the pids of the TUIs that do not answer, for one with a lane: its
 // socket's name does not tell its pid.

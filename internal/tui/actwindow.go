@@ -728,11 +728,10 @@ func (m *Model) actFooter() [][2]string {
 
 // --- a chooser as a window ---
 
-// pickerAsWindow reports whether the chooser open is drawn in a window over the panes: those
-// of verbs, and every confirmation.
+// pickerAsWindow reports whether the chooser open is drawn in a window over the panes.
 func (m *Model) pickerAsWindow() bool {
 	p := m.picker
-	return p != nil && (p.kind != pickCardFields || m.cardFieldsWindow()) && (m.verbs() || m.confirming() == any(p))
+	return p != nil && (p.kind != pickCardFields || m.cardFieldsWindow())
 }
 
 // windowHeadRoom is how many lines windowHead can have in a window at r, with room left for
@@ -847,7 +846,7 @@ func (m *Model) windowHeadLines(r windowRect) (string, []string, [2]int) {
 	}
 	switch {
 	case add2 == 0 || len(p.items) == 0:
-	case len(p.rows) > 0 && m.verbs(): // (board 5-2)
+	case len(p.rows) > 0: // (board 5-2)
 		lines = append(lines, m.ruleLine(inner))
 	default:
 		lines = append(lines, "")
@@ -999,13 +998,10 @@ func (m *Model) dayRelative(dueOn string) string {
 	return m.dayShort(dueOn)
 }
 
-// dateItems are the choices of a date: in a window those of board 4-2, the date on the
-// right; else as before (dueItems). The last two are to type it, and none.
+// dateItems are the choices of a date (board 4-2), the date on the right. The last two are
+// to type it, and none.
 func (m *Model) dateItems() []pickerItem {
 	l, now := m.lang, m.deps.Now()
-	if !m.verbs() {
-		return dueItems(l, now)
-	}
 	item := func(name i18n.Text, d time.Time) pickerItem {
 		date := d.Format(time.DateOnly)
 		return pickerItem{label: name.In(l), value: date, hint: m.dayNamed(date, "")}

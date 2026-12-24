@@ -18,7 +18,8 @@ func TestActionNeedsMatchTheDesign(t *testing.T) {
 		"link_pull", // (a local-only task's PRs were linked in the detail already; Issue #326 only names it)
 		"assignee"}  // (Issue #296: its own assignee, me / AI / none)
 	projectHidden := []string{"statuses", "write_status", "members", "project_fields", "task_from_template",
-		"duplicate_project", "project_from_template", "overview", "tag_filter", "field_filter"}
+		"duplicate_project", "project_from_template", "overview", "tag_filter", "field_filter",
+		"tags", "manage_tags", "edit_fields", "append_field", "like", "followers", "projects", "images", "browser"}
 	for _, a := range (&Model{}).actions() {
 		hidden := lacks(gid.PlaceDesk, a.id)
 		if lacks(gid.PlaceAsana, a.id) {

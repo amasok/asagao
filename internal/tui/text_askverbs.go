@@ -2,7 +2,7 @@ package tui
 
 import "github.com/amasok/asagao/internal/i18n"
 
-// The texts of asking the agent in verbs (openspec/changes/archive/2026-12-23-tui-verbs design-5.md 8 章):
+// The texts of asking the agent (openspec/changes/archive/2026-12-23-tui-verbs design-5.md 8 章):
 // the window (askverbs.go), the conversation, its proposals and the list of them.
 
 // The window of @ (board 7-1).
@@ -168,25 +168,24 @@ var (
 
 // The list of the conversations (board 7-5).
 var (
-	tChatsWhen     = i18n.New("日時", "When")
-	tChatsWith     = i18n.New("相手", "About")
-	tChatsScope    = i18n.New("範囲", "Scope")
-	tChatsTurns    = i18n.New("回", "Turns")
-	tChatsLast     = i18n.New("最後の質問", "Last question")
-	tChatsTask     = i18n.New("タスク", "task")
-	tChatsTree     = i18n.New("タスクと下", "task and below")
-	tChatsProject  = i18n.New("プロジェクト", "project")
-	tChatsHere     = i18n.New("このコンピューターだけに保存しています", "Kept on this computer only")
-	tChatsAsk      = i18n.New("この会話を消しますか", "Delete this conversation?")
-	tChatsAskWhat  = i18n.NewN("%s (%d 回)", "%s (%d turn)", "%s (%d turns)")
-	tChatsNoWay    = i18n.New("元に戻せません。", "It cannot be brought back.")
-	tChatsNoMatch  = i18n.New("当たる会話がありません", "No conversation matches")
-	tCmdFindChat   = i18n.New("相手の名前と最後の質問から探す", "Find by the name and the last question")
-	tCmdDeleteChat = i18n.New("会話を消す", "Delete the conversation")
-	tCmdDropChat   = i18n.New("会話を消す・頼みごとを取り消す", "Delete the conversation, cancel the request")
-	tCmdChatTabs   = i18n.New("この相手 / 全部", "This one / all")
-	tScreenChats   = i18n.New("会話の一覧の画面", "The conversations")
-	tFootFind      = i18n.New("探す", "find")
+	tChatsWhen    = i18n.New("日時", "When")
+	tChatsWith    = i18n.New("相手", "About")
+	tChatsScope   = i18n.New("範囲", "Scope")
+	tChatsTurns   = i18n.New("回", "Turns")
+	tChatsLast    = i18n.New("最後の質問", "Last question")
+	tChatsTask    = i18n.New("タスク", "task")
+	tChatsTree    = i18n.New("タスクと下", "task and below")
+	tChatsProject = i18n.New("プロジェクト", "project")
+	tChatsHere    = i18n.New("このコンピューターだけに保存しています", "Kept on this computer only")
+	tChatsAsk     = i18n.New("この会話を消しますか", "Delete this conversation?")
+	tChatsAskWhat = i18n.NewN("%s (%d 回)", "%s (%d turn)", "%s (%d turns)")
+	tChatsNoWay   = i18n.New("元に戻せません。", "It cannot be brought back.")
+	tChatsNoMatch = i18n.New("当たる会話がありません", "No conversation matches")
+	tCmdFindChat  = i18n.New("相手の名前と最後の質問から探す", "Find by the name and the last question")
+	tCmdDropChat  = i18n.New("会話を消す・頼みごとを取り消す", "Delete the conversation, cancel the request")
+	tCmdChatTabs  = i18n.New("この相手 / 全部", "This one / all")
+	tScreenChats  = i18n.New("会話の一覧の画面", "The conversations")
+	tFootFind     = i18n.New("探す", "find")
 
 	// The watching agents over it, and the requests in it (Issue #361).
 	tChatsWatching = i18n.New("見張り中", "Watching")

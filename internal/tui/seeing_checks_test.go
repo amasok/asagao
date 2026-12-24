@@ -34,78 +34,66 @@ func (h *harness) listedGIDs() []string {
 func (h *harness) settle() {
 	h.m.confirmAt = h.m.confirmAt.Add(-time.Second)
 	h.m.proposals.settledAt = h.m.proposals.settledAt.Add(-time.Second)
+	if !h.m.waiting.settleAt.IsZero() {
+		h.m.waiting.settleAt = h.m.waiting.settleAt.Add(-time.Second)
+	}
 }
 
 // seeHead is the header's text.
 func (h *harness) seeHead() string { return strings.SplitN(h.screen(), "\n", 2)[0] }
 
-// The window of f lists what the choosers of classic do, for every kind narrowed by together.
-func TestFilterWindowAsTheChoosers(t *testing.T) {
+// The window of f lists the tasks that every kind narrowed by has, for every kind together:
+// one of the people chosen, one of the tags, the field's value, the place.
+func TestFilterWindowTogether(t *testing.T) {
 	t.Parallel()
 	v, _, _ := seeOn(t, i18n.Ja, 160, 50)
-	d, _ := seeDeps(t)
-	c := verbsOn(t, seeStore(t), i18n.Ja, settings.KeymapClassic, 160, 50, d)
-	all := len(v.listedGIDs())
-	seen := map[string]bool{}
+	every := []string{"login", "top", "phone", "header", "speed", "form", "lazy", "404", "cost", "release", "size", "plan"}
+	by := [][]string{ // what each kind leaves, of every
+		{"login", "top", "phone", "header", "speed", "size", "plan"}, // 自分 or 山田 太郎
+		{"login", "top"}, // #文言 or #デザイン
+		nil,              // 優先度: 高
+		every,            // Asana's
+	}
 	for n := range 1 << 5 {
-		status, who, tag, field, place := n&1 != 0, n&2 != 0, n&4 != 0, n&8 != 0, n&16 != 0
+		status, kinds := n&1 != 0, n>>1
 		v.key("f", "f")
-		c.run(c.m.chooseFilter(filterValueStatus + fmt.Sprint(int(filterOpen))))
-		c.run(c.m.chooseFilter(filterValueWhere + whereAll.name()))
-		c.m.clearNarrowing()
-		c.run(c.m.loadTasks())
 		v.key("f")
+		want := every[:10] // not completed
 		if status {
 			for range int(filterAll) { // (enter: the next of them)
 				v.chooseRow("未完了")
 			}
-			c.run(c.m.chooseFilter(filterValueStatus + fmt.Sprint(int(filterAll))))
+			want = every
 		}
-		if who {
-			v.chooseRow("自分")
-			v.chooseRow("山田 太郎")
-			c.run(c.m.openAssigneeFilterPicker())
-			c.choose("[ ] 自分")
-			c.choose("[ ] 山田 太郎")
-			c.key("esc")
+		for i, left := range by {
+			if kinds&(1<<i) == 0 {
+				continue
+			}
+			want = slices.DeleteFunc(slices.Clone(want), func(gid string) bool { return !slices.Contains(left, gid) })
+			switch i {
+			case 0:
+				v.chooseRow("自分")
+				v.chooseRow("山田 太郎")
+			case 1:
+				v.chooseRow("#文言")
+				v.chooseRow("#デザイン")
+			case 2:
+				v.chooseRow("項目")
+				v.choose("優先度")
+				v.choose("[ ] 優先度: 高")
+				v.key("esc", "esc")
+			case 3:
+				v.chooseRow("置き場所")
+				v.chooseRow("置き場所")
+			}
 		}
-		if tag {
-			v.chooseRow("#文言")
-			v.chooseRow("#デザイン")
-			c.run(c.m.openTagPicker())
-			c.choose("[ ] #文言")
-			c.choose("[ ] #デザイン")
-			c.key("esc")
-		}
-		if field {
-			v.chooseRow("項目")
-			v.choose("優先度")
-			v.choose("[ ] 優先度: 高")
-			v.key("esc", "esc")
-			c.run(c.m.openFieldFilterPicker())
-			c.choose("[ ] 優先度: 高")
-			c.key("esc")
-		}
-		if place {
-			v.chooseRow("置き場所")
-			v.chooseRow("置き場所")
-			c.run(c.m.chooseFilter(filterValueWhere + whereAsana.name()))
-		}
-		got, want := v.listedGIDs(), c.listedGIDs()
-		if !slices.Equal(got, want) {
-			t.Fatalf("%05b: the window lists %v, the choosers %v", n, got, want)
-		}
-		seen[strings.Join(got, ",")] = true
-		if n == 0 && len(got) != all {
-			t.Fatalf("nothing narrowed: %d of %d", len(got), all)
+		if got := v.listedGIDs(); !slices.Equal(got, want) {
+			t.Fatalf("%05b: the window lists %v, want %v", n, got, want)
 		}
 		if v.m.act == nil {
 			t.Fatalf("%05b: the window closed", n)
 		}
 		v.key("esc")
-	}
-	if len(seen) < 5 {
-		t.Fatalf("the choices make only %d lists", len(seen))
 	}
 }
 

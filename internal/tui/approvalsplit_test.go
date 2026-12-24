@@ -115,21 +115,21 @@ func TestApprovalSplitScreens(t *testing.T) {
 	t.Parallel()
 	h, _ := splitHarness(t, 100, 32)
 	s := h.screen()
-	for _, want := range []string{"┃ due_on, name, notes: ログイン画面の文言を直す", "┃   mcp:claude · ", "│ due_on: 転居届を出す", "変更の中身  due_on, name, notes: ログイン画面の文言を直す",
+	for _, want := range []string{"┃ ☐ ソファを買う", "┃   mcp:claude ・ ", "│ ☐ 転居届を出す", "╭ 変更の中身 ─",
 		"3 か所", "名前    ソファを買う → ログイン画面の文言を直す", "説明    1 行けずる ・ 3 行足す", "+ ボタンの文言は「送信」から「ログイン」に直す。",
-		"J/K 中身を送る"} {
+		"a 承認する"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("100x32 lacks %q:\n%s", want, s)
 		}
 	}
 	h, _ = splitHarness(t, 80, 24)
 	s = h.screen()
-	if strings.Contains(s, "┃   mcp:claude") || !strings.Contains(s, "変更の中身") || !strings.Contains(s, "↓ あと ") {
-		t.Errorf("80x24: one line an approval, the preview scrolled:\n%s", s)
+	if strings.Contains(s, "┃   mcp:claude") || !strings.Contains(s, "変更の中身") || !strings.Contains(s, "指紋 ") {
+		t.Errorf("80x24: one line an approval, the whole preview below:\n%s", s)
 	}
 	h, _ = splitHarness(t, 100, 18)
 	s = h.screen()
-	if strings.Contains(s, "変更の中身") || !strings.Contains(s, "┃   mcp:claude") || !strings.Contains(s, "enter 中身") {
+	if strings.Contains(s, "変更の中身") || !strings.Contains(s, "┃   mcp:claude") {
 		t.Errorf("100x18: not split:\n%s", s)
 	}
 	if h.m.apv.previews != nil {
@@ -143,7 +143,7 @@ func TestApprovalPreviewSameLines(t *testing.T) {
 	t.Parallel()
 	h, _ := splitHarness(t, 120, 60)
 	s := h.screen()
-	for _, want := range []string{"書き手 mcp:claude", "タスク  ソファを買う (t1)", "⚠ Asana を読めませんでした", "この名前には承認待ちの変更があります", "指紋 "} {
+	for _, want := range []string{"書き手 mcp:claude", "タスク  ソファを買う (t1)", "⚠ Asana を読めませんでした", "指紋 "} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the preview lacks %q:\n%s", want, s)
 		}
@@ -237,28 +237,23 @@ func TestApprovalPreviewMovedWhileRead(t *testing.T) {
 	}
 }
 
-// J/K and the page keys scroll the preview; enter opens it full screen without reading it
-// again.
+// The page keys scroll the preview; enter opens it full screen without reading it again.
 func TestApprovalPreviewKeys(t *testing.T) {
 	t.Parallel()
 	h, _ := splitHarness(t, 80, 24)
 	h.screen()
 	p := h.previewLoaded("open")
-	h.key("J", "J")
-	if p.top != 2 {
-		t.Errorf("J J: top %d", p.top)
-	}
-	h.key("K")
-	if p.top != 1 {
-		t.Errorf("K: top %d", p.top)
-	}
-	if h.m.apv.cursor != 0 {
-		t.Errorf("J/K moved the list: %d", h.m.apv.cursor)
-	}
-	p.top = 0
-	h.send(keyMsg("ctrl+d"))
+	h.key("ctrl+d")
 	if p.top != max(1, h.m.previewBodyHeight()/2) {
 		t.Errorf("ctrl+d: top %d", p.top)
+	}
+	h.key("ctrl+u")
+	if p.top != 0 {
+		t.Errorf("ctrl+u: top %d", p.top)
+	}
+	h.key("ctrl+d")
+	if h.m.apv.cursor != 0 {
+		t.Errorf("ctrl+d moved the list: %d", h.m.apv.cursor)
 	}
 	h.key("j", "k")
 	if p.top != 0 {
@@ -268,14 +263,14 @@ func TestApprovalPreviewKeys(t *testing.T) {
 	if v := h.m.apv.screen; cmd != nil || v == nil || v.loading || v.id != tuiApvID || v == p {
 		t.Fatalf("enter read it again or did not open it: %v %+v", cmd != nil, v)
 	}
-	h.key("J")
-	if h.m.apv.screen.top != 1 {
-		t.Errorf("J on the screen: top %d", h.m.apv.screen.top)
+	h.key("j")
+	if h.m.apv.screen.top != 1 || h.m.apv.cursor != 0 {
+		t.Errorf("j on the screen: top %d, cursor %d", h.m.apv.screen.top, h.m.apv.cursor)
 	}
 }
 
 // a on the list: not before the preview is read and drawn after a key chose it, not a
-// stale one, not one whose content changed; with approvals chosen with space, their
+// stale one, not one whose content changed; with approvals chosen with V, their
 // screens one by one as before.
 func TestApprovalPreviewApproveGuards(t *testing.T) {
 	t.Parallel()
@@ -320,15 +315,15 @@ func TestApprovalPreviewApproveGuards(t *testing.T) {
 		t.Fatalf("approved a changed one: %s %q", got, h.m.status)
 	}
 	h.previewLoaded("changed")
-	// space: the screens of those chosen
-	h.key(" ")
+	// V: the screens of those chosen
+	h.key("V")
 	h.screen()
 	h.key("a")
 	if v := h.m.apv.screen; v == nil || v.id != tuiApvID {
-		t.Errorf("space then a does not open the screen: %+v", v)
+		t.Errorf("V then a does not open the screen: %+v", v)
 	}
 	if got := approvalState(t, st, tuiApvID); got != approval.StateAwaiting {
-		t.Fatalf("space then a approved at once: %s", got)
+		t.Fatalf("V then a approved at once: %s", got)
 	}
 }
 

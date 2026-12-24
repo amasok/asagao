@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Issue #151 段 4 (design 8 章「Asana に送る確認」): u on a comment of the ; screen asks,
+// Issue #151 段 4 (design 8 章「Asana に送る確認」): m on a comment of the ⌂ tab asks,
 // then sends it as the user's Asana comment (unsigned, not counted).
 
 func (h *harness) threadComments() []readmodel.DeskCommentRow {
@@ -26,11 +26,11 @@ func (h *harness) threadComments() []readmodel.DeskCommentRow {
 func TestAnchorSendComment(t *testing.T) {
 	h, _ := anchoredHarness(t)
 	h.selectTaskNamed("ソファを買う")
-	h.key(";")
+	h.openLocal()
 	h.key("G") // the comment, last
-	h.key("~")
+	h.key("m")
 	if p := h.m.picker; p == nil || p.anchor == nil || p.anchor.op != anchorOpSend {
-		t.Fatalf("u on a comment: %+v (%s)", h.m.picker, h.m.status)
+		t.Fatalf("m on a comment: %+v (%s)", h.m.picker, h.m.status)
 	}
 	s := norm(h.screen())
 	for _, want := range []string{"Asana のコメントとして送りますか？", "行き先: ソファを買う", "書いた人: AI claude",
@@ -55,9 +55,9 @@ func TestAnchorSendComment(t *testing.T) {
 		t.Errorf("the screen does not say it is being sent:\n%s", h.screen())
 	}
 	// Again: not twice.
-	h.key("~")
+	h.key("m")
 	if h.m.picker != nil || !strings.Contains(h.m.status, "送っています") {
-		t.Errorf("u on a comment being sent: %+v %q", h.m.picker, h.m.status)
+		t.Errorf("m on a comment being sent: %+v %q", h.m.picker, h.m.status)
 	}
 }
 
@@ -69,9 +69,8 @@ func TestAnchorEditThenSend(t *testing.T) {
 		return strings.Replace(s, "期限切れ", "期限切れでした。今日中に直します", 1)
 	})
 	h.selectTaskNamed("ソファを買う")
-	h.key(";")
-	h.key("G")
-	h.key("~")
+	h.openLocal()
+	h.key("G", "m")
 	h.pickLabel("直してから送る")
 	cs := h.threadComments()
 	if len(cs) != 2 || cs[0].TextMD != "原因は\nセッションの\n期限切れ\n4 行目" || cs[1].CreatedBy != desk.ByTUI ||

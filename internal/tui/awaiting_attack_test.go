@@ -21,25 +21,24 @@ import (
 // tick, the order, the cursor, no task operation, hostile text, narrow widths, and the
 // marks with a task being sent or maybe in Asana.
 
-// sidebarAwaitingCount is N of the sidebar's "⌂ 返事待ち N" (0 when it shows no number).
-func sidebarAwaitingCount(t *testing.T, h *harness) int {
-	t.Helper()
-	for _, l := range h.sidebar() {
-		l = norm(l)
-		if l == "⌂ 返事待ち" {
-			return 0
-		}
-		var n int
-		if _, err := fmt.Sscanf(l, "⌂ 返事待ち %d", &n); err == nil {
-			return n
-		}
+// awaitingCount is N of the header's "! 待っているもの N" (0 when it shows none): the
+// conversations awaiting a reply, where nothing else waits.
+func (h *harness) awaitingCount() int {
+	h.t.Helper()
+	head := strings.Split(h.screen(), "\n")[0]
+	_, after, ok := strings.Cut(head, "! 待っているもの ")
+	if !ok {
+		return 0
 	}
-	t.Fatalf("no ⌂ 返事待ち in the sidebar:\n%s", strings.Join(h.sidebar(), "\n"))
-	return -1
+	var n int
+	if _, err := fmt.Sscanf(after, "%d", &n); err != nil {
+		h.t.Fatalf("the header %q: %v", head, err)
+	}
+	return n
 }
 
 // A thread's Asana task completed by a sync (the desk's revision does not change): the
-// sidebar's count goes down after the sync, not at the tick; a new question by an agent
+// header's count goes down after the sync, not at the tick; a new question by an agent
 // counts at the tick.
 func TestAwaitingAttackCountAfterSyncAndTick(t *testing.T) {
 	t.Parallel()
@@ -56,7 +55,7 @@ func TestAwaitingAttackCountAfterSyncAndTick(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := deskHarness(t, st, 160, 40)
-	if n := sidebarAwaitingCount(t, h); n != 2 {
+	if n := h.awaitingCount(); n != 2 {
 		t.Fatalf("count at start = %d", n)
 	}
 
@@ -68,8 +67,8 @@ func TestAwaitingAttackCountAfterSyncAndTick(t *testing.T) {
 	}
 	h.tick() // (the revision is the same: no read)
 	h.send(syncDoneMsg{at: testNow})
-	if n := sidebarAwaitingCount(t, h); n != 1 {
-		t.Errorf("after the sync completed the thread's task, the count = %d, want 1:\n%s", n, strings.Join(h.sidebar(), "\n"))
+	if n := h.awaitingCount(); n != 1 {
+		t.Errorf("after the sync completed the thread's task, the count = %d, want 1:\n%s", n, h.screen())
 	}
 
 	// Completed back by a sync: it awaits again.
@@ -78,7 +77,7 @@ func TestAwaitingAttackCountAfterSyncAndTick(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.send(syncDoneMsg{at: testNow})
-	if n := sidebarAwaitingCount(t, h); n != 2 {
+	if n := h.awaitingCount(); n != 2 {
 		t.Errorf("after the task is open again, the count = %d, want 2", n)
 	}
 
@@ -88,12 +87,12 @@ func TestAwaitingAttackCountAfterSyncAndTick(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tick()
-	if n := sidebarAwaitingCount(t, h); n != 3 {
+	if n := h.awaitingCount(); n != 3 {
 		t.Errorf("after an agent asked, the count = %d, want 3", n)
 	}
 }
 
-// The list when the sync takes a row off: the list is read again too.
+// The tab after a sync took a row off: opened again, it is gone from it.
 func TestAwaitingAttackListAfterSync(t *testing.T) {
 	t.Parallel()
 	st := fixtureStore(t)
@@ -103,7 +102,7 @@ func TestAwaitingAttackListAfterSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := deskHarness(t, st, 160, 40)
-	h.openScopeKind(scopeDeskAwaiting)
+	h.openTab(sectionReplies)
 	if s := h.screen(); !strings.Contains(s, "ソファを買う") {
 		t.Fatalf("no row:\n%s", s)
 	}
@@ -113,13 +112,15 @@ func TestAwaitingAttackListAfterSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.send(syncDoneMsg{at: testNow})
-	if s := h.screen(); strings.Contains(s, "ソファを買う") || !strings.Contains(s, tAwaitingNone.In(h.m.lang)) {
-		t.Errorf("the completed task is still in the list:\n%s", s)
+	h.key("esc")
+	h.openTab(sectionReplies)
+	if s := h.screen(); strings.Contains(s, "ソファを買う") || !strings.Contains(s, "[返事待ち 0]") {
+		t.Errorf("the completed task is still in the tab:\n%s", s)
 	}
 }
 
 // threeQuestions has three local-only tasks asked about at 3, 2 and 1 hours ago in the
-// order c, a, b (the newest question first: b, a, c), made in the order a, b, c.
+// order c, a, b (the oldest question first: c, a, b), made in the order a, b, c.
 func threeQuestions(t *testing.T) (*harness, *deskWriter, map[string]string) {
 	t.Helper()
 	st := fixtureStore(t)
@@ -142,58 +143,45 @@ func threeQuestions(t *testing.T) (*harness, *deskWriter, map[string]string) {
 	return deskHarness(t, st, 160, 40), ai, g
 }
 
-func awaitingOrder(h *harness) []string {
-	var out []string
-	for _, r := range h.m.list.rows {
-		if r.awaiting != nil && !r.awaitingText {
-			out = append(out, r.awaiting.task.Name)
-		}
-	}
-	return out
-}
-
 func TestAwaitingAttackOrderAndCursor(t *testing.T) {
 	t.Parallel()
 	h, _, g := threeQuestions(t)
-	h.openScopeKind(scopeDeskAwaiting)
-	if got := strings.Join(awaitingOrder(h), ","); got != "task-b,task-a,task-c" {
-		t.Fatalf("order = %s, want the last question's time, the newest first", got)
+	h.openTab(sectionReplies)
+	var order []string
+	for _, r := range h.m.waiting.replies {
+		order = append(order, r.task.Name)
 	}
-	// An agent's later comment on the oldest question moves it to the top.
+	if got := strings.Join(order, ","); got != "task-c,task-a,task-b" {
+		t.Fatalf("order = %s, want the last question's time, the oldest first", got)
+	}
 	me := newDeskWriter(t, mustStore(t, h), desk.ByTUI, testNow.Add(-30*time.Minute))
+	answer := func(h *harness, me *deskWriter, gid string) {
+		t.Helper()
+		if _, err := me.d.AddComment(context.Background(), gid, "yes"); err != nil {
+			t.Fatal(err)
+		}
+		h.tick()
+		h.run(h.m.reloadShown()) // (an open tab is read again after what is done in the TUI)
+	}
 
 	// The cursor is on the middle row; the user answers it: the cursor stays at the same
 	// position, on the next row.
-	h.key("j")
-	if a := h.m.selectedAwaitingRow(); a == nil || a.task.GID != g["a"] {
-		t.Fatalf("the second row = %+v", a)
-	}
-	if _, err := me.d.AddComment(context.Background(), g["a"], "yes"); err != nil {
-		t.Fatal(err)
-	}
-	h.tick()
-	if a := h.m.selectedAwaitingRow(); a == nil || a.task.GID != g["c"] {
-		t.Errorf("the cursor goes to the next row (c): %+v\n%s", a, h.screen())
+	h.openReply(g["a"])
+	answer(h, me, g["a"])
+	if got := h.m.waitingGID(); got != g["b"] {
+		t.Errorf("the cursor goes to the next row (b): %q\n%s", got, h.screen())
 	}
 	// On the last row, answered: the cursor goes to the row before it.
-	if _, err := me.d.AddComment(context.Background(), g["c"], "yes"); err != nil {
-		t.Fatal(err)
-	}
-	h.tick()
-	if a := h.m.selectedAwaitingRow(); a == nil || a.task.GID != g["b"] {
-		t.Errorf("the cursor goes to the row before (b): %+v\n%s", a, h.screen())
+	answer(h, me, g["b"])
+	if got := h.m.waitingGID(); got != g["c"] {
+		t.Errorf("the cursor goes to the row before (c): %q\n%s", got, h.screen())
 	}
 	// A row above the cursor goes away: the cursor stays on its task.
 	h2, _, g2 := threeQuestions(t)
-	h2.openScopeKind(scopeDeskAwaiting)
-	h2.key("j", "j") // c
-	me2 := newDeskWriter(t, mustStore(t, h2), desk.ByTUI, testNow.Add(-30*time.Minute))
-	if _, err := me2.d.AddComment(context.Background(), g2["b"], "yes"); err != nil {
-		t.Fatal(err)
-	}
-	h2.tick()
-	if a := h2.m.selectedAwaitingRow(); a == nil || a.task.GID != g2["c"] {
-		t.Errorf("the cursor stays on c: %+v\n%s", a, h2.screen())
+	h2.openReply(g2["b"])
+	answer(h2, newDeskWriter(t, mustStore(t, h2), desk.ByTUI, testNow.Add(-30*time.Minute)), g2["c"])
+	if got := h2.m.waitingGID(); got != g2["b"] {
+		t.Errorf("the cursor stays on b: %q\n%s", got, h2.screen())
 	}
 }
 
@@ -206,18 +194,18 @@ func mustStore(t *testing.T, h *harness) *store.Store {
 	return st.(*store.Store)
 }
 
-// No task operation in 返事待ち: x, e, space and the like do nothing to the task.
+// No key of 返事待ち completes, deletes or queues a change of the task (x marks the
+// question as needing no reply).
 func TestAwaitingAttackNoTaskOperations(t *testing.T) {
 	t.Parallel()
 	h, _, g := threeQuestions(t)
-	h.openScopeKind(scopeDeskAwaiting)
-	for _, k := range []string{"x", "e", "D", "d", "n", "m", "t", "a", "A", "#", "X", "space"} {
-		if k == "space" {
-			h.space()
-			continue
-		}
+	for _, k := range []string{"x", "e", "D", "d", "n", "m", "t", "a", "A", "#", "X", "s", "V", "space"} {
+		h.openTab(sectionReplies)
 		h.key(k)
-		if h.m.overlay != overlayNone {
+		for range 4 {
+			if h.m.overlay == overlayNone && h.m.act == nil && h.m.picker == nil && h.m.prompt.mode == promptNone {
+				break
+			}
 			h.key("esc")
 		}
 	}
@@ -244,15 +232,16 @@ func TestAwaitingAttackHostileAndWidth(t *testing.T) {
 	at := testNow.Add(-2 * time.Minute).Format(time.RFC3339Nano)
 	for _, w := range []int{30, 40, 60, 80, 100, 160} {
 		h := deskHarness(t, fixtureStore(t), w, 30)
-		h.openScopeKind(scopeDeskAwaiting)
-		rows := []row{}
+		h.openTab(sectionReplies)
+		var items []awaitingItem
 		for _, tk := range []readmodel.TaskSummary{task, asana} {
-			tk := tk
-			it := &awaitingItem{task: tk, reply: readmodel.AwaitingReply{TaskGID: tk.GID, At: at,
-				By: "mcp:" + host + strings.Repeat("名", 30), Text: host + "本文" + strings.Repeat("あ", 200) + "\n" + host}}
-			rows = append(rows, row{awaiting: it}, row{awaiting: it, awaitingText: true})
+			items = append(items, awaitingItem{task: tk, reply: readmodel.AwaitingReply{TaskGID: tk.GID, At: at,
+				By: "mcp:" + host + strings.Repeat("名", 30), Text: host + "本文" + strings.Repeat("あ", 200) + "\n" + host}})
 		}
-		h.send(tasksLoadedMsg{seq: h.m.list.seq, rows: rows, scope: h.m.scopeKey()})
+		h.send(waitingLoadedMsg{seq: h.m.waiting.seq, replies: items})
+		if len(h.m.waiting.replies) != 2 {
+			t.Fatalf("w=%d: %d rows", w, len(h.m.waiting.replies))
+		}
 		raw := h.m.render()
 		s := ansi.Strip(raw)
 		for _, l := range strings.Split(s, "\n") {
@@ -296,7 +285,7 @@ func TestAwaitingAttackHostileFromStore(t *testing.T) {
 		t.Skipf("the comment is refused: %v", err)
 	}
 	h := deskHarness(t, st, 100, 30)
-	h.openScopeKind(scopeDeskAwaiting)
+	h.openReply(g)
 	raw := h.m.render()
 	if strings.Contains(raw, "\x1b[2J") || strings.Contains(raw, "\x1b]0;pwn") || strings.ContainsRune(raw, '\u009b') || strings.ContainsRune(raw, '\u202e') {
 		t.Errorf("an injected control reached the screen:\n%q", raw)

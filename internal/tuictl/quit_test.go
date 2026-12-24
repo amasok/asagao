@@ -125,10 +125,45 @@ func TestQuitAskClaim(t *testing.T) {
 	if q.Claim() {
 		t.Error("claimed past until")
 	}
+	q = newQuitAsk(time.Now().Add(time.Minute))
 	q.Answer("a")
 	q.Answer("b") // (it does not wait)
-	if got := <-q.reply; got != "a" {
-		t.Errorf("answer %q", got)
+	if state, got := q.result(); state != askKept || got != "a" {
+		t.Errorf("answer %d %q", state, got)
+	}
+	if q.Claim() {
+		t.Error("claimed after the answer")
+	}
+}
+
+// A request with more than one caller: it may be claimed while one of them waits.
+func TestQuitAskJoin(t *testing.T) {
+	in := func(d time.Duration) time.Time { return time.Now().Add(d) }
+	q := newQuitAsk(in(20 * time.Millisecond))
+	if !q.join(in(time.Minute)) || !q.join(in(30*time.Millisecond)) {
+		t.Fatal("not joined")
+	}
+	q.giveUp()
+	time.Sleep(40 * time.Millisecond)
+	if !q.giveUp() || !q.Claim() {
+		t.Error("not claimed while the last caller waits")
+	}
+	if q.join(in(time.Minute)) {
+		t.Error("joined after the claim")
+	}
+	q = newQuitAsk(in(time.Minute))
+	q.join(in(time.Minute))
+	q.giveUp()
+	q.giveUp()
+	if q.join(in(time.Minute)) || q.Claim() {
+		t.Error("joined or claimed after all gave up")
+	}
+	q = newQuitAsk(in(time.Minute))
+	if q.Answer(ReasonBusy); q.join(in(time.Minute)) {
+		t.Error("joined after the answer")
+	}
+	if q = newQuitAsk(in(-time.Millisecond)); q.join(in(time.Minute)) {
+		t.Error("joined past its time")
 	}
 }
 

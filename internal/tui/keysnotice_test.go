@@ -2,8 +2,6 @@ package tui
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -20,8 +18,8 @@ import (
 func startOn(t *testing.T, st *store.Store, keymap string, w, height int, d Deps) *harness {
 	t.Helper()
 	d.Now = func() time.Time { return boardNow }
-	d = onStore(st, d)
-	d.Keymap = keymap // (after onStore, which settles the notice for the other tests)
+	d = newOnStore(st, d) // (the other tests' onStore settles the notice)
+	d.Keymap = keymap
 	h := &harness{t: t, m: New(context.Background(), d)}
 	h.send(tea.WindowSizeMsg{Width: w, Height: height})
 	h.run(h.m.Init())
@@ -44,10 +42,13 @@ func TestKeysNoticeOnce(t *testing.T) {
 	t.Parallel()
 	st := syncedBefore(t, newStore(t))
 	h := startOn(t, st, settings.KeymapVerbs, 160, 40, Deps{Lang: i18n.Ja})
-	for _, want := range []string{noticeTitle, "s s 期日 ・ s a 担当者 (前の @)", "m u 上げる (~)", "v v 次の形", "必ず確かめます", "エージェントに頼む", `[ui] keymap = "classic"`, "esc 閉じる"} {
+	for _, want := range []string{noticeTitle, "s s 期日 ・ s a 担当者 (前の @)", "m u 上げる (~)", "v v 次の形", "必ず確かめます", "エージェントに頼む", "全部は ?", "esc 閉じる"} {
 		if !strings.Contains(h.screen(), want) {
 			t.Errorf("no %q:\n%s", want, h.screen())
 		}
+	}
+	if strings.Contains(h.screen(), "classic") {
+		t.Errorf("it tells of the keys that are gone:\n%s", h.screen())
 	}
 	h.key("a", "d", "q", "?", " ", "j", "/")
 	if !h.m.keysWin || h.m.writing() || h.m.search.active || h.m.overlay != overlayNone {
@@ -120,24 +121,38 @@ func TestKeysNoticeNotForNewUsers(t *testing.T) {
 	}
 }
 
-// classic shows no window; it says at every start when its keys go away, and the notice
-// comes when the user moves to verbs.
-func TestClassicSaysWhenItEnds(t *testing.T) {
+// Settings that still say classic start with the keys there are: the window tells of them
+// once, and the bottom line says at every start that classic is gone, with what is said of
+// [keys]. verbs, and nothing written, say nothing.
+func TestClassicSaysItIsGone(t *testing.T) {
 	t.Parallel()
-	st := syncedBefore(t, boardStore(t))
-	for range 2 {
-		h := startOn(t, st, settings.KeymapClassic, 160, 40, Deps{Lang: i18n.Ja})
-		if h.m.keysWin || !strings.Contains(h.screen(), "今までのキーは "+ClassicEnds+" でなくなります") {
-			t.Fatalf("classic: window %v\n%s", h.m.keysWin, h.screen())
+	for l, gone := range map[i18n.Lang]string{i18n.Ja: "前のキー (classic) はなくなりました。設定の [ui] keymap の行は消してかまいません", i18n.En: "The classic keys are gone"} {
+		st := syncedBefore(t, boardStore(t))
+		for i := range 3 {
+			h := startOn(t, st, settings.KeymapClassic, 160, 40, Deps{Lang: l})
+			if h.m.keysWin != (i == 0) {
+				t.Fatalf("%v, start %d: window %v", l, i+1, h.m.keysWin)
+			}
+			if i == 0 {
+				h.key("esc")
+			}
+			if !strings.Contains(h.footer(), gone) {
+				t.Fatalf("%v, start %d: not told:\n%s", l, i+1, h.screen())
+			}
+			h.key("s")
+			if h.m.act == nil || h.m.act.kind != windowSet {
+				t.Errorf("%v: s does not change the task:\n%s", l, h.screen())
+			}
 		}
-		h.key("b") // (its layout is saved)
-	}
-	if h := startOn(t, st, settings.KeymapVerbs, 160, 40, Deps{Lang: i18n.Ja}); !h.m.keysWin {
-		t.Error("verbs after classic: no notice")
-	}
-	h := startOn(t, st, settings.KeymapClassic, 160, 40, Deps{Lang: i18n.Ja, KeyBindings: map[string][]string{"sidebar": {"x"}}})
-	if !strings.Contains(h.m.status, "sidebar") || !strings.Contains(h.m.status, ClassicEnds) {
-		t.Errorf("with keys in conflict: %q", h.m.status)
+		h := startOn(t, st, settings.KeymapClassic, 160, 40, Deps{Lang: l, KeyBindings: map[string][]string{"sidebar": {"x"}}})
+		if !strings.Contains(h.m.status, "sidebar") || !strings.Contains(h.m.status, gone) {
+			t.Errorf("%v, with keys in conflict: %q", l, h.m.status)
+		}
+		for _, keymap := range []string{settings.KeymapVerbs, ""} {
+			if h := startOn(t, st, keymap, 160, 40, Deps{Lang: l}); strings.Contains(h.screen(), "classic") {
+				t.Errorf("%v, keymap %q: told:\n%s", l, keymap, h.screen())
+			}
+		}
 	}
 }
 
@@ -161,24 +176,7 @@ func TestKeysNoticeAndOpen(t *testing.T) {
 	}
 }
 
-// classic ends in v0.22.0, and the docs of both languages say so wherever they say when.
-func TestClassicEndsInDocs(t *testing.T) {
-	t.Parallel()
-	if ClassicEnds != "v0.22.0" {
-		t.Errorf("classic ends in %s", ClassicEnds)
-	}
-	for _, path := range []string{filepath.Join("..", "..", "docs", "tui.md"), filepath.Join("..", "..", "docs", "en", "tui.md")} {
-		doc, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if n := strings.Count(string(doc), ClassicEnds); n != 3 {
-			t.Errorf("%s says %s %d times, want 3 (the way back, the settings and their list)", path, ClassicEnds, n)
-		}
-	}
-}
-
-// Every size shows how to go back and how to close it.
+// Every size shows where all the keys are and how to close it.
 func TestKeysNoticeSizes(t *testing.T) {
 	t.Parallel()
 	st := syncedBefore(t, newStore(t))
@@ -186,7 +184,7 @@ func TestKeysNoticeSizes(t *testing.T) {
 		for _, size := range [][2]int{{160, 40}, {90, 24}, {60, 40}, {50, 24}, {40, 24}, {60, 12}, {40, 10}} {
 			h := startOn(t, st, settings.KeymapVerbs, size[0], size[1], Deps{Lang: l})
 			s := h.screen()
-			if !strings.Contains(s, "keymap") || !strings.Contains(s, "esc") || strings.Count(s, "\n")+1 != size[1] {
+			if !strings.Contains(s, tKeysNoticeAll.In(l)) || !strings.Contains(s, "esc") || strings.Count(s, "\n")+1 != size[1] {
 				t.Errorf("%v %v: %d lines\n%s", l, size, strings.Count(s, "\n")+1, s)
 			}
 			if size[1] > 12 && strings.Contains(s, "…\u0020│") {

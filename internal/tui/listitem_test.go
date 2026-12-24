@@ -115,7 +115,7 @@ func TestListTaskChips(t *testing.T) {
 		t.Fatalf("chips %q, want %q", got, want)
 	}
 	lines := m.taskItemLines(task, 0, 80, cardToday, nil)
-	if !strings.Contains(lines[0], m.chip("要承認", chipApprove)) {
+	if !strings.Contains(lines[0], m.chip("要承認", chipAsk)) {
 		t.Fatalf("the first chip on the first line: %q", lines[0])
 	}
 	first, second := ansi.Strip(lines[0]), ansi.Strip(lines[1])
@@ -127,9 +127,9 @@ func TestListTaskChips(t *testing.T) {
 			t.Fatalf("⏳ or brackets: %q", p)
 		}
 	}
-	// A local-only task awaiting the user's reply: 返事待ち, in yellow.
+	// A local-only task awaiting the user's reply: 返事待ち.
 	reply := &readmodel.TaskSummary{GID: "desk:0123456789abcdef", Name: "手順", Place: gid.PlaceDesk, AwaitingReply: true}
-	if c := m.taskChips(reply); len(c) != 1 || c[0].kind != chipWarn || c[0].text != "返事待ち" {
+	if c := m.taskChips(reply); len(c) != 1 || c[0].kind != chipAsked || c[0].text != "返事待ち" {
 		t.Fatalf("reply chips %+v", c)
 	}
 	// Narrow: the name keeps 10, the chip goes to the second line.
@@ -172,7 +172,7 @@ func TestListTwoLinesProjectItems(t *testing.T) {
 	cols := h.m.listColumns(100)
 	task := listTask(h, "501")
 	second := ansi.Strip(h.m.taskItemLines(task, 0, 100, "2026-11-15", cols)[1])
-	if !strings.Contains(second, "@Me") || !strings.Contains(second, " · ") {
+	if !strings.Contains(second, " · Me") || strings.Contains(second, "@") {
 		t.Fatalf("the second line: %q", second)
 	}
 	due := shortDue(h.m.lang, task.DueOn, testNow)
@@ -243,51 +243,41 @@ func TestListTwoLinesScroll(t *testing.T) {
 	}
 }
 
-// ' switches the list between two lines and one, says so, remembers it apart from the
-// board's, and the footer offers the other form. The timeline and a low list are one line.
+// v l switches the list between two lines and one, says so, and remembers it apart from the
+// board's. The timeline and a low list are one line.
 func TestListLinesToggle(t *testing.T) {
 	h, st := boardHarness(t)
-	h.key("v", "v", "v") // back to the list
+	h.key("v", "1") // back to the list
 	h.m.focus = paneList
 	if h.m.list.lines || h.m.listOneLine() {
 		t.Fatal("the list does not start in two lines")
 	}
-	footer := func() string { // (the keys, not the status line that says what ' did)
-		saved := h.m.status
-		h.m.status = ""
-		defer func() { h.m.status = saved }()
-		return ansi.Strip(h.m.renderFooter())
-	}
-	if !strings.Contains(footer(), "' 1 行にする") {
-		t.Fatalf("footer: %q", footer())
-	}
-	h.key("'")
+	h.key("v", "l")
 	if !h.m.list.lines || h.m.status != tListShownOne.In(h.m.lang) || h.m.board.lines {
-		t.Fatalf("' : list %v board %v status %q", h.m.list.lines, h.m.board.lines, h.m.status)
+		t.Fatalf("v l: list %v board %v status %q", h.m.list.lines, h.m.board.lines, h.m.status)
 	}
 	if v, ok := savedLayout(t, st)["list_lines"]; !ok || v != true {
 		t.Fatalf("saved list_lines %v (%v)", v, ok)
 	}
 	if _, ok := savedLayout(t, st)["board_lines"]; ok {
-		t.Fatal("board_lines written by the list's '")
-	}
-	if !strings.Contains(footer(), "' 2 行にする") {
-		t.Fatalf("footer: %q", footer())
+		t.Fatal("board_lines written by the list's v l")
 	}
 	if h2 := projectHarness(t, st, nil); !h2.m.list.lines || h2.m.board.lines {
 		t.Fatalf("restored list %v board %v", h2.m.list.lines, h2.m.board.lines)
 	}
-	h.key("'")
+	h.key("l")
 	if h.m.list.lines || h.m.status != tListShownTwo.In(h.m.lang) {
-		t.Fatalf("' again: %v %q", h.m.list.lines, h.m.status)
+		t.Fatalf("l again: %v %q", h.m.list.lines, h.m.status)
 	}
-	// the board's ' leaves the list's choice
-	h.key("v")
-	h.key("'")
+	h.key("q")
+	// the board's v l leaves the list's choice
+	h.key("v", "v")
+	h.key("v", "l")
 	if !h.m.board.lines || h.m.list.lines {
-		t.Fatalf("board's ': board %v list %v", h.m.board.lines, h.m.list.lines)
+		t.Fatalf("board's v l: board %v list %v", h.m.board.lines, h.m.list.lines)
 	}
-	h.key("v") // the timeline: one line, its bars line up with the rows
+	h.key("q")
+	h.key("v", "v") // the timeline: one line, its bars line up with the rows
 	if !h.m.timelineActive() || !h.m.listOneLine() {
 		t.Fatalf("timeline %v one line %v", h.m.timelineActive(), h.m.listOneLine())
 	}

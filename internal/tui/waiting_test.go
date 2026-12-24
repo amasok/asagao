@@ -16,6 +16,8 @@ import (
 
 // What waits for the user (waiting.go).
 
+// bothKeymaps are what [ui] keymap may say: classic, whose keys went away in v0.22.0, is
+// still read, and the TUI has the same keys with either.
 var bothKeymaps = []string{settings.KeymapVerbs, settings.KeymapClassic}
 
 // openTab opens what waits on tab section.
@@ -244,30 +246,12 @@ func TestWaitingNeverActsBehind(t *testing.T) {
 	}
 }
 
-// The sidebar has 返事待ち and AI が待っている in classic only, and choosing one opens its
-// tab; 進み具合 is there in verbs only while it is open (space g p).
+// 進み具合 is in the sidebar only while it is open (space g p).
 func TestWaitingSidebarLines(t *testing.T) {
 	t.Parallel()
-	now := Deps{Now: (&clock{at: boardNow}).now}
-	h, _ := detailOn(t, i18n.Ja, settings.KeymapClassic, 160, 40, now)
-	for kind, section := range map[scopeKind]int{scopeDeskAwaiting: sectionReplies, scopeDeskWaitingAgents: sectionAgents} {
-		i := h.m.scopeIndex(kind)
-		if i < 0 {
-			t.Fatalf("no line of kind %v", kind)
-		}
-		h.m.focus = paneSidebar
-		h.run(h.m.moveScope(i - h.m.scopeCursor))
-		h.key("enter")
-		if !h.m.showing(overlayWaiting) || h.m.apv.section != section {
-			t.Errorf("kind %v opened tab %d (%v)", kind, h.m.apv.section, h.m.showing(overlayWaiting))
-		}
-		h.key("esc")
-	}
-	h, _ = detailOn(t, i18n.Ja, settings.KeymapVerbs, 160, 40, now)
-	for _, kind := range []scopeKind{scopeDeskAwaiting, scopeDeskWaitingAgents, scopeDeskProgress} {
-		if h.m.scopeIndex(kind) >= 0 {
-			t.Errorf("verbs: a line of kind %v", kind)
-		}
+	h, _ := detailOn(t, i18n.Ja, settings.KeymapVerbs, 160, 40, Deps{Now: (&clock{at: boardNow}).now})
+	if h.m.scopeIndex(scopeDeskProgress) >= 0 {
+		t.Error("a line of 進み具合 before it is opened")
 	}
 	h.key("space", "g", "p")
 	if h.m.currentScope().kind != scopeDeskProgress {

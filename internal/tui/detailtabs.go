@@ -70,7 +70,7 @@ func (m *Model) shownTab() detailTab {
 // (0 is not said), and which one is shown.
 func (m *Model) tabNames(counts bool) (names []string, on int) {
 	l, d := m.lang, m.detail.task
-	short := !counts && (!m.zoom || m.verbs() && m.narrow())
+	short := !counts && (!m.zoom || m.narrow())
 	for i, t := range m.detailTabs() {
 		if t == m.shownTab() {
 			on = i
@@ -155,7 +155,7 @@ func (m *Model) pullCount() int {
 // not fit, and for an Asana task beside the list (board 2-1) or on a narrow terminal (9-4).
 func (m *Model) detailTabLine(w int) string {
 	d := m.detail.task
-	counts := m.zoom && !(m.verbs() && m.narrow()) || d.Place.IsDesk() || d.GitHub != nil
+	counts := m.zoom && !m.narrow() || d.Place.IsDesk() || d.GitHub != nil
 	names, on := m.tabNames(counts)
 	s := m.tabLine(names, on, nil, false)
 	if counts && ansi.StringWidth(s) > w {
@@ -245,11 +245,11 @@ func (m *Model) handleTabKey(key string) (tea.Cmd, bool) {
 	return m.turnDetailTab(d), true
 }
 
-// tabVerb runs action id of verbs on what the tab shown has selected, where that is not the
+// tabVerb runs action id on what the tab shown has selected, where that is not the
 // task (ok false: it is the task's, or deleteKey and writeKey know the row): a comment, a
 // subtask of サブ, a pull request.
 func (m *Model) tabVerb(id string) (tea.Cmd, bool) {
-	if !m.verbs() || !m.inDetail() || m.detail.task.GitHub != nil || len(m.markedTasks()) > 0 {
+	if !m.inDetail() || m.detail.task.GitHub != nil || len(m.markedTasks()) > 0 {
 		return nil, false
 	}
 	d, l, it := m.detail.task, m.lang, m.currentItem()
@@ -308,7 +308,7 @@ func (m *Model) tabVerb(id string) (tea.Cmd, bool) {
 		case "open_out":
 			p, ok := m.selectedPull()
 			switch {
-			case ok && p.Pending: // (only unlinked, as in classic: openPullActions)
+			case ok && p.Pending: // (only unlinked: openPullActions)
 				m.status = tPullFetching.In(l)
 				return nil, true
 			case ok && p.Missing:
@@ -347,7 +347,7 @@ func pullRef(p readmodel.PullDetail) string {
 	return oneline.String(fmt.Sprintf("%s#%d", repo, p.Number))
 }
 
-// tabHints are the footer's hints of the tab shown, in verbs (boards 2-3, 7-4 and 9-4).
+// tabHints are the footer's hints of the tab shown (boards 2-3, 7-4 and 9-4).
 func (m *Model) tabHints(add func(id string, label i18n.Text), put func(key string, label i18n.Text)) {
 	if m.narrow() && m.shownTab() == tabFields { // (board 9-4; the other tabs have their own)
 		add("add_task", tFootAddOnce)
@@ -419,10 +419,10 @@ func (m *Model) tabHints(add func(id string, label i18n.Text), put func(key stri
 
 // --- drawing ---
 
-// nameInHeader reports whether the header has the task's name: in verbs, where the detail is
-// the whole screen (boards 2-3 and 9-4), the space window over it or not.
+// nameInHeader reports whether the header has the task's name: where the detail is the
+// whole screen (boards 2-3 and 9-4), the space window over it or not.
 func (m *Model) nameInHeader() bool {
-	return m.verbs() && (m.overlay == overlayNone || m.showing(overlayMenu)) && m.detail.task != nil && (m.zoom || m.narrow() && m.focus == paneDetail)
+	return (m.overlay == overlayNone || m.showing(overlayMenu)) && m.detail.task != nil && (m.zoom || m.narrow() && m.focus == paneDetail)
 }
 
 // detailSplit is the width of the detail's pane and of the comments beside it (0: none), of
@@ -467,12 +467,6 @@ func (m *Model) detailHead(w int) []string {
 		return nil
 	}
 	tabs := m.detailTabLine(w)
-	if !m.verbs() {
-		if m.shownTab() == tabFields || m.shownTab() == tabLocal { // (the name is the first item, or the title)
-			return []string{tabs}
-		}
-		return append([]string{tabs}, m.wrapped(lipgloss.NewStyle().Bold(true), one(d.Name), w)...)
-	}
 	var out []string
 	if len(m.detail.stack) > 1 {
 		out = append(out, m.st.dim.Render(ansi.Truncate(tDetailBack.In(l), w, "…")))
@@ -556,9 +550,6 @@ func (m *Model) renderDetailPane(w, h int) string {
 		title := tPaneDetail.In(m.lang)
 		if m.zoom {
 			title = tPaneDetailZoom.In(m.lang)
-		}
-		if !m.verbs() && m.detail.task != nil && m.shownTab() == tabLocal {
-			title = m.anchorTitle()
 		}
 		if m.detail.fetchingFor != "" && m.detail.task != nil && m.detail.fetchingFor == m.detail.task.GID {
 			title += " " + markSyncing

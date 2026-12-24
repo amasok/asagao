@@ -42,7 +42,7 @@ func (h *harness) pickerLabelHints() []string {
 func TestGroupByTwoStepsChooser(t *testing.T) {
 	st := groupingStore(t)
 	h := projectHarness(t, st, nil)
-	h.key("|")
+	h.key("v", "g")
 	if h.m.picker.title != "グループ分け（1 段目）" {
 		t.Fatalf("title %q", h.m.picker.title)
 	}
@@ -74,12 +74,12 @@ func TestGroupByTwoStepsChooser(t *testing.T) {
 	if !h.m.list.grouping.Nested() || !strings.Contains(h.m.status, "担当者 › 作業ステータス") {
 		t.Fatalf("grouping %+v status %q", h.m.list.grouping, h.m.status)
 	}
-	if s := h.screen(); !strings.Contains(s, "[グループ: 担当者 › 作業ステータス]") {
+	if s := h.screen(); !strings.Contains(s, "担当者 › 作業ステータスで分ける") {
 		t.Fatalf("status line:\n%s", s)
 	}
 
 	// again: 現在 on the first, then on the second; 分けない makes one level
-	h.key("|")
+	h.key("v", "g")
 	if it := h.m.picker.items[h.m.picker.cursor]; it.label != "担当者" || !strings.Contains(it.hint, "現在") {
 		t.Fatalf("first step cursor on %+v", it)
 	}
@@ -93,7 +93,7 @@ func TestGroupByTwoStepsChooser(t *testing.T) {
 	}
 
 	// another first than now: the cursor on 分けない, no 現在
-	h.key("|")
+	h.key("v", "g")
 	h.pickLabel("セクション")
 	if got := h.pickerLabelHints(); h.m.picker.cursor != 0 || slices.ContainsFunc(got, func(s string) bool { return strings.Contains(s, "現在") }) {
 		t.Fatalf("second step after another first: %q cursor %d", got, h.m.picker.cursor)
@@ -130,7 +130,7 @@ func TestGroupByNestedRows(t *testing.T) {
 		t.Fatalf("the cursor should start on the first task, on %d (%q)", h.m.list.cursor, h.selected())
 	}
 	s := h.screen()
-	for _, w := range []string{"[グループ: 担当者 › 作業ステータス]", "▾ Me", "  ▾ ● 未着手", "    │ ☐"} { // (the item's bar after the indent, Issue #290)
+	for _, w := range []string{"担当者 › 作業ステータスで分ける", "▾ Me", "  ▾ 未着手", "    ┃ ☐"} { // (the item's bar after the indent, Issue #290)
 		if !strings.Contains(s, w) {
 			t.Fatalf("screen missing %q:\n%s", w, s)
 		}
@@ -146,14 +146,14 @@ func TestGroupByNestedRows(t *testing.T) {
 	}
 
 	// the timeline: the same rows, indented as the list
-	h.key("v", "v")
+	h.key("v", "3")
 	if !h.m.timelineActive() {
 		t.Fatal("not on the timeline")
 	}
-	if s := h.screen(); !strings.Contains(s, "  ▾ ● 未着手") || !strings.Contains(s, "    ☐ ソファを買う") {
+	if s := h.screen(); !strings.Contains(s, "  ▾ 未着手") || !strings.Contains(s, "    ソファを買う") {
 		t.Fatalf("timeline:\n%s", s)
 	}
-	h.key("v", "v") // (calendar, list)
+	h.key("v", "1")
 
 	// section as the second: the parent's tasks only
 	if err := st.SetGroupBy(context.Background(), "p1", "assignee,section"); err != nil {
@@ -169,7 +169,7 @@ func TestGroupByNestedRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.run(h.m.loadTasks())
-	if s := h.screen(); !strings.Contains(s, "[グループ: セクション › 担当者]") {
+	if s := h.screen(); !strings.Contains(s, "セクション › 担当者で分ける") {
 		t.Fatalf("section,assignee status line:\n%s", s)
 	}
 }
@@ -184,11 +184,11 @@ func TestGroupByOneLevelUnchanged(t *testing.T) {
 			t.Fatalf("one level row %+v", r)
 		}
 	}
-	if s := h.screen(); !strings.Contains(s, "[グループ: 担当者]") || strings.Contains(s, "›") {
+	if s := h.screen(); !strings.Contains(s, "担当者で分ける") || strings.Contains(s, "› 担当者") || strings.Contains(s, "担当者 ›") {
 		t.Fatalf("status line:\n%s", s)
 	}
 	h.chooseGroup("セクション")
-	if s := h.screen(); strings.Contains(s, "[グループ:") {
+	if s := h.screen(); strings.Contains(s, "担当者で分ける") {
 		t.Fatalf("by sections no status:\n%s", s)
 	}
 }
@@ -264,11 +264,11 @@ func TestGroupByNestedBoard(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := projectHarness(t, st, nil)
-	h.key("v")
+	h.key("v", "v")
 	if got := h.columns(); !slices.Equal(got, []string{"Me ***", "Partner *", "未割り当て "}) { // (as with one level)
 		t.Fatalf("columns = %v", got)
 	}
-	if s := h.screen(); !strings.Contains(s, "[グループ: 担当者 (ボードは 1 段目だけ)]") {
+	if s := h.screen(); !strings.Contains(s, "担当者で分ける") || strings.Contains(s, "› 作業ステータスで分ける") {
 		t.Fatalf("board status line:\n%s", s)
 	}
 }

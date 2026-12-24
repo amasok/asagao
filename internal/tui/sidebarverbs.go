@@ -7,12 +7,11 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The sidebar of verbs (boards 1-1, 2-1 and 9-4, Issue #326): the names start at the same
-// column, a number on the right, and each group's heading under a blank line while all of it
-// fits.
+// The sidebar (boards 1-1, 2-1 and 9-4, Issue #326): the names start at the same column, a
+// number on the right, and each group's heading under a blank line while all of it fits.
 
-// verbSidebarLines are the lines of the sidebar, w wide and at most h high.
-func (m *Model) verbSidebarLines(w, h int) []string {
+// sidebarLines are the lines of the sidebar, w wide and at most h high.
+func (m *Model) sidebarLines(w, h int) []string {
 	type line struct {
 		text string
 		head bool
@@ -98,7 +97,7 @@ func (m *Model) verbSidebarRow(s scope, w int, selected bool) string {
 		mark = m.st.localText.Render(markLocal)
 		style = m.st.localText // (not how many tasks, but what was not seen yet)
 		count(m.deskUnread())
-	case s.local || s.kind.deskOnly():
+	case s.local || s.kind.deskList():
 		mark = m.st.localText.Render(markLocal)
 		count(s.open)
 	case s.gh != nil:

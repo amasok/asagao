@@ -228,7 +228,8 @@ func TestGitHubItemsInMixedSearchAreNotWritten(t *testing.T) {
 				h.key("esc")
 			}
 		}
-		h.key("space", "$")
+		h.key("s", "1")
+		h.key("q")
 		check("mark and write " + id)
 	}
 	// mark-all and mark-group over the mixed list: only Asana's tasks get marked, and the
@@ -257,8 +258,8 @@ func TestGitHubItemsInMixedSearchAreNotWritten(t *testing.T) {
 		h.key("y")
 		h.key("esc")
 	}
-	h.key("space", "$")
-	h.key("esc")
+	h.key("s", "1", "enter")
+	h.key("esc", "esc")
 	check("forced marks")
 }
 
@@ -291,7 +292,11 @@ func TestGitHubReboundKeysAreRefused(t *testing.T) {
 			t.Errorf("rebound %q said %q", k, h.m.status)
 		}
 	}
-	h.key("v", "L", "H", "enter", "Z", "Y", "enter")
+	h.key("v", "2") // (the board)
+	if h.m.mode != viewBoard {
+		t.Fatalf("not on the board:\n%s", h.screen())
+	}
+	h.key("m", "m", "enter", "Z", "Y", "enter")
 	if ops, _ := st.ListOps(context.Background()); len(ops) != 0 {
 		t.Errorf("outbox = %v", ops)
 	}
@@ -374,16 +379,16 @@ func TestGitHubHostileStringsNeverReachTheScreen(t *testing.T) {
 			if s := h.screen(); !strings.Contains(s, "title") || !strings.Contains(s, "lab") {
 				t.Fatalf("the item is not drawn:\n%s", s)
 			}
-			h.key("|")
+			h.key("v", "g")
 			shot("group picker")
 			assertNoControl(t, "group picker labels", strings.Join(h.pickerLabels(), "\n"))
 			for range 3 { // each way of grouping
 				h.key("enter")
 				shot("list grouped")
-				h.key("v")
+				h.key("v", "v")
 				shot("board")
-				h.key("v")
-				h.key("|")
+				h.key("v", "v")
+				h.key("v", "g")
 				h.key("j")
 			}
 			h.key("esc")
@@ -408,7 +413,7 @@ func TestGitHubHostileNarrow(t *testing.T) {
 	h.send(windowSize(40, 15))
 	h.openGitHubProject("amasok/1")
 	assertNoControl(t, "list", h.m.render())
-	h.key("v")
+	h.key("v", "v")
 	assertNoControl(t, "board", h.m.render())
 	h.key("enter")
 	assertNoControl(t, "detail", h.m.render())

@@ -283,8 +283,8 @@ func TestArriveAttackApprovalKeys(t *testing.T) {
 		} else {
 			h.key(k)
 		}
-		if h.m.apv.screen != nil || h.m.apv.ask != nil || len(h.m.apv.picked) != 0 || h.m.apv.queue != nil {
-			t.Errorf("%q within the second: screen %v ask %v picked %v", k, h.m.apv.screen, h.m.apv.ask, h.m.apv.picked)
+		if h.m.apv.screen != nil || h.m.apv.asking || h.m.waiting.ask != nil || len(h.m.apv.picked) != 0 || h.m.apv.queue != nil {
+			t.Errorf("%q within the second: screen %v ask %v picked %v", k, h.m.apv.screen, h.m.waiting.ask, h.m.apv.picked)
 		}
 		for _, id := range []string{tuiApvID, tuiApvID2} {
 			if approvalState(t, st, id) != approval.StateAwaiting {

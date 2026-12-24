@@ -31,7 +31,7 @@ func deskViewsHarness(t *testing.T, st *store.Store, f config.ViewFile) (*harnes
 }
 
 // A local project without views has the header of an Asana one without them; with views
-// it has their tabs, a digit switches to one with no *, and a view written by hand with
+// it says the one shown, a digit switches to one with no *, and a view written by hand with
 // where = "local" has no * either (#284 design.md 3.1・3.2).
 func TestDeskViewTabsAndDigits(t *testing.T) {
 	st := viewsStore(t)
@@ -40,8 +40,8 @@ func TestDeskViewTabsAndDigits(t *testing.T) {
 	if h.m.viewsProject() != p {
 		t.Fatalf("viewsProject %q, want %q", h.m.viewsProject(), p)
 	}
-	if h.m.headerHeight() != 1 || strings.Contains(h.screen(), "` ビュー") {
-		t.Fatalf("a local project without views has no tabs:\n%s", h.screen())
+	if s := h.m.headView(); s != "" {
+		t.Fatalf("a local project without views has %q", s)
 	}
 	if err := f.SaveViews([]readmodel.SavedView{
 		{Project: p, Name: "未完了", Status: "open"},
@@ -57,8 +57,8 @@ func TestDeskViewTabsAndDigits(t *testing.T) {
 	if i, dirty := h.m.activeView(); i != 1 || dirty {
 		t.Fatalf("active %d dirty %v", i, dirty)
 	}
-	if s := h.screen(); !strings.Contains(s, "[2 今週]") || strings.Contains(s, "今週*") || h.m.headerHeight() != 2 {
-		t.Fatalf("tabs:\n%s", s)
+	if s := h.screen(); !strings.Contains(s, "  2 今週  ") {
+		t.Fatalf("the view shown:\n%s", s)
 	}
 	h.key("3")
 	if i, dirty := h.m.activeView(); i != 2 || dirty {
@@ -69,7 +69,7 @@ func TestDeskViewTabsAndDigits(t *testing.T) {
 	}
 }
 
-// Saving with ` in a local project writes only what its views can have, even from a state
+// Saving with v s in a local project writes only what its views can have, even from a state
 // with tags, a where and a grouping (#284 design.md 3.2): the file is read back whole.
 func TestDeskViewSaveDropsWhatItCannotHave(t *testing.T) {
 	st := viewsStore(t)
@@ -83,13 +83,7 @@ func TestDeskViewSaveDropsWhatItCannotHave(t *testing.T) {
 	h.m.list.assigneeFilters = []namedGID{{"4001", "自分"}}
 	h.m.list.where = whereAsana
 
-	h.key("`")
-	if h.m.picker == nil || h.m.picker.kind != pickView {
-		t.Fatalf("` did not list the views: %+v (status %q)", h.m.picker, h.m.status)
-	}
-	h.pickLabel("新しいビューとして保存")
-	h.typeText("期限切れ")
-	h.key("enter")
+	h.saveViewAs("期限切れ")
 	got := loadedViews(t, f)
 	want := readmodel.SavedView{Project: p, Name: "期限切れ", Mode: "board", Status: "overdue"}
 	if len(got) != 1 || !got[0].Same(want) {
@@ -136,7 +130,7 @@ func TestDeskCardFieldsDueOnly(t *testing.T) {
 	if got := h.m.shownItems(); !slices.Equal(got, []string{cardItemDue}) {
 		t.Fatalf("shown %v", got)
 	}
-	h.key(`"`)
+	h.key("v", "p")
 	if h.m.picker == nil || h.m.picker.kind != pickCardFields {
 		t.Fatalf("no chooser: %q", h.m.status)
 	}

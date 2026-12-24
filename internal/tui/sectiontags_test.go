@@ -48,7 +48,7 @@ func opKindsOf(h *harness) []store.Kind {
 func TestTUIAddSelectAndDeleteSection(t *testing.T) {
 	st := fixtureStore(t)
 	h := openProjectList(t, st)
-	h.key("space", "n")
+	h.byName("new_section")
 	typeText(h, "保留")
 	h.key("enter")
 	if got := opKindsOf(h); !slices.Equal(got, []store.Kind{store.OpCreateSection}) {
@@ -62,7 +62,7 @@ func TestTUIAddSelectAndDeleteSection(t *testing.T) {
 	if _, gid, name := h.m.sectionHere(); name != "保留" || !store.IsLocalGID(gid) {
 		t.Fatalf("on %q (%s), want the new section", name, gid)
 	}
-	h.key("space", "H")
+	h.byName("delete_section")
 	if h.m.picker == nil || !strings.Contains(h.m.picker.title, "保留") {
 		t.Fatalf("no confirmation: %+v", h.m.picker)
 	}
@@ -70,7 +70,8 @@ func TestTUIAddSelectAndDeleteSection(t *testing.T) {
 	if got := opKindsOf(h); len(got) != 1 {
 		t.Fatalf("cancelled, but ops = %v", got)
 	}
-	h.key("space", "H", "j", "enter")
+	h.byName("delete_section")
+	h.key("j", "enter")
 	if got := opKindsOf(h); len(got) != 0 {
 		t.Fatalf("ops = %v, want none (created and deleted offline)", got)
 	}
@@ -85,11 +86,12 @@ func TestTUIAddSelectAndDeleteSection(t *testing.T) {
 func TestTUIMoveSectionAndRefuseNonEmpty(t *testing.T) {
 	st := fixtureStore(t)
 	h := openProjectList(t, st)
-	h.key("space", "H", "j", "enter")
+	h.byName("delete_section")
+	h.key("j", "enter")
 	if got := opKindsOf(h); len(got) != 0 || !strings.Contains(h.m.status, "タスクが残って") {
 		t.Fatalf("ops = %v, status %q", got, h.m.status)
 	}
-	h.key("space", "J")
+	h.byName("section_down")
 	ops := h.ops()
 	if len(ops) != 1 || ops[0].Kind != store.OpInsertSection || ops[0].TaskGID != "s1" || ops[0].Payload["after"] != "s2" {
 		t.Fatalf("ops = %+v", ops)
@@ -98,7 +100,7 @@ func TestTUIMoveSectionAndRefuseNonEmpty(t *testing.T) {
 	if strings.Index(s, "手続き") > strings.Index(s, "家具") {
 		t.Errorf("家具 not moved below 手続き:\n%s", s)
 	}
-	h.key("space", "J") // already last
+	h.byName("section_down") // already last
 	if len(h.ops()) != 1 || !strings.Contains(h.m.status, "これ以上") {
 		t.Errorf("ops = %v, status %q", opKindsOf(h), h.m.status)
 	}
@@ -114,7 +116,8 @@ func TestTUITagManager(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := openProjectList(t, st)
-	h.key("space", "y", "enter") // 急ぎ
+	h.do("manage_tags")
+	h.key("enter") // 急ぎ
 	if h.m.picker == nil || h.m.picker.kind != pickTagAction {
 		t.Fatalf("picker = %+v", h.m.picker)
 	}
@@ -123,7 +126,8 @@ func TestTUITagManager(t *testing.T) {
 	if g, _ := st.GetTag(ctx, "g1"); g.Color != "dark-green" {
 		t.Fatalf("g1 = %+v (status %q)", g, h.m.status)
 	}
-	h.key("space", "y", "enter", "j", "j", "enter") // 削除する
+	h.do("manage_tags")
+	h.key("enter", "j", "j", "enter") // 削除する
 	if h.m.picker == nil || !strings.Contains(h.m.picker.title, "1 件") {
 		t.Fatalf("no confirmation with the task count: %+v", h.m.picker)
 	}
@@ -140,13 +144,8 @@ func TestTUITagManager(t *testing.T) {
 func TestTUIHidesUnavailableFeatures(t *testing.T) {
 	st := fixtureStore(t)
 	h := openProjectList(t, st)
-	labels := func() string { // what the menu shows, on all its pages
-		s := strings.Join(menuScreens(t, h), "\n")
-		h.key("esc")
-		return s
-	}
-	if !strings.Contains(labels(), "セクションを追加") {
-		t.Fatalf("menu without セクションを追加:\n%s", labels())
+	if !h.offers("new_section") {
+		t.Fatal("new_section is not offered")
 	}
 	ctx := context.Background()
 	// A record before #50 (for every workspace, for good) is not read any more.
@@ -154,8 +153,8 @@ func TestTUIHidesUnavailableFeatures(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.run(h.m.loadOutbox())
-	if !strings.Contains(labels(), "セクションを追加") {
-		t.Fatalf("an old record hid セクションを追加:\n%s", labels())
+	if !h.offers("new_section") {
+		t.Fatal("an old record hid new_section")
 	}
 	// A recent 402 in every workspace hides it.
 	wss, err := st.WorkspaceGIDs(ctx)
@@ -168,17 +167,16 @@ func TestTUIHidesUnavailableFeatures(t *testing.T) {
 		}
 	}
 	h.run(h.m.loadOutbox())
-	s := labels()
-	if strings.Contains(s, "セクションを追加") || strings.Contains(s, "空のセクションを削除") {
-		t.Errorf("unavailable entries still in the menu:\n%s", s)
+	for id, want := range map[string]bool{"new_section": false, "delete_section": false, "rename_section": true, "manage_tags": true} {
+		if h.offers(id) != want {
+			t.Errorf("%s offered: %v, want %v", id, !want, want)
+		}
 	}
-	if !strings.Contains(s, "セクション名を変更") || !strings.Contains(s, "タグの名前・色") {
-		t.Errorf("other entries gone:\n%s", s)
-	}
-	h.key("space", "n")
+	h.byName("new_section")
 	if got := opKindsOf(h); len(got) != 0 || h.m.prompt.mode != promptNone {
-		t.Errorf("n still works: ops %v, prompt %v", got, h.m.prompt.mode)
+		t.Errorf("new_section still works: ops %v, prompt %v", got, h.m.prompt.mode)
 	}
+	h.m.closeOverlay(overlayMenu)
 }
 
 // #68: without any write, sync or restart, plan-gated menu items reappear once
@@ -220,46 +218,32 @@ func TestTUIPlanMenuReappearsAfterRecheckWithoutWrites(t *testing.T) {
 		t.Fatalf("not on t1 in p1: project %q, selected %q", h.m.currentProject(), h.selected())
 	}
 
-	labels := func() string {
-		s := strings.Join(menuScreens(t, h), "\n")
-		h.key("esc")
-		return s
-	}
-	wantLabels := []string{
-		"セクションを追加",
-		"空のセクションを削除",
-		"タグの名前・色",
-		"作業時間を見る",
-		"ゴール（期間・進み具合）",
-		"ポートフォリオ（自分が", // (cut to the menu's column)
-		"カスタムフィールドを追加",
-	}
+	gated := []string{"new_section", "delete_section", "manage_tags", "time", "goals", "portfolios", "project_fields"}
 
 	// Just before 24h: all 6 features are still hidden.
 	now = testNow.Add(plan.RecheckAfter - time.Second)
-	before := labels()
-	for _, want := range wantLabels {
-		if strings.Contains(before, want) {
-			t.Errorf("before 24h: %q still in menu:\n%s", want, before)
+	for _, id := range gated {
+		if h.offers(id) {
+			t.Errorf("before 24h: %s is offered", id)
 		}
 	}
-	h.key("space", "n")
+	h.byName("new_section")
 	if h.m.prompt.mode != promptNone {
-		t.Fatalf("before 24h: space n opened prompt %v", h.m.prompt.mode)
+		t.Fatalf("before 24h: new_section opened prompt %v", h.m.prompt.mode)
 	}
+	h.m.closeOverlay(overlayMenu)
 
 	// At 24h, without any write or manual loadPlan/loadOutbox: opening the menu re-offers all of them.
 	now = testNow.Add(plan.RecheckAfter)
-	after := labels()
-	for _, want := range wantLabels {
-		if !strings.Contains(after, want) {
-			t.Errorf("after 24h: %q still hidden in menu:\n%s", want, after)
+	for _, id := range gated {
+		if !h.offers(id) {
+			t.Errorf("after 24h: %s is not offered", id)
 		}
 	}
-	// And the menu action itself works again.
-	h.key("space", "n")
+	// And the action itself works again.
+	h.byName("new_section")
 	if h.m.prompt.mode != promptNewSection {
-		t.Fatalf("after 24h: space n did not open promptNewSection (got %v, status %q)", h.m.prompt.mode, h.m.status)
+		t.Fatalf("after 24h: new_section did not open promptNewSection (got %v, status %q)", h.m.prompt.mode, h.m.status)
 	}
 }
 

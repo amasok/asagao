@@ -134,7 +134,7 @@ func TestBoardPageKeys(t *testing.T) {
 	st := manyTasksStore(t, 30)
 	h := projectHarness(t, st, nil)
 	h.send(tea.WindowSizeMsg{Width: 120, Height: 16})
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.boardActive() {
 		t.Fatal("board should be active")
 	}

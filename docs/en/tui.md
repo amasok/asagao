@@ -162,6 +162,8 @@ When it ended at a request from outside, the terminal says so in one line, back 
 Ended at a request from outside (asagao quit)
 ```
 
+Keys typed right after it ended go to the shell, not to the TUI.
+
 ### The socket and its safety
 
 - The TUI puts its socket (0600) in a folder only the user may use (`~/.local/state/asagao/tui/`, 0700), and takes requests only from the same OS user's processes. A TUI of other data (an asagao of another `XDG_DATA_HOME`) is not handed anything.
@@ -320,7 +322,6 @@ On a narrow terminal only the name, the number and `○` or `●` are left.
 |---|---|
 | `⚠` | In what awaits approval, something to check (the value in Asana changed after it was queued, too large to show every change, and the like) |
 | `✗` (AI's proposals) | A proposal that cannot be made now ([Picking proposals](#picking-proposals)) |
-| `⌂ AI 2m`, `⚠ conflict 1`, `✗ failed 1` (header), `? Awaiting reply` (list) | Only on the screens with the `classic` keys: when AI last changed something local, the numbers of conflicts and failures, a reply awaited |
 
 ### Pane titles
 
@@ -361,9 +362,7 @@ On a narrow terminal only the name, the number and `○` or `●` are left.
 | Yellow | `#8a6100` / `#e9c46a` | Due today, `◆`, what is not sent yet |
 | Green | `#2e7d32` / `#7fd99a` | Synced, the timeline's `B` (before) and `A` (after) |
 | Dim | `#666b87` / `#8d92b3` | Completed, notes, headings, rows being sent |
-| Difference red and green (backgrounds) | Removed characters `#f5b3b3` / `#7d2c34`, added ones `#a9dfb0` / `#2f6b3c` (the lines' backgrounds are lighter) | What an [approval](#awaiting-approval) changes, and the values of a conflict (yours changed characters green, Asana's or GitHub's red). Without colors, removed characters in `[-…-]` and added ones in `{+…+}` (no such marks on a pair whose values hold one of them) |
-
-With the classic keys (`keymap = "classic"`) the colors are the earlier ones too (the accent is `#d1407a` / `#f06a99`).
+| Difference red and green (backgrounds) | Removed characters `#f5b3b3` / `#7d2c34`, added ones `#a9dfb0` / `#2f6b3c` | What an [approval](#awaiting-approval) changes. Without colors, removed characters in `[-…-]` and added ones in `{+…+}` (no such marks on a pair whose values hold one of them) |
 
 ## Keys
 
@@ -464,14 +463,9 @@ What is done to a heading works in a list grouped by section and on an empty col
 
 v0.20.0 changed the keys to the verbs above. If you used asagao before, a window tells you once that they changed.
 
-**To go back to the classic keys**, write this in the settings file. They **go away in v0.22.0** (with `classic`, the bottom line says so at every start).
+The classic keys **went away in v0.22.0**. asagao still starts, with the keys above, when `[ui]` of your settings has a `keymap` line. If it says `classic`, the bottom line at every start and `asagao keys` tell you so: delete the line.
 
-```toml
-[ui]
-keymap = "classic"   # the default is "verbs"
-```
-
-An action with a key of your own in `[keys]` works with that key in both ([Key bindings](#appearance-and-key-settings)).
+An action with a key of your own in `[keys]` still works with that key ([Key bindings](#appearance-and-key-settings)).
 
 Pressing a direct key that is gone says the new one on the bottom line. Where each went:
 
@@ -506,7 +500,7 @@ Pressing a direct key that is gone says the new one on the bottom line. Where ea
 
 ### The space menu
 
-Every key of the `space` menu of `classic`, and what it is now.
+Every key of the earlier `space` menu, and what it is now.
 
 #### Task
 
@@ -1334,7 +1328,7 @@ When the terminal is 20 lines high or more, the tab "To approve" is split: the a
 - The size of the upper pane follows the terminal's height: 5 approvals (two lines each) at 40 lines or more, 3 at 30 to 39, 3 of one line each at 20 to 29; the rest shows what one holds. When that is too low, the next smaller form is used; below 20 lines the section is not split, and shows the list alone (`enter` for the full screen).
 - An approval's first line has its summary and, on the right, its state's chip (held and failed in red, a sent one dim as "sent") and, once read, how many fields it changes (`4 fields`). The second line has who wrote it and when (and why it is held or failed, in red). One marked with `V` gets `●`.
 - What is below is read again from Asana (the values before) once the cursor stops ("Reading…" meanwhile). No line is left out: what does not fit scrolls with `ctrl+d` / `ctrl+u`.
-- Differences: a short field is one line "before → after", the changed characters of before on red and of after on green. A long field (with line breaks, or too wide for a line) is "N lines removed · M added" and then the lines' difference: unchanged lines dim, removed lines with `- ` on red, added lines with `+ ` on green, the characters changed in them on a deeper color. An empty before is `(none) → after`.
+- Differences: a short field is one line "before → after", the changed characters of before on red and of after on green. A long field (with line breaks, or too wide for a line) is "N lines removed · M added" and then the lines' difference: unchanged lines dim, removed lines with `- ` in red, added lines with `+ ` in green, the characters changed in them on a background. An empty before is `(none) → after`.
 - On a terminal without colors, the `- ` and `+ ` at the head of the lines and the marks around changed characters (`[-…-]` removed, `{+…+}` added) tell them. When a value holds one of these marks, its pair is not marked (so that an agent cannot copy the marks to make what does not change look changed).
 - Working out a difference is bounded. When the values are too big to compare (a value over 5,000 lines or 256 KiB, too many changes and so on), it says "Too large to compare: the before and the after are shown as they are" and shows every line before as removed and every line after as added. Characters are colored by line only for long values (over 2,000 characters) and for the fields left when the work runs over its limit.
 - Unchanged lines are shown only within 3 lines of a change; the rest of a run of them is one line "… N lines unchanged" (so the changed lines come first).
@@ -1443,9 +1437,9 @@ Each change takes two lines: the task it changes with its state's chip on the ri
 | `Sending` (green) | Being sent now. Keys have no effect meanwhile |
 | `Checking` (green) | A change whose sending is uncertain. On the next sync, Asana is checked: if it arrived the change is removed, and if not it is sent again (the third line says, dim, that nothing needs doing) |
 
-- The values of a conflict have their changed characters colored (yours green, Asana's red; without colors `{+…+}` and `[-…-]`). When they do not fit on one line, "here" and "Asana" go on a line each. A value longer than 512 characters is shown and compared up to there. When more than one field is in conflict, each gets a line with its name.
+- The values of a conflict are shown side by side, "here" and "Asana". When they do not fit on one line they are wrapped apart, both whole. When more than one field is in conflict, each is shown with its name.
 - Control characters and characters that change the direction of text are never shown. Invisible characters (a zero-width space and the like) are shown as their code, such as `⟨U+200B⟩`, so that different values do not look the same.
-- A value that does not fit even on a line of its own is shown from a little before where the two first differ (with `…` before it).
+- In the window that asks after `a` or `d`, a value that does not fit is shown from a little before where the two first differ (with `…` before it).
 - Recently discarded changes are listed under the items, dim, with neither background nor bar.
 
 | Key | Action |
@@ -1945,7 +1939,6 @@ inline_images = "auto"     # whether to show images in the text: auto / on / off
 ```toml
 [ui]
 theme = "auto"       # auto (follow the terminal's background) / dark / light
-keymap = "verbs"     # which keys: verbs (the current ones) / classic (the old ones, until v0.22.0)
 accent = "#7aa2f7"   # the accent color (the default purple and pink when left out)
 language = "auto"    # the display language: auto (follow the locale) / ja / en ([Display language](setup.md#display-language))
 remote_open = true   # take places to open from asagao open, and requests to end from asagao quit ([Handing the running TUI a place to open](#handing-the-running-tui-a-place-to-open))
@@ -1957,5 +1950,5 @@ filter = ["f", "F"]
 
 - `[keys]` changes the keys pressed once. The letters inside a window (the `a` of `s a`) cannot be changed. An action of two presses such as `s s` (`due` and so on) can be given a key of one press too.
 - A key you give wins over another action's default. The action that lost its key is run by name from `space /`. `asagao keys` and the TUI at startup say so, as in `note: "d" is bound to complete: choose "Delete the task (asks first)" with space /`.
-- `keymap = "classic"` brings back the keys up to v0.19. It goes away in v0.22.0: get used to [the new keys](#the-classic-keys-and-what-replaced-them) by then.
+- The `keymap` line that brought back the earlier keys went away in v0.22.0 ([what replaced them](#the-classic-keys-and-what-replaced-them)). asagao still starts with it there.
 - Even if `accent` is blue, local things are always shown with `⌂`, so they stay clear.

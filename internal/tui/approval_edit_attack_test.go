@@ -119,8 +119,10 @@ func TestAttackAgentValuesAreVisible(t *testing.T) {
 	all = append(all, h.m.editedBanner(v))
 	ed := &apvEdit{seq: 1, kind: outbox.KindUpdateTask, target: "t" + evil, fields: []string{"name", "notes", "due_on", "completed"},
 		shown: app.EditDoc{"name": evil, "notes": evil, "due_on": evil, "completed": "false"}, draft: app.EditDoc{"name": evil + "2", "notes": evil, "due_on": evil, "completed": "true"}}
-	v.edit = ed
-	all = append(all, h.m.editLines(v, 80)...)
+	e.Op.TaskGID, e.Op.TaskName = "t1", evil
+	e.Before = map[string]any{"name": evil, "notes": evil, "due_on": evil}
+	v.sc.Entries, v.names, v.edit = []readmodel.ApprovalEntry{e}, map[string]taskName{"t1": {name: evil}}, ed
+	all = append(all, tableDrawn(h, v)...)
 	for _, line := range all {
 		for _, r := range line {
 			bad := r == '\n' || r == 0x1b || r >= 0x80 && r <= 0x9f || r >= 0x202a && r <= 0x202e || r == 0x2028 || r == 0x7

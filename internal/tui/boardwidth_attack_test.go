@@ -36,7 +36,7 @@ func TestBoardColumnWidthRightEdgeStaysOnScreen(t *testing.T) {
 			if h.m.board.col != last {
 				t.Fatalf("w%d step %d %s: selected column %d, want %d", width, i, where, h.m.board.col, last)
 			}
-			if !strings.Contains(h.screen(), h.m.boardColumns()[last].Name+" (") {
+			if !columnShown(h, last) {
 				t.Fatalf("w%d step %d %s (colW %d): selected column not on screen:\n%s", width, i, where, boardColW(h), h.screen())
 			}
 			boardFits(t, h, where)
@@ -53,7 +53,7 @@ func TestBoardColumnWidthCountPerStep(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		h.key("{")
 	}
-	want := map[int]int{16: 5, 20: 4, 26: 3, 34: 2, 44: 2, 60: 1}
+	want := map[int]int{16: 6, 20: 6, 26: 4, 34: 3, 44: 2, 60: 2}
 	for _, w := range boardColumnWidths {
 		for boardColW(h) < w {
 			h.key("}")
@@ -92,16 +92,18 @@ func TestBoardColumnWidthNotInListOrTimeline(t *testing.T) {
 	if h.m.board.colW != 0 {
 		t.Fatalf("list { changed the board width: %d", h.m.board.colW)
 	}
-	h.key("v", "v")
+	h.key("v", "v", "v", "v")
 	if !h.m.timelineActive() {
 		t.Fatal("timeline not active")
 	}
-	day := h.m.tlDayWidth()
-	h.key("}")
-	if h.m.tlDayWidth() != day+1 {
-		t.Fatalf("timeline } : day width %d -> %d", day, h.m.tlDayWidth())
-	}
 	h.key("{", "{")
+	if h.m.tl.dayW != tlMaxDayW-1 {
+		t.Fatalf("timeline { { : day width %d", h.m.tl.dayW)
+	}
+	h.key("}")
+	if h.m.tl.dayW != tlMaxDayW {
+		t.Fatalf("timeline } : day width %d", h.m.tl.dayW)
+	}
 	if h.m.board.colW != 0 {
 		t.Fatalf("timeline changed the board width: %d", h.m.board.colW)
 	}
@@ -124,7 +126,7 @@ func TestBoardColumnWidthKeepsOtherLayout(t *testing.T) {
 		t.Fatalf("saved layout %v", v)
 	}
 	// the other direction: layout keys keep the width
-	h.key("<")
+	h.key("v", "1", "{") // (the list's: the detail's width)
 	v = savedLayout(t, st)
 	if v["board_column"] != float64(34) {
 		t.Fatalf("< lost board_column: %v", v)
@@ -149,7 +151,7 @@ func TestBoardColumnWidthBadSavedValue(t *testing.T) {
 	if !h.m.boardColumnAuto() || h.m.board.colW != 0 {
 		t.Fatalf("width %d (colW %d)", boardColW(h), h.m.board.colW)
 	}
-	h.key(">")
+	h.key("}")
 	if _, ok := savedLayout(t, st)["board_column"]; ok {
 		t.Fatalf("bad value kept: %v", savedLayout(t, st))
 	}
@@ -159,20 +161,20 @@ func TestBoardColumnWidthBadSavedValue(t *testing.T) {
 func TestBoardColumnWidthGitHubProject(t *testing.T) {
 	h, st, _ := newGitHubHarness(t, 180, 40)
 	h.openGitHubProject("amasok/1")
-	h.key("v")
+	h.key("v", "v")
 	if !h.m.boardActive() {
 		t.Fatal("GitHub board not active")
 	}
-	// the board is 152 wide beside the sidebar: automatic 38, nearest step 34, so } is 44
+	// the board is 180 wide: automatic 45, nearest step 44, so } is 60
 	h.key("}")
-	if boardColW(h) != 44 {
+	if boardColW(h) != 60 {
 		t.Fatalf("} on a GitHub board: %d", boardColW(h))
 	}
-	if v := savedLayout(t, st)["board_column"]; v != float64(44) {
+	if v := savedLayout(t, st)["board_column"]; v != float64(60) {
 		t.Fatalf("saved %v", v)
 	}
 	h.key("{", "{")
-	if boardColW(h) != 26 {
+	if boardColW(h) != 34 {
 		t.Fatalf("{ {: %d", boardColW(h))
 	}
 	boardFits(t, h, "github")

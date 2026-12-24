@@ -15,7 +15,6 @@ import (
 // it, changed as its own fields (Tasks.UpdateHere), never as Asana's relations.
 
 var (
-	tDetailDeskAssignee   = i18n.New("担当", "Assignee")
 	tDetailDeskDeps       = i18n.New("前提 (待ち %d / %d)", "Prerequisites (waiting on %d / %d)")
 	tDetailDeskDependents = i18n.New("待っているタスク (%d)", "Waiting on it (%d)")
 	tDetailDeskAddDep     = i18n.New("＋ 前提を足す (ローカルのタスク)", "+ Add a prerequisite (a local task)")

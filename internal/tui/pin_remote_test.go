@@ -154,7 +154,7 @@ func TestPinTUIAccountChangedGuidance(t *testing.T) {
 	}
 	want := "ログイン中の Asana アカウントが、キャッシュを同期したアカウントと違うため、同期を止めています" +
 		"（前のアカウントの未送信の変更: 0 件）。前のアカウントでログインし直せば、そのまま送られます（asagao auth login）。" +
-		"新しいアカウントで使うなら、キャッシュを初期化してください（space I で初期化。未送信の変更は消す前に自動でバックアップします）"
+		"新しいアカウントで使うなら、キャッシュを初期化してください（space i で初期化。未送信の変更は消す前に自動でバックアップします）"
 	if m.status != want {
 		t.Errorf("status:\n got  %s\n want %s", m.status, want)
 	}

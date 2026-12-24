@@ -97,8 +97,8 @@ func TestTUIEnglishScreensFit(t *testing.T) {
 	screens := map[string]func(hs *harness){
 		"list":     func(hs *harness) {},
 		"detail":   func(hs *harness) { hs.key("enter") },
-		"board":    func(hs *harness) { hs.key("v") },
-		"calendar": func(hs *harness) { hs.key("v", "v", "v") },
+		"board":    func(hs *harness) { hs.key("v", "v") },
+		"calendar": func(hs *harness) { hs.key("v", "4") },
 		"help":     func(hs *harness) { hs.key("?") },
 	}
 	for name, open := range screens {
@@ -107,11 +107,11 @@ func TestTUIEnglishScreensFit(t *testing.T) {
 			open(hs)
 			s := hs.screen()
 			checkScreen(t, name, s, w)
-			end := "space menu • ? help"
+			end := "?"
 			if name == "help" {
 				end = "esc close"
 			}
-			if f := footerOf(s); strings.Contains(f, "…") || !strings.Contains(f, end) {
+			if f := strings.TrimSpace(footerOf(s)); strings.Contains(f, "…") || !strings.HasSuffix(f, end) {
 				t.Errorf("%s: the footer is cut or lost its end: %q", name, f)
 			}
 		})
@@ -130,12 +130,17 @@ func TestTUICalendarWeekdays(t *testing.T) {
 		{i18n.En, []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}},
 	} {
 		hs := openList(t, c.l, 80, 24)
-		hs.key("v", "v", "v")
+		hs.key("v", "4")
 		if !hs.m.calendarActive() {
 			t.Fatalf("not on the calendar:\n%s", hs.screen())
 		}
-		lines := strings.Split(hs.screen(), "\n")
-		head := lines[4] // header, border, title, hint
+		var head string // the first line with the first of them
+		for l := range strings.SplitSeq(hs.screen(), "\n") {
+			if strings.Contains(l, " "+c.want[0]+" ") && strings.Contains(l, " "+c.want[6]+" ") {
+				head = l
+				break
+			}
+		}
 		for _, wd := range c.want {
 			if !strings.Contains(head, " "+wd+" ") {
 				t.Errorf("%v: %q is not whole in the weekdays' row %q", c.l, wd, head)
@@ -144,24 +149,33 @@ func TestTUICalendarWeekdays(t *testing.T) {
 	}
 }
 
-// In English, every page of the menu fits 80x24 without Japanese, and every entry is
-// on a page with its label whole (#184).
-func TestTUIEnglishMenuFits(t *testing.T) {
+// In English, the window of space and each of its groups fit 80x24 without Japanese, with
+// every row whole (#184).
+func TestTUIEnglishMoreWindowsFit(t *testing.T) {
 	t.Parallel()
 	const w, h = 80, 24
 	hs := openList(t, i18n.En, w, h)
-	entries := hs.m.available()
-	screens := menuScreens(t, hs)
-	for i, s := range screens {
-		checkScreen(t, "menu page "+string(rune('1'+i)), s, w)
-	}
-	all := strings.Join(screens, "\n")
-	for _, a := range entries {
-		if a.key == "" { // (a shortcut only: not in the menu)
-			continue
+	for _, g := range []string{"", "t", "p", "g", "/"} {
+		hs.space()
+		if g != "" {
+			hs.key(g)
 		}
-		if !strings.Contains(all, a.label) {
-			t.Errorf("%q (%s) is not whole on any page of the menu", a.label, a.key)
+		if len(hs.m.moreRows()) == 0 || !hs.m.showing(overlayMenu) {
+			t.Fatalf("space %s: no rows:\n%s", g, hs.screen())
+		}
+		s := hs.screen()
+		checkScreen(t, "space "+g, s, w)
+		if g != "/" {
+			for _, r := range hs.m.moreRows() {
+				if !strings.Contains(s, r.label) {
+					t.Errorf("space %s: %q is not whole:\n%s", g, r.label, s)
+				}
+			}
+		}
+		for range 3 {
+			if hs.m.showing(overlayMenu) {
+				hs.key("esc")
+			}
 		}
 	}
 }
@@ -187,12 +201,13 @@ func TestTUIEnglishBulkScreensFit(t *testing.T) {
 		open func(hs *harness)
 		want string // in the footer or the screen
 	}{
-		"complete ask":  {func(hs *harness) { hs.key("x") }, "Complete 3 tasks"},
-		"assignee":      {func(hs *harness) { hs.key("@") }, "Partner"},
-		"assignee ask":  {func(hs *harness) { hs.key("@"); hs.pickLabel("Partner") }, "Assign 3 tasks to Partner"},
-		"move":          {func(hs *harness) { hs.key("m") }, "Paperwork"},
-		"field list":    {func(hs *harness) { hs.menu("$") }, "3"},
-		"mixed deleted": {func(hs *harness) { hs.key("x"); hs.dropFromList("t3") }, "Complete 2 tasks"},
+		"complete ask":  {func(hs *harness) { hs.key("x") }, "Mark 3 tasks done?"},
+		"assignee":      {func(hs *harness) { hs.key("s", "a") }, "Partner"},
+		"assignee ask":  {func(hs *harness) { hs.key("s", "a"); hs.pickLabel("Partner") }, "Assign to Partner?"},
+		"move":          {func(hs *harness) { hs.key("m", "m") }, "Paperwork"},
+		"field list":    {func(hs *harness) { hs.byName("edit_fields") }, "3"},
+		"set window":    {func(hs *harness) { hs.key("s") }, "3"},
+		"mixed deleted": {func(hs *harness) { hs.key("x"); hs.dropFromList("t3") }, "2 will be sent."},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -213,17 +228,17 @@ func TestTUIEnglishBulkAskCountRestated(t *testing.T) {
 	t.Parallel()
 	hs := openBulk(t, 100, 24, "t1", "t2", "t3")
 	hs.key("x")
-	if f := hs.footer(); !strings.Contains(f, "Complete 3 tasks (y/n)") {
-		t.Fatalf("footer = %q", f)
+	want := func(text, not string) {
+		t.Helper()
+		if s := hs.screen(); hs.m.bulkAsk == nil || !strings.Contains(s, text) || strings.Contains(s, not) {
+			t.Fatalf("want %q and no %q:\n%s", text, not, s)
+		}
 	}
+	want("3 will be sent. Until then, undo them", "2 will")
 	hs.dropFromList("t3")
-	if f := hs.footer(); !strings.Contains(f, "Complete 2 tasks (y/n)") {
-		t.Fatalf("after one left the list: footer = %q", f)
-	}
+	want("2 will be sent. Until then, undo them", "Electricity                     open")
 	hs.dropFromList("t2")
-	if f := hs.footer(); !strings.Contains(f, "Complete 1 task (y/n)") {
-		t.Fatalf("after two left the list: footer = %q", f)
-	}
+	want("1 will be sent. Until then, undo it", "2 will")
 	hs.key("y")
 	if hs.completed("t2") || hs.completed("t3") || !hs.completed("t1") {
 		t.Errorf("completed: t1 %v t2 %v t3 %v", hs.completed("t1"), hs.completed("t2"), hs.completed("t3"))
@@ -237,7 +252,7 @@ func TestTUIEnglishBulkAskCountRestated(t *testing.T) {
 func TestTUIEnglishBulkChooserTitleRestated(t *testing.T) {
 	t.Parallel()
 	hs := openBulk(t, 100, 24, "t1", "t2", "t3")
-	hs.key("@")
+	hs.key("s", "a")
 	if !strings.Contains(hs.screen(), "3 tasks") {
 		t.Fatalf("no count in the title:\n%s", hs.screen())
 	}
@@ -251,7 +266,7 @@ func TestTUIEnglishBulkChooserTitleRestated(t *testing.T) {
 func TestTUIEnglishBulkAssigneeMeIsNameOnly(t *testing.T) {
 	t.Parallel()
 	hs := openBulk(t, 100, 24, "t4")
-	hs.key("@")
+	hs.key("s", "a")
 	var labels []string
 	for _, it := range hs.m.picker.items {
 		labels = append(labels, it.label)
@@ -260,9 +275,9 @@ func TestTUIEnglishBulkAssigneeMeIsNameOnly(t *testing.T) {
 		t.Fatalf("the chooser has no \"Me (me)\": %q", labels)
 	}
 	hs.pickLabel("(me)")
-	f := hs.footer()
-	if !strings.Contains(f, "Assign 1 task to Me (y/n)") || strings.Contains(f, "(me)") {
-		t.Fatalf("footer = %q", f)
+	hs.wantAsk("Assign to Me?", 1, 0)
+	if s := hs.screen(); strings.Contains(s, "(me)") {
+		t.Fatalf("the question says (me):\n%s", s)
 	}
 	hs.key("y")
 	if f := hs.footer(); !strings.Contains(f, "Assigned 1 task to Me") || strings.Contains(f, "(me)") {
@@ -272,9 +287,10 @@ func TestTUIEnglishBulkAssigneeMeIsNameOnly(t *testing.T) {
 		t.Errorf("t4's assignee = %+v", d.Assignee)
 	}
 	// a task that has me already is left out, by gid, not by what the label says
-	hs.key("@")
+	hs.markRows("t4")
+	hs.key("s", "a")
 	hs.pickLabel("(me)")
-	if f := hs.footer(); !strings.Contains(f, "All are assigned to Me already") || strings.Contains(f, "(me)") {
+	if f := hs.footer(); hs.m.bulkAsk != nil || len(hs.ops()) != 1 || strings.Contains(f, "(me)") {
 		t.Errorf("footer = %q", f)
 	}
 }
@@ -332,7 +348,7 @@ func dropLines(s, with string) string {
 func TestTUIEnglishPickerKeysLine(t *testing.T) {
 	t.Parallel()
 	hs := openBulk(t, 80, 24, "t1")
-	hs.key("@")
+	hs.key("s", "a")
 	checkScreen(t, "chooser", hs.screen(), 80)
 }
 
@@ -340,7 +356,7 @@ func TestTUIEnglishPickerKeysLine(t *testing.T) {
 func TestTUIEnglishDueChooser(t *testing.T) {
 	t.Parallel()
 	hs := openBulk(t, 80, 24, "t1", "t2")
-	hs.key(" ", "d")
+	hs.key("s", "s")
 	if hs.m.picker == nil || hs.m.picker.kind != pickDue {
 		t.Fatalf("no chooser:\n%s", hs.screen())
 	}
@@ -378,7 +394,7 @@ func TestReasonKindEnglish(t *testing.T) {
 func TestTUIEnglishBulkFailureCounted(t *testing.T) {
 	t.Parallel()
 	hs := openBulk(t, 80, 24, "t1", "t2", "t3")
-	hs.menu("$")
+	hs.byName("edit_fields")
 	p := hs.m.picker
 	if p == nil || p.kind != pickEditFields {
 		t.Fatalf("no field list:\n%s", hs.screen())
@@ -424,7 +440,7 @@ func TestTUIEnglishSectionsTagsDepsAskFit(t *testing.T) {
 	const w, h = 80, 24
 	t.Run("new section", func(t *testing.T) {
 		hs := openList(t, i18n.En, w, h)
-		hs.menu("n")
+		hs.byName("new_section")
 		if hs.m.prompt.mode != promptNewSection {
 			t.Fatalf("no prompt:\n%s", hs.screen())
 		}
@@ -432,7 +448,7 @@ func TestTUIEnglishSectionsTagsDepsAskFit(t *testing.T) {
 	})
 	t.Run("delete section", func(t *testing.T) {
 		hs := openList(t, i18n.En, w, h)
-		hs.menu("H")
+		hs.byName("delete_section")
 		if hs.m.picker == nil || hs.m.picker.kind != pickDeleteSection {
 			t.Fatalf("no chooser:\n%s", hs.screen())
 		}
@@ -447,7 +463,7 @@ func TestTUIEnglishSectionsTagsDepsAskFit(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		hs.menu("y")
+		hs.do("manage_tags")
 		p := hs.m.picker
 		if p == nil || p.kind != pickTagManage {
 			t.Fatalf("no tag list:\n%s", hs.screen())
@@ -499,8 +515,9 @@ func TestTUIEnglishSectionsTagsDepsAskFit(t *testing.T) {
 		f := newFakeAsker()
 		f.ans = agentask.Answer{Text: "It is a sofa."}
 		hs.m.deps.Agent = AgentDeps{Asker: askerOf(f), Name: "claude", Timeout: 5 * time.Minute}
-		hs.space()
-		hs.key(".")
+		hs.key("@")
+		noJapanese(t, "ask window", hs.screen())
+		hs.key("@")
 		if hs.m.prompt.ask.task == "" {
 			t.Fatalf("no prompt: %q\n%s", hs.m.status, hs.screen())
 		}
@@ -652,14 +669,14 @@ func englishHarness(t *testing.T, st *store.Store, w, h int) *harness {
 // openScopeKind moves the sidebar to the first scope of kind, and the focus to the list.
 func (h *harness) openScopeKind(kind scopeKind) {
 	h.t.Helper()
+	if kind == scopeDeskProgress { // (its line is there only while it is open)
+		h.do("local_progress")
+		return
+	}
 	for i, s := range h.m.scopes {
 		if s.kind == kind {
 			h.m.focus = paneSidebar
 			h.run(h.m.moveScope(i - h.m.scopeCursor))
-			if kind == scopeDeskAwaiting || kind == scopeDeskWaitingAgents {
-				h.m.focus = paneList // (l opens their tab of what waits: waiting.go)
-				return
-			}
 			h.key("l")
 			return
 		}
@@ -690,13 +707,13 @@ func TestTUIEnglishProjectAndGitHubScreensFit(t *testing.T) {
 		name, want string // want: a text that shows the screen was reached
 		open       func(hs *harness)
 	}{
-		{"overview", "Project overview (Moving)", func(hs *harness) { hs.key(" ", "O") }},
-		{"statuses", "No status updates yet", func(hs *harness) { hs.key(" ", "O", "U") }},
-		{"goals", "Grow sales", func(hs *harness) { hs.key(" ", "Q") }},
-		{"goals current", "Goals (current periods)", func(hs *harness) { hs.key(" ", "Q", "c") }},
-		{"goal", "Supporting work", func(hs *harness) { hs.key(" ", "Q", "enter") }},
-		{"portfolios", "Portfolios (owned by me)", func(hs *harness) { hs.key(" ", "Q", "tab") }},
-		{"portfolio", "Portfolio (Plans)", func(hs *harness) { hs.key(" ", "Q", "tab", "enter") }},
+		{"overview", "Move by the end of the year", func(hs *harness) { hs.do("overview") }},
+		{"statuses", "No status updates yet", func(hs *harness) { hs.do("statuses") }},
+		{"goals", "Grow sales", func(hs *harness) { hs.do("goals") }},
+		{"goals current", "[Goals 2]", func(hs *harness) { hs.do("goals"); hs.key("c") }},
+		{"goal", "Supporting work", func(hs *harness) { hs.do("goals"); hs.key("enter") }},
+		{"portfolios", "Portfolio “Plans”", func(hs *harness) { hs.do("portfolios") }},
+		{"portfolio", "0 / 4 done", func(hs *harness) { hs.do("portfolios"); hs.key("enter") }}, // (its project)
 		{"pulls", "Pull requests (1)", func(hs *harness) {
 			hs.selectTask("t1")
 			hs.key("enter")
@@ -717,20 +734,16 @@ func TestTUIEnglishProjectAndGitHubScreensFit(t *testing.T) {
 			hs.key("enter")
 			hs.choose(tPullRead.In(i18n.En))
 		}},
-		{"anchor", "Local on Buy a sofa", func(hs *harness) {
-			hs.selectTask("t1")
-			hs.key(";")
-		}},
-		{"anchor detail", "[⌂ Local", func(hs *harness) {
+		{"anchor detail", "Local subtasks 1/2", func(hs *harness) {
 			hs.selectTask("t1")
 			hs.key("enter")
 			hs.showTab(tabLocal)
 		}},
-		{"anchor progress", "Asana tasks with local subtasks", func(hs *harness) { hs.openScopeKind(scopeDeskProgress) }},
+		{"anchor progress", "Asana tasks with local subtasks", func(hs *harness) { hs.do("local_progress") }},
 		{"github list", "2 items you cannot see", func(hs *harness) { hs.openGitHubProject("amasok/1") }},
-		{"github board", "Draft Plan", func(hs *harness) { hs.openGitHubProject("amasok/1"); hs.key("v") }},
+		{"github board", "Draft Plan", func(hs *harness) { hs.openGitHubProject("amasok/1"); hs.key("v", "v") }},
 		{"github missing", "needs read:project", func(hs *harness) { hs.openGitHubProject("amasok/9") }},
-		{"github item", "GitHub item", func(hs *harness) { hs.openGitHubProject("amasok/1"); hs.key("enter") }},
+		{"github item", "its fields can be changed", func(hs *harness) { hs.openGitHubProject("amasok/1"); hs.key("enter") }},
 		{"github value chooser", "Clear the value", func(hs *harness) { hs.openGitHubProject("amasok/1"); hs.key("enter", "enter") }},
 	}
 	for _, sc := range screens {

@@ -68,16 +68,16 @@ func mustShow(t *testing.T, screen string, wants ...string) {
 	}
 }
 
-// space g lists the goals; enter opens one with what supports it, and from there a
-// subgoal (esc comes back) or a project (the list moves to it); c narrows to the current
-// periods; tab shows the portfolios.
+// space g g lists the goals; enter opens one with what supports it, and from there a
+// subgoal (esc comes back) or a project (the list moves to it); f narrows to the current
+// periods; tab shows the portfolios, and enter there a project's overview.
 func TestGoalsScreen(t *testing.T) {
 	h := goalsHarness(t, goalsStore(t), func() time.Time { return testNow })
 	m := h.m
-	h.key(" ", "Q")
-	mustShow(t, h.screen(), "ゴール", "[順調] 売上を伸ばす", "40 / 100（40%）", "Q4 FY26", "[遅れ] 新規顧客", "[達成] 昔のゴール")
-	h.key("c")
-	if s := h.screen(); strings.Contains(s, "昔のゴール") || !strings.Contains(s, "今日を含む期間") {
+	h.do("goals")
+	mustShow(t, h.screen(), "[ゴール 3]", "売上を伸ばす", "順調", "40%", "Q4 FY26", "└ 新規顧客", "遅れ", "昔のゴール", "達成")
+	h.key("f")
+	if s := h.screen(); strings.Contains(s, "昔のゴール") || !strings.Contains(s, "売上を伸ばす") {
 		t.Fatalf("current periods:\n%s", s)
 	}
 	h.key("enter")
@@ -93,15 +93,20 @@ func TestGoalsScreen(t *testing.T) {
 	if m.showing(overlayGoals) || m.currentProject() != "p1" {
 		t.Fatalf("not moved to p1: open=%v project=%q", m.showing(overlayGoals), m.currentProject())
 	}
-	h.key(" ", "Q", "esc") // esc closes from the list
+	h.key("esc") // from its overview, back to the goal
+	mustShow(t, h.screen(), "ゴール（売上を伸ばす）")
+	h.key("esc", "esc") // to the list, and closes from it
 	if m.showing(overlayGoals) {
 		t.Fatalf("esc did not close the list:\n%s", h.screen())
 	}
-	h.key(" ", "Q", "tab")
-	mustShow(t, h.screen(), "ポートフォリオ", "今期の施策")
+	h.do("goals")
+	h.key("tab")
+	mustShow(t, h.screen(), "[ポートフォリオ 1]", "今期の施策", "新居プロジェクト", "25%", "遅れ")
 	h.key("enter")
-	mustShow(t, h.screen(), "ポートフォリオ（今期の施策）", "プロジェクト  [遅れ] 新居プロジェクト")
-	h.key("esc", "esc", "esc")
+	if !m.showing(overlayOverview) {
+		t.Fatalf("enter on a project of a portfolio:\n%s", h.screen())
+	}
+	h.key("esc", "esc")
 	if m.showing(overlayGoals) {
 		t.Fatal("still open after esc")
 	}
@@ -114,12 +119,11 @@ func TestGoalsMenuHiddenByPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := goalsHarness(t, st, func() time.Time { return testNow })
-	h.key(" ")
-	if s := h.screen(); strings.Contains(s, "ゴール（期間・進み具合）") || !strings.Contains(s, "ポートフォリオ（自分がオーナーのもの）") {
-		t.Fatalf("menu:\n%s", s)
+	if h.offers("goals") || !h.offers("portfolios") {
+		t.Fatalf("offered: goals %v, portfolios %v", h.offers("goals"), h.offers("portfolios"))
 	}
-	h.key("esc", " ", "l")
-	if s := h.screen(); strings.Contains(s, "tab ゴール") {
+	h.do("portfolios")
+	if s := h.screen(); strings.Contains(s, "ゴール 3") {
 		t.Fatalf("tab offers hidden goals:\n%s", s)
 	}
 	h.key("tab")
@@ -139,6 +143,8 @@ func TestGoalsScreenOnline402(t *testing.T) {
 			fmt.Fprint(w, `{"errors":[{"message":"Payment Required"}]}`)
 		case r.URL.Path == "/goals":
 			fmt.Fprint(w, `{"data":[{"gid":"g9","name":"取ってきたゴール","status":"yellow"}]}`)
+		case r.URL.Path == "/goals/g9":
+			fmt.Fprint(w, `{"data":{"gid":"g9","name":"取ってきたゴール","status":"yellow"}}`)
 		case r.URL.Path == "/time_periods":
 			fmt.Fprint(w, `{"data":[]}`)
 		default:
@@ -151,16 +157,16 @@ func TestGoalsScreenOnline402(t *testing.T) {
 	api.BaseURL, api.MaxRetries = srv.URL, 0
 	h := goalsHarness(t, st, time.Now) // the 402 is recorded with the syncer's clock
 	goOnline(h.m, &sync.Syncer{API: api, Store: st})
-	h.key(" ", "Q")
+	h.do("goals")
 	if s := h.screen(); !strings.Contains(s, "取ってきたゴール") || strings.Contains(s, "売上を伸ばす") {
 		t.Fatalf("not fetched:\n%s", s)
 	}
 	h.key("esc")
 	status = http.StatusPaymentRequired
-	h.key(" ", "Q")
+	h.do("goals")
 	mustShow(t, h.screen(), "ゴールを API で使えません")
-	h.key("esc", " ")
-	if strings.Contains(h.screen(), "ゴール（期間・進み具合）") {
+	h.key("esc")
+	if h.offers("goals") {
 		t.Fatalf("goals still in the menu:\n%s", h.screen())
 	}
 }
@@ -170,7 +176,7 @@ func TestGoalsScreenOnline402(t *testing.T) {
 func TestGoalsScreenIgnoresStaleAnswers(t *testing.T) {
 	h := goalsHarness(t, goalsStore(t), func() time.Time { return testNow })
 	m := h.m
-	h.key(" ", "Q")
+	h.do("goals")
 	seq := m.goals.seq
 	fetched := &readmodel.GoalList{Goals: []readmodel.GoalView{{GID: "new", Name: "新しい"}}, FetchedAt: "x"}
 	cached := &readmodel.GoalList{Goals: []readmodel.GoalView{{GID: "old", Name: "古い"}}, FetchedAt: "x"}

@@ -163,9 +163,9 @@ func TestGitHubProjectListByStatus(t *testing.T) {
 	raw := strings.Join(h.m.listLines(300, 40), "\n")
 	s := ansi.Strip(raw)
 	// (#271: the assignees and the labels are columns; the iteration, not one, stays)
-	for _, want := range []string{"asagao#142 Projects を読む", "@me @bob", "Iteration 2", " enhancement",
-		"PR lib#7 外の PR", "Iteration 1 · 外", "下書き 設計を書く", "web#8 README を書く", "見る権利の無い Item 2 件"} {
-		if !strings.Contains(s, want) {
+	for _, want := range []string{"☐ Projects を読む", "asagao#142 · me bob carol · enhancement", "☐ 外の PR",
+		"PR lib#7 · 外 · 未割り当て", "下書き · 未割り当て", "web#8 · 未割り当て", "見る権利の無い Item 2 件"} {
+		if !strings.Contains(norm(s), want) {
 			t.Errorf("the list lacks %q:\n%s", want, s)
 		}
 	}
@@ -187,7 +187,7 @@ func TestGitHubProjectListByStatus(t *testing.T) {
 func TestGitHubProjectGroupByIterationAndNone(t *testing.T) {
 	h, st, _ := newGitHubHarness(t, 180, 40)
 	h.openGitHubProject("amasok/1")
-	h.key("|")
+	h.key("v", "g")
 	if h.m.picker == nil {
 		t.Fatalf("no chooser for | (%s)", h.m.status)
 	}
@@ -206,7 +206,7 @@ func TestGitHubProjectGroupByIterationAndNone(t *testing.T) {
 	if raw, _ := st.GroupBy(context.Background(), "gh:PVT_1"); raw != "ghfield:F_I" {
 		t.Errorf("kept grouping = %q", raw)
 	}
-	h.key("|")
+	h.key("v", "g")
 	h.m.picker.cursor = 2
 	h.key("enter")
 	if got := h.headers(); len(got) != 0 {
@@ -227,11 +227,13 @@ func TestGitHubKeysChangeNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.openGitHubProject("amasok/1")
-	writes := []string{"x", "e", "C", "a", "S", "m", "@", "~", "E", "V", "J", "K", "*", "T"}
-	menu := []string{"d", "u", "t", "$", "L", "w", "P", "D", "p", "Z", "A", "h", "n", "K", "J", "H", "G", "S", "O", "U", "W", "#", "M", "X", "F", "&"}
+	writes := []string{"x", "e", "a", "d", "@", "V", "K", "J", "*", "s s", "s a", "s t", "s x", "s 1", "m m", "m p", "m o", "m j", "m u", "m g", "m l"}
+	menu := []string{"duplicate", "due", "tags", "edit_fields", "like", "followers", "set_parent", "delete_task", "attach", "time",
+		"new_section", "section_up", "section_down", "delete_section", "rename_section", "task_from_template", "duplicate_project", "overview",
+		"statuses", "write_status", "project_fields", "members", "archive", "link_pull", "mark_group"}
 	try := func(where string) {
 		for _, k := range writes {
-			h.key(k)
+			h.key(strings.Fields(k)...)
 			if h.m.picker != nil || h.m.prompt.mode != promptNone || h.m.bulkAsk != nil {
 				t.Errorf("%s: %q opened an input", where, k)
 				h.key("esc")
@@ -239,12 +241,17 @@ func TestGitHubKeysChangeNothing(t *testing.T) {
 			if k == "x" && h.m.status != tGitHubReadOnly.In(h.m.lang) {
 				t.Errorf("%s: x said %q", where, h.m.status)
 			}
+			if h.m.act != nil {
+				h.key("q")
+			}
 		}
-		for _, k := range menu {
-			h.key("space", k)
-			if h.m.picker != nil || h.m.prompt.mode != promptNone || h.m.overlay != overlayNone {
-				t.Errorf("%s: space %s opened something (%s)", where, k, h.m.status)
-				h.key("esc")
+		for _, id := range menu {
+			if h.offers(id) {
+				h.byName(id)
+				if h.m.picker != nil || h.m.prompt.mode != promptNone || h.m.overlay != overlayNone {
+					t.Errorf("%s: %s opened something (%s)", where, id, h.m.status)
+					h.key("esc")
+				}
 			}
 		}
 	}
@@ -252,13 +259,9 @@ func TestGitHubKeysChangeNothing(t *testing.T) {
 	if len(h.m.list.marked) != 0 {
 		t.Errorf("items marked: %v", h.m.list.marked)
 	}
-	h.key("v") // the board
+	h.key("v", "v") // the board
 	if !h.m.boardActive() {
 		t.Fatal("v did not show the board")
-	}
-	h.key("L", "H")
-	if h.m.status != tGitHubReadOnly.In(h.m.lang) {
-		t.Errorf("H/L said %q", h.m.status)
 	}
 	try("board")
 	h.key("enter") // the detail
@@ -279,7 +282,7 @@ func TestGitHubProjectListAndBoardOnly(t *testing.T) {
 		t.Fatal("a GitHub Project shows a timeline or a calendar")
 	}
 	h.m.mode = viewList
-	h.key("v")
+	h.key("v", "v")
 	if h.m.mode != viewBoard {
 		t.Fatalf("v from the list: mode %v", h.m.mode)
 	}
@@ -300,7 +303,7 @@ func TestGitHubProjectListAndBoardOnly(t *testing.T) {
 	if got := githubCardName(h.m.lang, cols[0].tasks[0], true); got != "asagao#142 Projects を読む]52;c;aGk= @me" {
 		t.Errorf("card = %q", got)
 	}
-	h.key("v")
+	h.key("v", "v")
 	if h.m.mode != viewList || h.m.status != tGitHubListAndBoardOnly.In(h.m.lang) {
 		t.Errorf("v from the board: mode %v, said %q", h.m.mode, h.m.status)
 	}
@@ -334,14 +337,14 @@ func TestGitHubItemDetail(t *testing.T) {
 		t.Errorf("the tabs do not say how many comments there are:\n%s", s)
 	}
 	s := ansi.Strip(raw)
-	for _, want := range []string{"読み取りだけです", "Issue amasok/asagao#142", "オープン", "作った人 @amasok",
-		"https://github.com/amasok/asagao/issues/142", "amasok/1 asagao", "@me · @bob · @carol", "Status", "In Progress", "Todo",
+	for _, want := range []string{"読み取りだけです", "オープン", "書いた人 @amasok",
+		"https://github.com/amasok/asagao/issues/142", "amasok/1 asagao", "担当 me bob carol", "Status", "In Progress", "Todo",
 		"Iteration 2 (11/15〜11/28)", "見積もり", "つながっている PR", "amasok/asagao#131 タイムアウトを付ける",
 		"本文の一行目", "本文の二行目", "ほか 10 件", "[外の人] @stranger", "の二行目"} {
 		if want == "In Progress" {
 			continue // (PVTI_1 is Todo)
 		}
-		if !strings.Contains(s, want) {
+		if !strings.Contains(norm(s), want) {
 			t.Errorf("the detail lacks %q:\n%s", want, s)
 		}
 	}
@@ -351,7 +354,7 @@ func TestGitHubItemDetail(t *testing.T) {
 	if strings.Contains(raw, "\x1b]") || strings.Contains(raw, "\x07") {
 		t.Errorf("a control sequence is drawn")
 	}
-	if f := ansi.Strip(h.m.renderFooter()); strings.Contains(f, "完了") || !strings.Contains(f, "ブラウザで開く") {
+	if f := ansi.Strip(h.m.renderFooter()); strings.Contains(f, "完了") || !strings.Contains(f, "o GitHub で開く") {
 		t.Errorf("the footer offers a change: %s", f)
 	}
 	if len(h.m.detail.items) != 0 {
@@ -393,11 +396,13 @@ func TestGitHubProjectActionsRefusedWhileSearching(t *testing.T) {
 		if !slices.Contains(h.visibleGIDs(), "t3") {
 			t.Fatalf("%s: the search did not find an Asana task: %v", spec, h.visibleGIDs())
 		}
-		for _, k := range []string{"U", "O", "W", "X", "#", "M", "n", "S", "G", "a"} {
-			h.key("space", k)
-			if h.m.picker != nil || h.m.prompt.mode != promptNone || h.m.overlay != overlayNone {
-				t.Errorf("%s: space %s opened something while searching (%s)", spec, k, h.m.status)
-				h.key("esc")
+		for _, id := range []string{"statuses", "overview", "write_status", "archive", "project_fields", "members", "new_section", "duplicate_project", "task_from_template"} {
+			if h.offers(id) {
+				h.byName(id)
+				if h.m.picker != nil || h.m.prompt.mode != promptNone || h.m.overlay != overlayNone {
+					t.Errorf("%s: %s opened something while searching (%s)", spec, id, h.m.status)
+					h.key("esc")
+				}
 			}
 		}
 		h.key("a")

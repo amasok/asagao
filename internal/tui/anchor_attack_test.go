@@ -19,17 +19,16 @@ func hasRaw(s string) bool {
 	return strings.Contains(s, "\x1b]0;title") || strings.Contains(s, "\x1b[31m赤") || strings.ContainsAny(s, "\x07\u0085\r")
 }
 
-func openScope(t *testing.T, h *harness, kind scopeKind) {
-	t.Helper()
-	for i, s := range h.m.scopes {
-		if s.kind == kind {
-			h.m.focus = paneSidebar
-			h.run(h.m.moveScope(i - h.m.scopeCursor))
-			h.key("l")
-			return
-		}
+// openLocal goes to the ⌂ tab of the task under the cursor.
+func (h *harness) openLocal() {
+	h.t.Helper()
+	if !h.m.inDetail() {
+		h.key("enter")
 	}
-	t.Fatalf("no scope %v", kind)
+	h.showTab(tabLocal)
+	if !h.m.localFocused() {
+		h.t.Fatalf("not on the ⌂ tab:\n%s", h.screen())
+	}
 }
 
 func TestAttackAnchorEvilTextEverywhere(t *testing.T) {
@@ -57,12 +56,12 @@ func TestAttackAnchorEvilTextEverywhere(t *testing.T) {
 	h.key("enter")
 	check("detail")
 	h.key("esc")
-	h.key(";")
-	check("; screen")
+	h.openLocal()
+	check("⌂ tab")
 	h.key("esc")
-	openScope(t, h, scopeDeskProgress)
+	h.openScopeKind(scopeDeskProgress)
 	check("progress")
-	openScope(t, h, scopeDeskActivity)
+	h.openScopeKind(scopeDeskActivity)
 	check("activity")
 }
 
@@ -86,15 +85,14 @@ func TestAttackAnchorScreenSizes(t *testing.T) {
 				// Nothing hangs on it: open the screen of it directly.
 				h.run(h.m.openAnchor("t1", "ソファを買う"))
 			} else {
-				h.key(";")
+				h.openLocal()
 			}
 			for _, k := range []string{"j", "j", "k", "G", "g", "G", "up", "down", "x", "e", "m", "esc"} {
 				h.key(k)
 				_ = h.m.render()
 			}
 			h.run(h.m.openAnchor("t1", "ソファを買う"))
-			h.key("space")
-			h.key("Z")
+			h.key("d")
 			h.key("esc")
 			_ = h.m.render()
 		}
@@ -107,7 +105,7 @@ func TestAttackAnchorReloadSelectedGone(t *testing.T) {
 	h, ai := anchoredHarness(t)
 	ctx := context.Background()
 	h.selectTaskNamed("ソファを買う")
-	h.key(";")
+	h.openLocal()
 	h.key("G") // the comment
 	_, c := h.m.anchorItem(h.m.anchorView.cursor)
 	if c == nil {
@@ -128,13 +126,13 @@ func TestAttackAnchorReloadSelectedGone(t *testing.T) {
 		t.Errorf("items %d, cursor %d", n, h.m.anchorView.cursor)
 	}
 	_ = h.m.render()
-	for _, k := range []string{"x", "e", "m", "j", "k", "space", "Z", "esc"} {
+	for _, k := range []string{"x", "e", "m", "j", "k", "d"} {
 		h.key(k)
 	}
 	// Select a subtask while the agent deletes the one before it.
 	ai.task(desk.NewTask{Name: "一", ParentGID: "t1"})
 	g2 := ai.task(desk.NewTask{Name: "二", ParentGID: "t1"})
-	h.key(";")
+	h.openLocal()
 	h.tick()
 	h.key("g", "j")
 	if s, _ := h.m.anchorItem(h.m.anchorView.cursor); s == nil || s.Name != "二" {
@@ -150,14 +148,13 @@ func TestAttackAnchorReloadSelectedGone(t *testing.T) {
 	}
 }
 
-// space Z of 進み具合 when part of what hangs on the task is already deleted.
+// d in 進み具合 when part of what hangs on the task is already deleted.
 func TestAttackAnchorDeleteAllPartlyGone(t *testing.T) {
 	t.Parallel()
 	h, ai := anchoredHarness(t)
 	ctx := context.Background()
-	openScope(t, h, scopeDeskProgress)
-	h.space()
-	h.key("Z")
+	h.openScopeKind(scopeDeskProgress)
+	h.key("d")
 	if h.m.picker == nil {
 		t.Fatalf("no picker:\n%s", h.screen())
 	}
@@ -185,13 +182,13 @@ func TestAttackAnchorMissingWritesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.run(h.m.reloadShown())
-	openScope(t, h, scopeDeskMissing)
+	h.openScopeKind(scopeDeskMissing)
 	h.key("enter")
 	before, _ := h.m.deps.App.Query().Anchored(ctx, "t1", 0)
 	h.key("a")
 	h.typeText("入るはずがない")
 	h.key("enter")
-	h.key("C")
+	h.key("c", "ctrl+e")
 	after, _ := h.m.deps.App.Query().Anchored(ctx, "t1", 0)
 	if len(after.Subtasks) != len(before.Subtasks) || after.CommentsTotal != before.CommentsTotal {
 		t.Errorf("a on a task not in the cache wrote: %d -> %d subtasks (status %q)", len(before.Subtasks), len(after.Subtasks), h.m.status)
@@ -205,7 +202,7 @@ func TestAttackAnchorProgressFilter(t *testing.T) {
 	ai := newDeskWriter(t, st, "mcp:claude", testNow.Add(-time.Minute))
 	ai.task(desk.NewTask{Name: "x", ParentGID: "t1"})
 	h := deskHarness(t, st, 160, 40)
-	openScope(t, h, scopeDeskProgress)
+	h.openScopeKind(scopeDeskProgress)
 	for _, f := range []filterMode{filterCompleted, filterAll, filterOpen} {
 		h.chooseFilter(f)
 		s := h.screen()
@@ -223,12 +220,12 @@ func TestAttackAnchorProgressFilter(t *testing.T) {
 func TestAttackAnchorScopesStillSwitch(t *testing.T) {
 	t.Parallel()
 	h, _ := anchoredHarness(t)
-	for _, k := range []string{"b", "c", "l", "b", "esc"} {
+	for _, k := range []string{"v", "2", "v", "4", "l", "v", "1", "esc"} {
 		h.key(k)
 		_ = h.m.render()
 	}
-	openScope(t, h, scopeDeskProgress)
-	for _, k := range []string{"b", "esc", "c", "esc", "enter", "esc"} {
+	h.openScopeKind(scopeDeskProgress)
+	for _, k := range []string{"v", "2", "esc", "v", "4", "esc", "enter", "esc"} {
 		h.key(k)
 		_ = h.m.render()
 	}
