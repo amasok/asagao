@@ -75,6 +75,7 @@ func (m *Model) openCommentActions(c readmodel.StoryView) tea.Cmd {
 		p.items = append(p.items, pickerItem{label: tItemRewrite.In(l), value: "edit\x00" + c.GID})
 	} else {
 		p.body = []string{format.NotAuthor(l, localWriter(c), true, false)}
+		p.confirm = true // (its one answer is to delete: read first, as a question is)
 	}
 	p.items = append(p.items, pickerItem{label: tItemDeleteDots.In(l), value: "delete-comment\x00" + c.GID})
 	m.picker = p
@@ -106,8 +107,7 @@ func (m *Model) confirmDeleteItem(d *readmodel.TaskDetail, action, gid string) {
 	if app.Can(gid, capability.OpRestore) {
 		after = tDelRestorable.F(l, deskActivity(l))
 	}
-	m.picker = &picker{kind: pickConfirmDel, title: tDelAsk.F(l, what, after),
-		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tPickDelete.In(l), value: action + "\x00" + gid}}}
+	m.picker = newConfirm(l, pickConfirmDel, tDelAsk.F(l, what, after), nil, pickerItem{label: tPickDelete.In(l), value: action + "\x00" + gid})
 }
 
 // handleItemPicker runs the choice made in pickItemAction or pickConfirmDel.
@@ -183,9 +183,10 @@ func (m *Model) rewriteComment(c readmodel.StoryView) tea.Cmd {
 		md = strings.TrimSpace(richtext.ToEditableMarkdown(c.HTMLText))
 	}
 	template := commentTemplate(m.lang)
+	task := m.detail.task.GID // (the task c is of: another may be shown once the file is written)
 	return func() tea.Msg {
 		path, err := writeTemp("asagao-comment-*.md", template+md+"\n")
-		return commentReadyMsg{gid: m.detail.task.GID, story: c.GID, original: md, path: path, err: err}
+		return commentReadyMsg{gid: task, story: c.GID, original: md, path: path, err: err}
 	}
 }
 

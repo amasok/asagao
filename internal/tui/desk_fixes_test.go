@@ -353,8 +353,7 @@ func TestPickerBodyKeepsChoicesWhenLow(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 80, 14)
 	long := strings.Repeat("とても長い説明の文です。", 30)
-	h.m.picker = &picker{kind: pickDesk, desk: &deskChoice{kind: deskChoiceDelete}, title: "消しますか？", body: []string{long, "短い行"},
-		items: []pickerItem{{label: "やめる"}, {label: "消す", value: deskYes}, {label: "三つ目", value: "3"}}}
+	h.m.picker = newConfirm(i18n.Ja, pickDesk, "消しますか？", []string{long, "短い行"}, pickerItem{label: "消す", value: deskYes}, pickerItem{label: "三つ目", value: "3"})
 	s := h.screen()
 	for _, want := range []string{"やめる", "消す", "三つ目", "…"} {
 		if !strings.Contains(s, want) {
@@ -577,9 +576,9 @@ func TestDeskSendConfirmWidth(t *testing.T) {
 		}
 		h.m.picker = nil
 		h.send(tea.WindowSizeMsg{Width: w, Height: 30})
-		h.m.picker = &picker{kind: pickDesk, desk: &deskChoice{kind: deskChoiceSend}, title: "Asana に上げますか？",
-			body:  []string{"「#123 を直す手順」→ モバイルアプリ v2", "サブタスク 3 件も上げます。コメント 1 件はローカルに残ります。", tDeskSendVisible.In(i18n.Ja)},
-			items: []pickerItem{{label: "やめる"}, {label: "上げる", value: deskSendPlain}, {label: "コメント 1 件も上げる", value: deskSendComments}}}
+		h.m.picker = newConfirm(i18n.Ja, pickDesk, "Asana に上げますか？",
+			[]string{"「#123 を直す手順」→ モバイルアプリ v2", "サブタスク 3 件も上げます。コメント 1 件はローカルに残ります。", tDeskSendVisible.In(i18n.Ja)},
+			pickerItem{label: "上げる", value: deskSendPlain}, pickerItem{label: "コメント 1 件も上げる", value: deskSendComments})
 		s, joined := h.screen(), ""
 		for _, l := range strings.Split(s, "\n") {
 			if ansi.StringWidth(l) != w {

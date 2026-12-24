@@ -212,9 +212,10 @@ func (m *Model) showUndoConfirm(msg deskUndoAskMsg) {
 		c.fields = append(c.fields, f.Field)
 		what = append(what, m.undoPhrase(f))
 	}
-	m.picker = &picker{kind: pickDesk, desk: &c, title: tActsUndoAsk.F(l, truncateRunes(one(c.act.Name), 40)),
-		body:  append([]string{tActsUndoWhat.F(l, strings.Join(what, tBulkListSep.In(l)))}, stays...),
-		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tDeskRestore.In(l), value: deskYes}}}
+	m.picker = newConfirm(l, pickDesk, tActsUndoAsk.F(l, truncateRunes(one(c.act.Name), 40)),
+		append([]string{tActsUndoWhat.F(l, strings.Join(what, tBulkListSep.In(l)))}, stays...),
+		pickerItem{label: tDeskRestore.In(l), value: deskYes})
+	m.picker.desk = &c
 }
 
 // undoPhrase says what f goes back to: "期日を 12/20 に", "説明を前の文に".

@@ -50,8 +50,8 @@ var heldFields = []heldField{
 	{"waiting.edit", overlayWaiting, holdUnsentShown, "me", func(m *Model) { m.waiting.edit = &unsentEdit{} }},
 	{"waiting.edit", 0, holdUnsent, "e", func(m *Model) { m.waiting.edit = &unsentEdit{} }},
 	{"waiting.picked", overlayWaiting, holdUnsentMarks, "me", func(m *Model) { m.waiting.picked = map[int64]bool{1: true} }},
-	{"waiting.helpBack", overlayHelp, holdUnsentMarksOff, "e", func(m *Model) {
-		m.waiting.helpBack, m.waiting.picked = true, map[int64]bool{1: true}
+	{"helpFrom", overlayHelp, holdUnsentMarksOff, "e", func(m *Model) {
+		m.helpFrom, m.waiting.picked = overlayWaiting, map[int64]bool{1: true}
 	}},
 	{"list.marked", 0, holdMarks, "me", func(m *Model) { m.list.marked = map[string]bool{"501": true} }},
 	{"asanaState.inboxMarks", 0, holdMarks, "me", func(m *Model) { m.inboxMarks = map[string]bool{"1": true} }},
@@ -59,7 +59,7 @@ var heldFields = []heldField{
 	{"apv.picked", 0, holdApprovalMarks, "me", func(m *Model) { m.apv.picked = map[string]bool{tuiApvID: true} }},
 	{"apv.queue", overlayWaiting, holdQueue, "e", func(m *Model) { m.apv.queue = []string{tuiApvID} }},
 	{"apv.screen", overlayHelp, holdApprovalOff, "e", func(m *Model) {
-		m.waiting.helpBack, m.apv.screen = true, &approvalView{edit: &apvEdit{}}
+		m.helpFrom, m.apv.screen = overlayWaiting, &approvalView{edit: &apvEdit{}}
 	}},
 	{"approvalView.edit", overlayWaiting, holdApproval, "me", func(m *Model) { m.apv.screen = &approvalView{edit: &apvEdit{}} }},
 	{"approvalView.approving", overlayWaiting, holdApprovalSend, "m", func(m *Model) { m.apv.screen = &approvalView{approving: true} }},

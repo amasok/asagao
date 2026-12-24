@@ -172,8 +172,8 @@ func (m *Model) showGitHubConfirm(c deskChoice, p *app.GitHubSendPreview) {
 		body = append(body, tDeskGitHubOffline.In(l))
 	}
 	c.kind = deskChoiceGitHubSend
-	m.picker = &picker{kind: pickDesk, desk: &c, title: tDeskGitHubAsk.In(l), body: body,
-		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tDeskGitHubSend.In(l), value: deskGitHubSendIt}}}
+	m.picker = newConfirm(l, pickDesk, tDeskGitHubAsk.In(l), body, pickerItem{label: tDeskGitHubSend.In(l), value: deskGitHubSendIt})
+	m.picker.desk = &c
 	if p != nil {
 		m.picker.warn = warnLines(l, p.WarnWords, nil, nil)
 	}

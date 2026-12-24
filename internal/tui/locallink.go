@@ -238,8 +238,8 @@ func (m *Model) onOpenedSubtask() bool {
 func (m *Model) confirmUnlink(t readmodel.TaskSummary, project, name string) {
 	l := m.lang
 	c := deskChoice{kind: deskChoiceUnlink, task: t, local: project, localName: name}
-	m.picker = &picker{kind: pickDesk, desk: &c, title: tUnlinkAsk.F(l, truncateRunes(t.Name, 30)), body: []string{tUnlinkBody.In(l)},
-		items: []pickerItem{{label: tPickCancel.In(l)}, {label: tUnlinkYes.In(l), value: deskYes}}}
+	m.picker = newConfirm(l, pickDesk, tUnlinkAsk.F(l, truncateRunes(t.Name, 30)), []string{tUnlinkBody.In(l)}, pickerItem{label: tUnlinkYes.In(l), value: deskYes})
+	m.picker.desk = &c
 }
 
 // unlink takes c's task off c's local project.
@@ -470,9 +470,9 @@ func (m *Model) updateLocalLink(msg tea.Msg) (tea.Cmd, bool) {
 		case msg.listed:
 			m.confirmUnlink(msg.task, msg.project, msg.name)
 		default: // an Asana subtask: Asana's delete, said so
-			m.picker = &picker{kind: pickDeleteTask, title: m.deleteQuestion(msg.task, msg.plan), task: msg.task,
-				body:  []string{tDelAsanaSubtask.In(m.lang)},
-				items: []pickerItem{{label: tPickCancel.In(m.lang)}, {label: tPickDelete.In(m.lang), value: msg.task.GID}}}
+			m.picker = newConfirm(m.lang, pickDeleteTask, m.deleteQuestion(msg.task, msg.plan), []string{tDelAsanaSubtask.In(m.lang)},
+				pickerItem{label: tPickDelete.In(m.lang), value: msg.task.GID})
+			m.picker.task = msg.task
 		}
 		return nil, true
 	}
