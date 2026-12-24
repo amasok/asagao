@@ -111,6 +111,48 @@ func TestAgentTakeAndAnswer(t *testing.T) {
 	})
 }
 
+// --redact leaves the names in the question and the earlier turns, and the help says so.
+func TestAgentTakeRedactKeepsTheConversation(t *testing.T) {
+	e := newAgentWaitEnv(t)
+	w := e.wait("--wait", "2s").Watcher
+	t.Setenv(envWatcherName, w)
+	run := func(args ...string) string {
+		t.Helper()
+		out, _, err := e.run(context.Background(), args...)
+		if err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		return out
+	}
+	ask := func(chat, question string) (id string) {
+		t.Helper()
+		e.store(func(ctx context.Context, st *store.Store) error {
+			r, _, err := wire.UseCases(st).WithDesk("tui", "").AgentRequests(func() time.Time { return e.now }).Create(ctx,
+				usecase.NewAgentRequest{Watcher: w, Task: "t1", TargetName: "x", Scope: usecase.AskScopeTask, Question: question, ChatID: chat})
+			id = r.ID
+			return err
+		})
+		return id
+	}
+	first := ask("", "山田さんの分は？")
+	run("take", first)
+	e.stdin = "鈴木さんが見ています\n"
+	chat := decode[agentAnswered](t, run("answer", first, "--file", "-", "--json")).Chat
+
+	text := run("take", ask(chat, "佐藤さんは？"), "--redact")
+	if !strings.Contains(text, "assignee: "+readmodel.RoleMe) {
+		t.Errorf("the material is not redacted: %s", text)
+	}
+	for _, name := range []string{"山田", "鈴木", "佐藤"} {
+		if !strings.Contains(text, name) {
+			t.Errorf("%s is gone: the help and docs say it stays\n%s", name, text)
+		}
+	}
+	if help := run("take", "--help"); !strings.Contains(help, "the question and the earlier turns stay") {
+		t.Errorf("%s", help)
+	}
+}
+
 func TestAgentTakeAndAnswerRefuse(t *testing.T) {
 	e := newAgentWaitEnv(t)
 	const id = "req:0123456789abcdef"
