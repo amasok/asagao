@@ -72,7 +72,7 @@ Chrome から起動した受け口は、シェルの環境を受け継がない 
 
 | 保存先 | Chrome の下で |
 |---|---|
-| keychain (macOS) | go-keyring は書くのも読むのも `/usr/bin/security` で行うので、鍵が開いていれば窓は出ない見込み。閉じていれば macOS の窓が出る見込み (段 2 で確かめる) |
+| keychain (macOS) | go-keyring は書くのも読むのも `/usr/bin/security` で行うので、鍵束が開いていれば窓は出ない。閉じていれば macOS のパスワードの窓が出て、受け口が終わっても `security` と窓が残る (段 2 で確かめた。design-check.md) |
 | keychain (Linux) | Secret Service に D-Bus で聞く。Chrome と同じ画面のセッションなら届く見込み (未確認) |
 | ファイル | 読める |
 | 1Password | `op` が画面から起動したアプリの `PATH` に無ければ読めない。`PATH` を足したり `op` を探したりはせず、コマンドの案内にする |

@@ -1,6 +1,6 @@
 # 設計: 受け口・つなぎ方・やりとり・安全
 
-画面と更新のしかたは `design-panel.md`、store の開き方と読み出し (4・5 章) は `design-read.md`、手元にないタスクを 1 件取ること (10 章) は `design-pull.md`。Chrome の仕様は 2026-12-24 に公式の文書で確かめた。文書に無いことは「未確認」と書き、9 章 (`design-check.md`) に集めて段 2 で実機で確かめる。
+画面と更新のしかたは `design-panel.md`、store の開き方と読み出し (4・5 章) は `design-read.md`、手元にないタスクを 1 件取ること (10 章) は `design-pull.md`。Chrome の仕様は 2026-12-24 に公式の文書で確かめた。文書に無いことは段 2 で実機で確かめ、結果を 9 章 (`design-check.md`) に書いた。
 
 ## 0. 全体
 
@@ -70,7 +70,7 @@ Google Chrome から asagao を呼べるようにしました。呼べるのは�
   拡張: /Users/you/.local/share/asagao/chrome/extension
 
 初めてのとき:
-  1. Chrome で chrome://extensions を開き、「デベロッパー モード」を入れる
+  1. Chrome で chrome://extensions を開き、「デベロッパー モード」を入れる (切ると拡張も止まるので、入れたままにする)
   2. 「パッケージ化されていない拡張機能を読み込む」で上のフォルダを選ぶ
      (macOS の選ぶ画面では ⌘⇧G を押して、パスを貼る)
 2 回目から: パネルの「読み込み直す」を押す
@@ -86,11 +86,11 @@ Google Chrome から asagao を呼べるようにしました。呼べるのは�
 |---|---|---|
 | `chrome` (既定) | `Google/Chrome/NativeMessagingHosts/` | `google-chrome/NativeMessagingHosts/` |
 | `chromium` | `Chromium/NativeMessagingHosts/` | `chromium/NativeMessagingHosts/` |
-| `chrome-for-testing` | `Google/ChromeForTesting/NativeMessagingHosts/` | `google-chrome-for-testing/NativeMessagingHosts/` |
+| `chrome-for-testing` | `Google/Chrome for Testing/NativeMessagingHosts/` (公式の文書と違う。9 章) | `google-chrome-for-testing/NativeMessagingHosts/` |
 
 - 対応は macOS と Linux で、公式の文書に場所が書いてある上の 3 つだけ。`chrome-for-testing` は、ふだんの Chrome を触らずに確かめるため。Windows は asagao を配布していないので、断る文を出す。Beta・Canary・Edge・Brave は場所を確かめていないので扱わない。
 - 書く順は 拡張 → スクリプト → 設定。設定が最後なので、初めてのときに途中で失敗しても Chrome は呼べない。どれも隣に書いてから名前を替える。何度動かしても同じ結果になる。
-- `<データ>/chrome` は `webctl.PrivateSubdir` で作り、確かめる (他人が書けるフォルダ・他人のリンクを断る)。`cli` が確かめたフォルダを `chromesetup` に渡す。スクリプトをほかの利用者に差し替えられると、Chrome から何でも動かされるため。設定ファイルは、そこがリンクなら断る。
+- `<データ>/chrome` は `webctl.PrivateSubdir` で作り、確かめる (他人が書けるフォルダ・他人のリンクを断る)。`cli` が確かめたフォルダを `chromesetup` に渡す。スクリプトをほかの利用者に差し替えられると、Chrome から何でも動かされるため。設定ファイルは、そこがリンクか、フォルダにだれでも書けるなら断る。
 - `allowed_origins` は `chrome-extension://<ID>/` の 1 つだけ (ワイルドカードは書けない)。
 
 ### 2.3 brew で更新したあとも動くパス
@@ -104,7 +104,7 @@ Google Chrome から asagao を呼べるようにしました。呼べるのは�
 
 ### 2.4 `uninstall` と `status`
 
-- `uninstall [--browser …]`: その設定ファイルを消す。ほかのブラウザの設定が残っていなければ、`<データ>/chrome/` の中の asagao が書いたものも消す。無くても失敗にしない。拡張そのものは Chrome で外すよう 1 行出す。
+- `uninstall [--browser …]`: その設定ファイルを消す。ほかのブラウザの設定が残っていなければ、`<データ>/chrome/` の中の asagao が書いたものも消す。無くても失敗にしない。拡張そのものは Chrome で外すよう 1 行出す。同梱をやめたファイルは `embed.go` の `formerFiles` に並べ、`install` と `uninstall` が消す。
 - `status` (`chrome host` と同じく `MigrateLegacyDirs`・`startAudit` を通さない): 設定・スクリプト・指す先の `asagao`・拡張のハッシュ・store を読むだけで開けるかを 1 行ずつ出す。直し方が分かるものは、そのコマンドを添える。会社の決まりで止められているかは分からないので、`chrome://policy` を見るよう書く。
 
 ## 3. やりとり
@@ -170,7 +170,7 @@ JSON は HTML 用の `\u003c` を使わずに書く (`SetEscapeHTML(false)`)。1
 
 ### 3.5 エラー
 
-`code` だけを返し、文は拡張が決める。`internal` の中身 (パス・SQL) は返さない。
+`code` だけを返し、文は拡張が決める。`internal` の中身 (パス・SQL) は返さない。命令の途中で panic しても `internal` を返し、受け口は動き続ける。
 
 `protocol`・`bad_request`・`unknown_command`・`too_large`・`not_found`・`bad_config`・`no_store` (store が無い)・`old_store` (store がこの asagao より古い。`asagao` を 1 度動かすと移行される)・`new_store` (この asagao のほうが古い)・`busy`・`internal`。`pull_task` だけのものは design-pull.md 10.6。
 
@@ -218,7 +218,7 @@ JSON は HTML 用の `\u003c` を使わずに書く (`SetEscapeHTML(false)`)。1
 
 - 権限は `nativeMessaging`・`sidePanel`・`alarms`・`storage` と `host_permissions: ["https://app.asana.com/*"]` だけ。`tabs` は「閲覧履歴の読み取り」の警告が出るので使わない。`host_permissions` があれば、一致するタブの URL が読める。ほかのサイトの URL は拡張に見えない。
 - `"incognito": "not_allowed"`、`minimum_chrome_version` は 120 (アラームの下限が 30 秒になった版。サイドパネルは 114)。
-- CSP: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'`。`connect-src` を許さないので、拡張のページから通信しない (`default-src 'none'` を受け付けるかは未確認)。
+- CSP: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'`。`connect-src` を許さないので、拡張のページから通信しない (`default-src 'none'` を受け付けることは確かめた)。
 - 名前・会話・答えは信用しない。`textContent` だけで出す。`innerHTML`・`outerHTML`・`insertAdjacentHTML`・`document.write`・`eval`・`new Function`・`fetch`・`XMLHttpRequest`・`WebSocket` は、Go のテストが拡張のファイルを読んで断る。Markdown は解かず、改行を残した文字のまま出す。会話の中の URL はリンクにしない。
 - PR のリンクは、`new URL` で読んで `https:` かつ host が `github.com` のときだけ付ける。
 - 写すコマンドに入れるのは、形を確かめた値 (数字の gid、`apv_` と小文字の base32 20 字) だけ。合わなければ、ボタンを出さない。
@@ -232,6 +232,6 @@ store から読む文字は `safeConnector` が termsafe に通す。JSON の列
 
 日本語が元で、`docs/en/` も同じコミットで直す。`docs/chrome.md` (新規: 入れ方・見えるもの・隠す・更新・外す・安全・つながらないとき)、`docs/README.md`・`README.ja.md`・`README.md`・`docs/cli.md`・`docs/setup.md` (置き場所)・`docs/web.md`・`docs/local.md` (見る場所)・`docs/troubleshooting.md`。`CLAUDE.md` のパッケージの表、`docs/design/architecture.md`、ADR 0013 (拡張の受け口を、Native Messaging の入口にし、書くのは押して取る 1 件だけにする)。
 
-## 9. 未確認 (段 2 で実機で確かめる)
+## 9. 実機での確かめ (段 2)
 
 `design-check.md` に書く。
