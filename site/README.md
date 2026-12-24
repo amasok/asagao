@@ -16,6 +16,10 @@ npm run build    # 作って、リンク・見出し・本文の抜けを確か�
 npm test         # 部品のテスト
 ```
 
+## はじめて出すとき
+
+リポジトリの Settings → Pages で、Source を「GitHub Actions」にしておきます。していないと、deploy が失敗します。
+
 ## 分け方を直す (`pages.mjs`)
 
 `groups` が、左の一覧とページの分け方の表です。1 行が 1 ページで、`take` に `docs/` の見出しをそのまま書きます。書き方は `pages.mjs` の頭にあります。

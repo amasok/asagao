@@ -1,6 +1,6 @@
 # やりたいことから探す
 
-したいことを左から探してください。右に、使うキーかコマンドと、くわしいページがあります。コマンドの `<…>` は、自分の値に置き換えます。
+したいことを探してください。それぞれに、使うキーかコマンドと、くわしいページへのリンクがあります。コマンドの `<…>` は、自分の値に置き換えます。
 
 <RowFilter placeholder="言葉で絞り込む（例: 期日、オフライン、承認）" jump />
 
@@ -96,12 +96,12 @@
 
 | やりたいこと | 使うキー・コマンド | くわしく |
 |---|---|---|
-| Chrome で、Asana の横に出す | `asagao chrome install` | [Chrome の拡張を入れる](chrome.md#入れる) |
+| Chrome で、Asana の横に出す | `asagao chrome install` のあと、Chrome で拡張を読み込む | [Chrome の拡張を入れる](chrome.md#入れる) |
 | Chrome の拡張がつながらない | `asagao chrome status` で調べる | [つながらないとき](chrome.md#つながらないとき) |
-| 承認をブラウザで、指紋でする | `asagao web` | [asagao web](web.md) |
+| 承認をブラウザで、指紋でする | 設定に `[web_approval] enabled = true` と書き、TUI の `space w` で passkey を登録してから、`asagao web` | [有効にする](web.md#有効にする) |
 | タスクを Asana の画面で開く | `o o` | [コピー](tui.md#コピー) |
 | GitHub の PR をタスクに結び付ける | `space t p` | [手で結ぶ・外す](github.md#手で結ぶ外す) |
-| コミットからタスクを済みにする | `asagao git install-hook` | [git 連携](cli.md#git-連携) |
+| コミットからタスクを済みにする | `asagao git install-hook` で用意し、コミットの文に `fixes #<タスクID>` と書く | [git 連携](cli.md#git-連携) |
 
 ## 外から動かす・自動にする
 
@@ -122,6 +122,6 @@
 | 色やテーマを変える | 設定の `[ui]` の `theme`・`accent` | [見た目とキーの設定](tui.md#見た目とキーの設定) |
 | 操作の名前からキーを探す | `space` のあと `/` | [ほかの操作](tui.md#ほかの操作space) |
 | 設定やデータの場所を知る | 設定は `~/.config/asagao/`、データは `~/.local/share/asagao/` | [データの置き場所](setup.md#データの置き場所) |
-| キャッシュを作り直す | `asagao reset`、TUI では `space i`（ローカルのタスクは消えない） | [作り直したい](troubleshooting.md#作り直したい) |
+| キャッシュを作り直す | `asagao reset`、TUI では `space i`（ローカルのタスクは消えない。未送信の変更は、書き出してから消す） | [作り直したい](troubleshooting.md#作り直したい) |
 | 前の版に戻す | 手順のとおりに戻す | [前の版に戻す](setup.md#更新したあと前の版に戻す) |
 | 症状から原因を探す | | [困ったとき](troubleshooting.md) |

@@ -2,7 +2,7 @@
   "name": "asagao-site",
   "private": true,
   "description": "asagao の使い方サイト (GitHub Pages)。中身は docs/*.md から作る。",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22"

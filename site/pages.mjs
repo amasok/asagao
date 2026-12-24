@@ -7,7 +7,7 @@
 //            (ほかのページが take している見出しは除く)。同じ文字の見出しが 2 つあるときは「上の見出し > 見出し」。
 //            '*' なら文書を丸ごと
 //     intro  true なら、文書の題と、最初の ## より前の文も入れる
-//     title  ページの題 (見出しを 2 つ以上入れるときは要る。1 つなら、その見出しが題になる)
+//     title  ページの題 (見出しを 2 つ以上入れるときは要る。1 つなら、無ければその見出しが題になる)
 //     nav    左の一覧に出す短い名前 (省くと題)
 //     holds  中身が無い見出し (下の見出しだけがあるもの)。ここへのリンクは、このページを開く
 //
@@ -41,8 +41,8 @@ export const groups = [
         items: [
           page('tui/list', 'tui.md', ['タスク一覧', 'タスクの追加'], { title: '一覧で見る・タスクを足す', holds: ['2 タスクを進める'] }),
           page('tui/quick-add', 'tui.md', ['クイック追加']),
-          page('tui/detail', 'tui.md', ['2 タスクを進める > 詳細'], { nav: '詳細（項目・コメント・PR）' }),
-          page('tui/copy', 'tui.md', ['コピー'], { nav: 'コピー・ブラウザで開く' }),
+          page('tui/detail', 'tui.md', ['2 タスクを進める > 詳細'], { title: 'タスクの詳細', nav: '詳細（項目・コメント・PR）' }),
+          page('tui/copy', 'tui.md', ['コピー'], { title: 'コピー・ブラウザで開く', nav: 'コピー・ブラウザで開く' }),
           page('tui/editor', 'tui.md', ['エディタで編集する']),
           page('tui/images', 'tui.md', ['画像の表示']),
         ],
@@ -146,10 +146,10 @@ export const groups = [
         items: [
           page('mcp/index', 'mcp.md', [], { intro: true, nav: 'MCP の入口' }),
           page('mcp/groups', 'mcp.md', ['道具の組（`--tools`）']),
-          page('mcp/read', 'mcp.md', ['ツール'], { nav: '読むツール' }),
+          page('mcp/read', 'mcp.md', ['ツール'], { title: 'MCP の読むツール', nav: '読むツール' }),
           page('mcp/write', 'mcp.md', ['書く', '削除の `dry_run`', 'カスタムフィールドの追記と確認札', '`create_task` の種類とカスタムフィールド', '書き込みの記録'], { title: '書くツール' }),
           page('mcp/approval', 'mcp.md', ['承認待ち（`[write] approval`）']),
-          page('mcp/local', 'mcp.md', ['ローカルのタスク'], { nav: 'ローカルのタスク (MCP)' }),
+          page('mcp/local', 'mcp.md', ['ローカルのタスク'], { title: 'ローカルのタスクのツール (MCP)', nav: 'ローカルのタスク (MCP)' }),
           page('mcp/github', 'mcp.md', ['GitHub の PR', 'GitHub の Project'], { title: 'GitHub のツール' }),
           page('mcp/limit', 'mcp.md', ['書き込みを絞る（`--allow-write`）', '何も送らない（`--pull-only`）'], { title: '書き込みを絞る・送らない' }),
           page('mcp/permissions', 'mcp.md', ['許可の設定（Claude Code）', '道具名に接頭辞を付ける（`--tool-prefix`）', '添付できるフォルダ'], { title: '許可・道具名・添付の設定' }),
@@ -177,7 +177,7 @@ export const groups = [
         items: [
           page('local/index', 'local.md', ['ローカルだけのタスクとは', '使いどころ', '仕組み'], { intro: true, nav: 'ローカルだけのタスクとは' }),
           page('local/marks', 'local.md', ['画面での見分け方']),
-          page('local/create', 'local.md', ['手順'], { nav: '手順（作る・付ける・担当）' }),
+          page('local/create', 'local.md', ['手順'], { title: 'ローカルのタスクの手順', nav: '手順（作る・付ける・担当）' }),
           page('local/send', 'local.md', ['上げる（Asana に送る）', 'GitHub に送る', '写す・移す', 'Asana のタスクを並べる（参照）'], { title: '上げる・写す・並べる' }),
           page('local/undo', 'local.md', ['エージェントとの会話の案から作る', '消す・戻す'], { title: '案から作る・消す・戻す' }),
           page('local/watch', 'local.md', ['ローカルの動きを外から読む', '返事待ち'], { title: '外から読む・見張る・返事待ち' }),
@@ -200,7 +200,7 @@ export const groups = [
         items: [
           page('github/index', 'github.md', ['ログイン', '設定（`[github]`）'], { intro: true, nav: 'GitHub につなぐ' }),
           page('github/links', 'github.md', ['タスクとの結び付け方', '印の意味（TUI の一覧）'], { title: 'PR とタスクを結び付ける' }),
-          page('github/projects', 'github.md', ['Projects'], { nav: 'Project を見る' }),
+          page('github/projects', 'github.md', ['Projects'], { title: 'GitHub の Projects', nav: 'Project を見る' }),
           page('github/write', 'github.md', ['書き込み（フィールドを変える）', 'Issue と PR にコメントする', 'ローカルのタスクを送る'], { title: 'GitHub に書く' }),
           page('github/fetch', 'github.md', ['取る頻度とレート制限', '取れないときの表示', 'データの安全'], { title: '取る頻度・取れないとき・データの安全' }),
         ],

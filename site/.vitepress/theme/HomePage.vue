@@ -93,7 +93,7 @@ function search() {
       <ul class="front-ways">
         <li><a :href="withBase('/start')"><b>はじめる</b><span>インストールから最初の同期まで</span></a></li>
         <li><a :href="withBase('/howto')"><b>やりたいことから探す</b><span>したいことと、使うキーやコマンド</span></a></li>
-        <li><a :href="withBase('/keys')"><b>キーの早見表</b><span>全部のキーを 1 ページで</span></a></li>
+        <li><a :href="withBase('/keys')"><b>キーの早見表</b><span>画面ごとのキーを 1 ページで</span></a></li>
       </ul>
     </header>
 

@@ -21,12 +21,25 @@ export function tokenize(text) {
   return out
 }
 
-/** 探す言葉の区切り方。つないだ英数字は、分けずにそのまま探す。 */
+/**
+ * 探す言葉の区切り方。つないだ英数字は、分けずにそのまま探す。
+ * 日本語は、続けて打っても当たるように (「期日変更」「期日を変えたい」)、語に分けてから 2 文字ずつにする。
+ * 語がいくつもあるときは、ひらがなだけの語 (を・たい) を捨て、送りがなを除く (変え → 変 で、変更にも当たる。逆に「変更」も 変 にして、「変える」に当てる)。
+ */
 export function tokenizeQuery(text) {
-  const out = []
+  const words = []
+  const runs = []
   for (const [run] of text.normalize('NFKC').toLowerCase().matchAll(/[a-z0-9]+(?:[+._:-][a-z0-9]+)*|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々]+|[@!?]/gu)) {
-    const chars = [...run]
-    if (/^[a-z0-9@!?]/.test(run) || chars.length === 1) out.push(run)
+    runs.push(run)
+    if (/^[a-z0-9@!?]/.test(run) || typeof Intl.Segmenter !== 'function') words.push(run)
+    else for (const { segment } of new Intl.Segmenter('ja', { granularity: 'word' }).segment(run)) words.push(segment)
+  }
+  const strong = words.filter((w) => !/^[\p{Script=Hiragana}ー]+$/u.test(w))
+  const use = strong.length ? strong : runs
+  const out = []
+  for (const word of use) {
+    const chars = [...(use.length > 1 && strong.length ? word.replace(/^変更$|\p{Script=Hiragana}+$/u, (m) => (m === '変更' ? '変' : '')) : word)]
+    if (/^[a-z0-9@!?]/.test(word) || chars.length === 1) out.push(chars.join(''))
     else for (let i = 0; i + 1 < chars.length; i++) out.push(chars[i] + chars[i + 1])
   }
   return out

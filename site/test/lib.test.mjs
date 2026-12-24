@@ -84,6 +84,14 @@ test('端末の図は、日本語を 2 桁、罫線を 1 桁の幅にする', ()
 test('検索の区切り方', () => {
   assert.deepEqual(tokenize('期日を ctrl+o で'), ['期日', '日を', 'ctrl+o', 'ctrl', 'で'])
   assert.deepEqual(tokenizeQuery('レーン ＣＴＲＬ+o'), ['レー', 'ーン', 'ctrl+o'])
+  // 続けて打った語は、語の境目をまたいで区切らない。索引の「期日を変更する」に当たる。
+  assert.deepEqual(tokenizeQuery('期日変更'), ['期日', '変'])
+  assert.deepEqual(tokenizeQuery('期日を変えたい'), ['期日', '変'])
+  for (const q of ['期日変更', '期日を変えたい', 'タスク削除']) {
+    const index = tokenize('タスクの期日を変更する。タスクを削除する')
+    assert.ok(tokenizeQuery(q).every((t) => index.some((i) => (t.length === 1 ? i.startsWith(t) : i === t))), q)
+  }
+  assert.deepEqual(tokenizeQuery('まとめて'), ['まと', 'とめ', 'めて'])
   // VitePress は関数を文字にしてブラウザに渡す。外の変数を使っていると、ブラウザでだけ壊れる。
   const { options, searchOptions: s } = searchOptions.miniSearch
   for (const [fn, args] of [

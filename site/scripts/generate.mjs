@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { groups, keySheet, keyStyle, linkFixes, skipped } from '../pages.mjs'
-import { assign, firstParagraph, parse, plain, pngSize, repo, rewrite, rewriteLine, slug, tables } from './lib.mjs'
+import { assign, firstParagraph, keysOf, parse, plain, pngSize, repo, rewrite, rewriteLine, slug, tables } from './lib.mjs'
 
 const site = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const docsDir = path.join(site, '..', 'docs')
@@ -139,7 +139,7 @@ function render(page) {
     first = doc.intro
     out.push(heading(1, title, doc.titleId, resolve), '', ...rewrite(doc.intro, resolve))
   } else if (single) {
-    title = entry.blocks[0].text
+    title = page.title ?? entry.blocks[0].text
     first = entry.blocks[0].body
   } else {
     if (!page.title) throw new Error(`site/pages.mjs: ${page.path} に title が要ります`)
@@ -148,7 +148,8 @@ function render(page) {
     out.push(`# ${title}`, '')
   }
   const emit = (section, delta) => {
-    out.push(heading(section.level + delta, section.text, section.id, resolve), ...rewrite(section.body, resolve))
+    const text = single && section === entry.blocks[0] ? title : section.text
+    out.push(heading(section.level + delta, text, section.id, resolve), ...rewrite(section.body, resolve))
     for (const child of section.children) if (plan.owner.get(child) === page && !entry.blocks.includes(child)) emit(child, delta)
   }
   for (const block of entry.blocks) emit(block, (single ? 1 : 2) - block.level)
@@ -195,7 +196,13 @@ function keyPage() {
   const found = new Map()
   for (const section of doc.sections) {
     if (inside(section, keySheet.except)) continue
-    const own = tables(section.body).filter((t) => /キー$/.test(t.header[0]) || (t.header[0] === '組' && /`space /.test(t.rows[0][0])))
+    const all = tables(section.body)
+    const own = all.filter((t) => /キー$/.test(t.header[0]) || (t.header[0] === '組' && /`space /.test(t.rows[0][0])))
+    // 1 列目がどれもキーなのに、列の名前がちがう表は、黙って外さない。
+    for (const t of all) {
+      const isKeys = t.rows.every(([c]) => /^`[^`]+`/.test(c) && keysOf(/^`([^`]+)`/.exec(c)[1], 'all'))
+      if (isKeys && !own.includes(t)) console.warn(`::warning::docs/${keySheet.src} の「${section.text}」の表 (1 列目は「${t.header[0]}」) は、キーの早見表に入りません`)
+    }
     if (own.length && found.has(section.text)) throw new Error(`docs/${keySheet.src}: 「${section.text}」の見出しが 2 つあり、どちらにもキーの表があります`)
     if (own.length) found.set(section.text, { section, own })
   }
@@ -220,7 +227,7 @@ function keyPage() {
   return out
 }
 
-const meta = {}
+const sources = {}
 for (const page of pages) {
   const made = page.content ? renderContent(page) : render(page)
   const front = {
@@ -235,7 +242,7 @@ for (const page of pages) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const yaml = Object.entries(front).map(([k, v]) => `${k}: ${JSON.stringify(v)}`)
   fs.writeFileSync(file, `---\n${yaml.join('\n')}\n---\n\n${made.body}\n`)
-  meta[urlOf(page)] = made.title
+  if (page.src) sources[`${page.path}.html`] = page.src // check.mjs が、文書ごとに本文を探すのに使う
   page.text = page.nav ?? made.title
 }
 fs.copyFileSync(path.join(site, 'content', 'index.md'), path.join(outDir, 'index.md'))
@@ -268,5 +275,5 @@ const sidebar = (items, depth = 0) =>
   )
 const menu = sidebar(groups)
 menu[0].collapsed = false
-fs.writeFileSync(path.join(site, '.vitepress', 'generated.json'), JSON.stringify({ sidebar: menu, images, pages: meta }, null, 1))
+fs.writeFileSync(path.join(site, '.vitepress', 'generated.json'), JSON.stringify({ sidebar: menu, images, sources }, null, 1))
 console.log(`${pages.length + 1} ページを作りました`)

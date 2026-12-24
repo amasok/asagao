@@ -26,20 +26,22 @@ const decode = (s) =>
 const letters = (s) => s.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '')
 
 // 1. 本文。記号と空白を除いた文字の並びで比べる (表の区切りや強調の記号に左右されないように)。
-const main = [...html.entries()]
-  .filter(([f]) => !['404.html', 'index.html', 'howto.html', 'keys.html'].includes(f))
-  .map(([, h]) => {
-    const body = /<main class="main"[^>]*>([^]*?)<\/main>/.exec(h)?.[1] ?? ''
-    const alts = [...body.matchAll(/<img[^>]* alt="([^"]*)"/g)].map((m) => decode(m[1])).join('\n')
-    const crumbs = [...(/<nav class="crumbs"[^]*?<\/nav>/.exec(h)?.[0] ?? '').matchAll(/<li[^>]*>([^<]*)</g)].map((m) => decode(m[1])).join('\n')
-    return letters(`${decode(body.replace(/<[^>]*>/g, ''))}\n${alts}\n${crumbs}`)
-  })
-  .join('\n')
-const ids = new Set([...html.values()].flatMap((h) => [...h.matchAll(/<h[1-6] id="([^"]*)"/g)].map((m) => decode(m[1]))))
+// ほかの文書の同じ文に当たって通らないように、元の文書ごとに、そこから作ったページの中だけを探す。
+const { sources } = JSON.parse(fs.readFileSync(path.join(site, '.vitepress', 'generated.json'), 'utf8'))
+const pagesOf = (name) => [...html].filter(([f]) => sources[f] === name).map(([, h]) => h)
+const textOf = (h) => {
+  const body = /<main class="main"[^>]*>([^]*?)<\/main>/.exec(h)?.[1] ?? ''
+  const alts = [...body.matchAll(/<img[^>]* alt="([^"]*)"/g)].map((m) => decode(m[1])).join('\n')
+  const crumbs = [...(/<nav class="crumbs"[^]*?<\/nav>/.exec(h)?.[0] ?? '').matchAll(/<li[^>]*>([^<]*)</g)].map((m) => decode(m[1])).join('\n')
+  return letters(`${decode(body.replace(/<[^>]*>/g, ''))}\n${alts}\n${crumbs}`)
+}
 let checked = 0
 for (const name of fs.readdirSync(docsDir).filter((f) => f.endsWith('.md') && !skipped.includes(f))) {
   const source = fs.readFileSync(path.join(docsDir, name), 'utf8')
   const doc = parse(source, name)
+  const own = pagesOf(name)
+  const main = own.map(textOf).join('\n')
+  const ids = new Set(own.flatMap((h) => [...h.matchAll(/<h[1-6] id="([^"]*)"/g)].map((m) => decode(m[1]))))
   for (const s of doc.sections) {
     const empty = s.body.every((l) => !l.trim())
     if (!ids.has(s.id) && !(empty && main.includes(letters(plain(s.text))))) errors.push(`docs/${name}:${s.line}: 見出し「${s.text}」がどのページにもありません`)

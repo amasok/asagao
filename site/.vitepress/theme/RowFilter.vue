@@ -1,6 +1,7 @@
 <script setup>
 // 表の行を、打った言葉で絞り込む (キーの早見表と、やりたいことから探す)。表そのものは本文にあり、
-// スクリプトが無くても読める。1 文字か ctrl+… なら、最初の列のキーと、大文字と小文字を区別して合わせる。
+// スクリプトが無くても読める。1 文字か ctrl+… なら、最初の列のキーと、
+// 大文字と小文字を区別して合わせる。「s s」のような続けて押すキーは、行のどこかにあるキーの並びと丸ごと合わせる。
 import { nextTick, onMounted, ref, watch } from 'vue'
 
 defineProps({ placeholder: String, jump: Boolean })
@@ -12,6 +13,7 @@ const groups = ref([])
 let blocks = []
 
 const title = (el) => el.firstChild.textContent.trim()
+const keysIn = (el) => [...el.querySelectorAll('.keys')].map((k) => [...k.children].map((x) => x.textContent).join(' '))
 const fold = (s) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ')
 
 onMounted(async () => {
@@ -38,7 +40,8 @@ onMounted(async () => {
           table: el,
           // 見出しの言葉でも当たるようにする (「ボード」で、ボードのキーが全部出る)。
           text: fold([h2?.title, block.title, tr.textContent].join(' ')),
-          keys: [...tr.cells[0].querySelectorAll('.keys')].map((k) => [...k.children].map((x) => x.textContent).join(' ')),
+          keys: keysIn(tr.cells[0]),
+          sequences: keysIn(tr),
         })
       }
     }
@@ -51,8 +54,11 @@ watch(query, (value) => {
   const raw = value.trim()
   const isKey = /^[!-~]$|^(ctrl|shift)\+.$/i.test(raw)
   const words = fold(raw).split(' ').filter(Boolean)
+  const sequence = raw.split(/\s+/).join(' ')
+  const isSequence = sequence.includes(' ') && blocks.some((b) => b.rows.some((r) => r.sequences.includes(sequence)))
   const hit = (row) => {
     if (!raw) return true
+    if (isSequence) return row.sequences.includes(sequence)
     if (isKey && row.keys.length) {
       return row.keys.some((k) => k === raw || (raw.length > 1 && k.toLowerCase() === raw.toLowerCase()))
     }
