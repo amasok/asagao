@@ -46,6 +46,7 @@ func init() {
 		apply: func(ctx context.Context, tx *sql.Tx, op Op) error {
 			return applyFields(ctx, tx, op.TaskGID, outbox.PayloadFields(op), time.Time{})
 		},
+		keeper: taskKeeper,
 	}, OpUpdateTask)
 }
 

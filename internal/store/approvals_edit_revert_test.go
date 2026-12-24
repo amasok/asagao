@@ -134,8 +134,7 @@ func taskEdits() []revertEdit {
 		{field: "liked", set: map[string]any{"liked": true}},
 		{field: "assignee", set: map[string]any{"assignee": "u3"}},
 		{field: "resource_subtype", set: map[string]any{"resource_subtype": "milestone"}},
-		{field: "approval_status", set: map[string]any{"resource_subtype": "approval", "approval_status": "approved"},
-			leaves: "tasks.completed 0 → 1"}, // (approved completes the task: not taken back)
+		{field: "approval_status", set: map[string]any{"resource_subtype": "approval", "approval_status": "approved"}},
 		{field: "custom_type", set: map[string]any{"resource_subtype": "custom", "custom_type": "ct1"}},
 		{field: "custom_type_status_option", set: map[string]any{"resource_subtype": "custom", "custom_type": "ct1", "custom_type_status_option": "cs1b"}},
 	}

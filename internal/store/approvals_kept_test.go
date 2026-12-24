@@ -116,6 +116,102 @@ func TestRemoveProjectGivesThePlaceBack(t *testing.T) {
 	want(t, s, "s2@?", "s3@8")
 }
 
+// doneOf is whether task g is completed in the cache, and when.
+func doneOf(t *testing.T, s *Store, g string) string {
+	t.Helper()
+	return cacheStr(t, s, "SELECT completed || ' ' || COALESCE(completed_at, '-') FROM tasks WHERE gid = ?", g)
+}
+
+// A status that completes the task (or reopens it), given and taken back by a person: the
+// task is as completed as it was, whichever way it is taken back.
+func TestStatusTakenBackLeavesCompletedAsItWas(t *testing.T) {
+	const done = "2026-11-01T00:00:00Z"
+	approved := map[string]any{"resource_subtype": "approval", "approval_status": "approved"}
+	custom := func(status string) map[string]any {
+		return map[string]any{"resource_subtype": "custom", "custom_type": "ct1", "custom_type_status_option": status}
+	}
+	type step = func(t *testing.T, s *Store)
+	set := func(v map[string]any) step {
+		return func(t *testing.T, s *Store) {
+			t.Helper()
+			if _, err := editSet(s, 2, v); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	remove := func(ks ...string) step {
+		return func(t *testing.T, s *Store) {
+			t.Helper()
+			if _, err := editSet(s, 2, nil, ks...); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	takeOut := func(t *testing.T, s *Store) {
+		t.Helper()
+		if changed, err := exclude(s, shownNow(t, s), excludeRange(t, s, 2)); err != nil || changed {
+			t.Fatalf("take out: %v %v", changed, err)
+		}
+	}
+	is := func(want string) step {
+		return func(t *testing.T, s *Store) {
+			t.Helper()
+			if got := doneOf(t, s, "t1"); got != want {
+				t.Errorf("t1 is %q, want %q", got, want)
+			}
+		}
+	}
+	userSays := func(v bool) step {
+		return func(t *testing.T, s *Store) {
+			t.Helper()
+			must(t, s.UpdateTaskLocal(asTUI(context.Background()), "t1", map[string]any{"completed": v}, testNow))
+		}
+	}
+	name := map[string]any{"name": "一つ目"}
+	for _, c := range []struct {
+		name   string
+		prep   string
+		queued map[string]any
+		steps  []step
+	}{
+		{"approved, discarded", "", name, []step{set(approved), is("1 -"), discard, is("0 -")}},
+		{"approved, taken out", "", name, []step{set(approved), takeOut, is("0 -")}},
+		{"a custom status, removed", "", name, []step{set(custom("cs1c")), is("1 -"),
+			remove("resource_subtype", "custom_type", "custom_type_status_option"), is("0 -")}},
+		{"a custom status, discarded", "", name, []step{set(custom("cs1c")), discard, is("0 -")}},
+		{"approved, then another status, removed", "", name, []step{set(approved), set(map[string]any{"approval_status": "rejected"}),
+			remove("resource_subtype", "approval_status"), is("0 -")}},
+		{"pending on a task completed, removed", done, name, []step{
+			set(map[string]any{"resource_subtype": "approval", "approval_status": "pending"}), is("0 " + done),
+			remove("resource_subtype", "approval_status"), is("1 " + done)}},
+		{"the agent's own, removed", "", map[string]any{"name": "一つ目", "resource_subtype": "custom", "custom_type": "ct1", "custom_type_status_option": "cs1c"},
+			[]step{is("1 -"), remove("resource_subtype", "custom_type", "custom_type_status_option"), is("0 -")}},
+		{"approved, with completed added, both removed", "", name, []step{set(approved), set(map[string]any{"completed": true}),
+			remove("resource_subtype", "approval_status", "completed"), is("0 -")}},
+		{"completed added, then approved, both removed", "", name, []step{set(map[string]any{"completed": true}), set(approved),
+			remove("resource_subtype", "approval_status"), is("1 -"), remove("completed"), is("0 -")}},
+		{"the user completes it before, and takes that back", "", name, []step{userSays(true), set(approved), userSays(false),
+			remove("resource_subtype", "approval_status"), is("0 -")}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := revertStore(t)
+			execAll(t, s, []string{"UPDATE tasks SET completed = 0, completed_at = NULL WHERE gid = 't1'",
+				"INSERT INTO custom_type_status_options(gid, custom_type_gid, name, completion_state) VALUES('cs1c', 'ct1', '終えた', 'complete')"})
+			if c.prep != "" {
+				execAll(t, s, []string{"UPDATE tasks SET completed = 1, completed_at = '" + c.prep + "' WHERE gid = 't1'"})
+			}
+			ctx := asBatch(testApprovalID, "理由")
+			commentFirst(t, s, ctx)
+			must(t, s.UpdateTaskLocal(ctx, "t1", c.queued, testNow))
+			must(t, s.FinishBatch(ctx, testApprovalID, [][]int{{1}, {2}}))
+			sealed(t, s, testApprovalID)
+			for _, f := range c.steps {
+				f(t, s)
+			}
+		})
+	}
+}
+
 // What is kept is of the local display: an entry a person changed has the base, and so the
 // fingerprint, it would have without it.
 func TestKeptIsNotInTheEntry(t *testing.T) {

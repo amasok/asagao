@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -714,10 +715,73 @@ func refreshUpdateEntry(ctx context.Context, tx *sql.Tx, a editedApproval, op Op
 			delete(next.Base, k)
 		}
 	}
+	kept, err := readKeptTx(ctx, tx, op, a.kept(op.ApprovalSeq))
+	if err != nil {
+		return err
+	}
+	switch was, is := setsStatus(op), setsStatus(*next); {
+	case is && !was:
+		if kept[keptCompleted], err = completedBeforeTx(ctx, tx, op, cur["completed"]); err != nil {
+			return err
+		}
+	case was && !is:
+		// (the agent's own status: its base holds it, outbox.Fold)
+		if v, ok := kept[keptCompleted]; ok {
+			restore["completed"] = v
+		} else if v, ok := op.Base["completed"]; ok {
+			restore["completed"] = v
+		}
+		delete(kept, keptCompleted)
+	}
 	if err := applyFields(ctx, tx, op.TaskGID, restore, time.Time{}); err != nil {
 		return err
 	}
+	a.keep(op.ApprovalSeq, kept)
 	return reapplyTaskTx(ctx, tx, op.TaskGID)
+}
+
+// keptCompleted is, in what is kept of an update_task entry, whether the task was completed
+// before a person had the entry set a status (setsStatus).
+const keptCompleted = "completed"
+
+// setsStatus reports whether entry op sets a status, which may complete the task or reopen
+// it in the cache (applyFields).
+func setsStatus(op Op) bool {
+	_, approves := outbox.Field(op, "approval_status")
+	_, custom := outbox.Field(op, "custom_type_status_option")
+	return approves || custom
+}
+
+// completedBeforeTx is whether the task of update_task entry op was completed before op:
+// what op, or the first update queued after it that changes it, started from, else cur, the
+// cache's now.
+func completedBeforeTx(ctx context.Context, tx *sql.Tx, op Op, cur any) (any, error) {
+	if v, ok := op.Base["completed"]; ok {
+		return v, nil
+	}
+	later, err := opsWhere(ctx, tx, func(l Op) bool { _, ok := outbox.Field(l, "completed"); return ok },
+		"task_gid = ? AND id > ? AND kind = ? AND "+stateSQL("state", outbox.Undelivered), op.TaskGID, op.ID, OpUpdateTask)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(later, func(x, y Op) int { return cmp.Compare(x.ID, y.ID) })
+	for _, l := range later {
+		if v, ok := l.Base["completed"]; ok {
+			return v, nil
+		}
+	}
+	return cur, nil
+}
+
+// taskKeeper keeps of a task's entry whether it was completed before a status completed it.
+var taskKeeper = &keeper{
+	read: func(context.Context, *sql.Tx, Op) (map[string]any, error) { return nil, nil },
+	show: func(ctx context.Context, tx *sql.Tx, op Op, kept map[string]any, undone bool) error {
+		if v, ok := kept[keptCompleted]; ok && undone {
+			return applyFields(ctx, tx, op.TaskGID, map[string]any{"completed": v}, time.Time{})
+		}
+		return nil
+	},
 }
 
 // refreshCreateEntry is the refresh of create_task: the task it makes gets next's fields
@@ -734,6 +798,10 @@ func refreshCreateEntry(ctx context.Context, tx *sql.Tx, _ editedApproval, op Op
 		} else {
 			vals[k] = zeroField(k)
 		}
+	}
+	if setsStatus(op) && !setsStatus(*next) { // (what the status completed is as the create says)
+		done, _ := outbox.Field(*next, "completed")
+		vals["completed"] = done == true
 	}
 	if err := applyFields(ctx, tx, op.TaskGID, vals, time.Time{}); err != nil {
 		return err
