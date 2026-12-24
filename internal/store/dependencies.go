@@ -170,67 +170,70 @@ func taskName(ctx context.Context, q dbQuerier, gid string) (string, error) {
 // queues the change. Use it with the arguments swapped to change a task's dependents.
 // Adding a link that exists (or removing one that does not) does nothing.
 func (s *Store) SetDependencyLocal(ctx context.Context, taskGID, dependencyGID string, add bool, now time.Time) error {
+	return s.tx(ctx, func(tx *sql.Tx) error { return setDependencyTx(ctx, tx, taskGID, dependencyGID, add, now) })
+}
+
+// setDependencyTx is SetDependencyLocal in tx.
+func setDependencyTx(ctx context.Context, tx *sql.Tx, taskGID, dependencyGID string, add bool, now time.Time) error {
 	if taskGID == dependencyGID {
 		return i18n.Errorf(tSelfDependency)
 	}
 	if IsLocalGID(taskGID) || IsLocalGID(dependencyGID) {
 		return i18n.Errorf(tLocalDependency)
 	}
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		var name string // (dependencyGID's, the last)
-		for _, gid := range []string{taskGID, dependencyGID} {
-			var err error
-			if name, err = taskName(ctx, tx, gid); err != nil {
+	var name string // (dependencyGID's, the last)
+	for _, gid := range []string{taskGID, dependencyGID} {
+		var err error
+		if name, err = taskName(ctx, tx, gid); err != nil {
+			return err
+		}
+		if name == "" {
+			var n int
+			if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM tasks WHERE gid = ?", gid).Scan(&n); err != nil {
 				return err
 			}
-			if name == "" {
-				var n int
-				if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM tasks WHERE gid = ?", gid).Scan(&n); err != nil {
-					return err
-				}
-				if n == 0 {
-					return fmt.Errorf("task %s: %w", gid, ErrNotFound)
-				}
+			if n == 0 {
+				return fmt.Errorf("task %s: %w", gid, ErrNotFound)
 			}
 		}
-		var exists int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM task_dependencies WHERE task_gid = ? AND dependency_gid = ?",
-			taskGID, dependencyGID).Scan(&exists); err != nil {
+	}
+	var exists int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM task_dependencies WHERE task_gid = ? AND dependency_gid = ?",
+		taskGID, dependencyGID).Scan(&exists); err != nil {
+		return err
+	}
+	if (exists > 0) == add {
+		return nil
+	}
+	if add {
+		if err := checkNewDependency(ctx, tx, taskGID, dependencyGID); err != nil {
 			return err
 		}
-		if (exists > 0) == add {
-			return nil
-		}
-		if add {
-			if err := checkNewDependency(ctx, tx, taskGID, dependencyGID); err != nil {
-				return err
-			}
-		}
-		kind, opposite := OpAddDependency, OpRemoveDependency
-		if !add {
-			kind, opposite = opposite, kind
-		}
-		op := Op{Kind: kind, TaskGID: taskGID, State: OpPending, CreatedAt: formatTime(now)}
-		if err := outbox.SetPayload(&op, outbox.Dependency{Dependency: dependencyGID, DependencyName: name}); err != nil {
-			return err
-		}
-		if err := applyDependency(ctx, tx, op, false); err != nil {
-			return err
-		}
-		where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, outbox.StateSet{OpPending}), opposite, taskGID)
-		unsent, err := opsWhere(ctx, tx, dependencyIs(dependencyGID), where, args...)
-		if err != nil {
-			return err
-		}
-		n, err := deleteOps(ctx, tx, unsent)
-		if err != nil {
-			return fmt.Errorf("cancel unsent %s: %w", opposite, err)
-		}
-		if n > 0 {
-			return nil // cancelled an unsent change
-		}
-		return saveOp(ctx, tx, &op)
-	})
+	}
+	kind, opposite := OpAddDependency, OpRemoveDependency
+	if !add {
+		kind, opposite = opposite, kind
+	}
+	op := Op{Kind: kind, TaskGID: taskGID, State: OpPending, CreatedAt: formatTime(now)}
+	if err := outbox.SetPayload(&op, outbox.Dependency{Dependency: dependencyGID, DependencyName: name}); err != nil {
+		return err
+	}
+	if err := applyDependency(ctx, tx, op, false); err != nil {
+		return err
+	}
+	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, outbox.StateSet{OpPending}), opposite, taskGID)
+	unsent, err := opsWhere(ctx, tx, dependencyIs(dependencyGID), where, args...)
+	if err != nil {
+		return err
+	}
+	n, err := deleteOps(ctx, tx, unsent)
+	if err != nil {
+		return fmt.Errorf("cancel unsent %s: %w", opposite, err)
+	}
+	if n > 0 {
+		return nil // cancelled an unsent change
+	}
+	return saveOp(ctx, tx, &op)
 }
 
 // checkNewDependency refuses a link that would exceed Asana's limit or make a cycle.

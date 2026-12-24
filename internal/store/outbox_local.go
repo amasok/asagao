@@ -349,7 +349,7 @@ func (s *Store) CreateTaskLocal(ctx context.Context, nt NewTask, now time.Time) 
 			if f.Value == nil {
 				return i18n.Errorf(tCreateFieldEmpty, f.FieldGID)
 			}
-			if _, err := s.setCustomFieldTx(ctx, tx, gid, readmodel.FieldWrite{FieldGID: f.FieldGID, Value: f.Value}, now); err != nil {
+			if _, err := setCustomFieldTx(ctx, tx, gid, readmodel.FieldWrite{FieldGID: f.FieldGID, Value: f.Value}, now); err != nil {
 				return err
 			}
 		}

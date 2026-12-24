@@ -124,8 +124,18 @@ func (s *Store) TaskTags(ctx context.Context, taskGID string) ([]model.Ref, erro
 
 // AddTagLocal tags a task. With tagGID "" a new tag named tagName is created (offline too).
 func (s *Store) AddTagLocal(ctx context.Context, taskGID, tagGID, tagName string, now time.Time) (string, error) {
-	tagName = strings.TrimSpace(tagName)
 	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		tagGID, err = addTagTx(ctx, tx, taskGID, tagGID, tagName, now)
+		return err
+	})
+	return tagGID, err
+}
+
+// addTagTx is AddTagLocal in tx.
+func addTagTx(ctx context.Context, tx *sql.Tx, taskGID, tagGID, tagName string, now time.Time) (string, error) {
+	tagName = strings.TrimSpace(tagName)
+	err := func() error {
 		var workspace string
 		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(NULLIF(workspace_gid, ''),
 			(SELECT p.workspace_gid FROM task_memberships m JOIN projects p ON p.gid = m.project_gid
@@ -173,32 +183,35 @@ func (s *Store) AddTagLocal(ctx context.Context, taskGID, tagGID, tagName string
 		}
 		return savePayload(ctx, tx, &Op{Kind: OpAddTag, TaskGID: taskGID, State: OpPending, CreatedAt: formatTime(now)},
 			outbox.AddTag{Tag: tagGID, TagName: tagName, Workspace: workspace})
-	})
+	}()
 	return tagGID, err
 }
 
 // RemoveTagLocal untags a task.
 func (s *Store) RemoveTagLocal(ctx context.Context, taskGID, tagGID string, now time.Time) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		var name string
-		if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT name FROM tags WHERE gid = ?", tagGID), &name); err != nil {
-			return err
-		}
-		removed, err := applyTagTx(ctx, tx, taskGID, tagGID, false)
-		if err != nil {
-			return err
-		}
-		if n, err := cancelUnsentTag(ctx, tx, OpAddTag, taskGID, tagGID); err != nil {
-			return fmt.Errorf("cancel unsent %s: %w", OpAddTag, err)
-		} else if n > 0 {
-			return nil // it was never sent
-		}
-		if !removed { // not tagged: nothing to send (#100)
-			return nil
-		}
-		return savePayload(ctx, tx, &Op{Kind: OpRemoveTag, TaskGID: taskGID, State: OpPending, CreatedAt: formatTime(now)},
-			outbox.RemoveTag{Tag: tagGID, TagName: name})
-	})
+	return s.tx(ctx, func(tx *sql.Tx) error { return removeTagTx(ctx, tx, taskGID, tagGID, now) })
+}
+
+// removeTagTx is RemoveTagLocal in tx.
+func removeTagTx(ctx context.Context, tx *sql.Tx, taskGID, tagGID string, now time.Time) error {
+	var name string
+	if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT name FROM tags WHERE gid = ?", tagGID), &name); err != nil {
+		return err
+	}
+	removed, err := applyTagTx(ctx, tx, taskGID, tagGID, false)
+	if err != nil {
+		return err
+	}
+	if n, err := cancelUnsentTag(ctx, tx, OpAddTag, taskGID, tagGID); err != nil {
+		return fmt.Errorf("cancel unsent %s: %w", OpAddTag, err)
+	} else if n > 0 {
+		return nil // it was never sent
+	}
+	if !removed { // not tagged: nothing to send (#100)
+		return nil
+	}
+	return savePayload(ctx, tx, &Op{Kind: OpRemoveTag, TaskGID: taskGID, State: OpPending, CreatedAt: formatTime(now)},
+		outbox.RemoveTag{Tag: tagGID, TagName: name})
 }
 
 // RealTagGID returns the Asana gid of a tag created offline (or gid itself).

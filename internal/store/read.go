@@ -905,8 +905,12 @@ func (s *Store) ProjectWorkspace(ctx context.Context, projectGID string) (string
 
 // FirstSection returns the first section of a project ("" if it has none).
 func (s *Store) FirstSection(ctx context.Context, projectGID string) (string, error) {
+	return firstSection(ctx, s.db, projectGID)
+}
+
+func firstSection(ctx context.Context, q dbQuerier, projectGID string) (string, error) {
 	var gid string
-	err := s.db.QueryRowContext(ctx, "SELECT gid FROM sections WHERE project_gid = ? ORDER BY position LIMIT 1", projectGID).Scan(&gid)
+	err := q.QueryRowContext(ctx, "SELECT gid FROM sections WHERE project_gid = ? ORDER BY position LIMIT 1", projectGID).Scan(&gid)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
