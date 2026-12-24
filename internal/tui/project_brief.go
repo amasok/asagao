@@ -129,17 +129,17 @@ func (m *Model) editBrief() tea.Cmd {
 
 func (m *Model) applyBriefEdit(msg briefEditDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err))
+		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err)))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
 	if err != nil {
-		m.status = err.Error()
+		m.sayLeft(err.Error())
 		return nil
 	}
 	doc, err := parseBriefDoc(string(data))
 	if err != nil {
-		m.status = tDocUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path)
+		m.sayLeft(tDocUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path))
 		return nil
 	}
 	in := doc.input(msg.original)
@@ -156,7 +156,7 @@ func (m *Model) applyBriefEdit(msg briefEditDoneMsg) tea.Cmd {
 			if errors.As(err, &fe) {
 				err = fe.Err
 			}
-			return projectEditedMsg{project: gid, err: i18n.Errorf(tProjectEditKept, err, path)}
+			return projectEditedMsg{project: gid, err: &leftError{i18n.Errorf(tProjectEditKept, err, path)}}
 		}
 		os.Remove(path)
 		if !changed {

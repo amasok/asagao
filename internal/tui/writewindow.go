@@ -437,7 +437,7 @@ func (m *Model) keepTyped(d writeDoneMsg) tea.Cmd {
 		return nil
 	}
 	if !m.writing() || m.commenting() || m.prompt.id != d.typedIn || m.localWrite() != d.typedLocal || m.prompt.input.Value() != "" {
-		m.status += ": " + oneline.String(termsafe.String(d.typed))
+		m.sayLeft(m.status + ": " + oneline.String(termsafe.String(d.typed)))
 		return nil
 	}
 	m.prompt.input.SetValue(d.typed)
@@ -689,12 +689,12 @@ func (m *Model) backToWindow(w writeEditor) tea.Cmd {
 func (m *Model) applyWriteEditor(msg writeEditorDoneMsg) tea.Cmd {
 	w := msg.w
 	if msg.err != nil {
-		m.status = tEditEditorLeft.F(m.lang, w.path, i18n.Message(m.lang, msg.err))
+		m.sayLeft(tEditEditorLeft.F(m.lang, w.path, i18n.Message(m.lang, msg.err)))
 		return m.backToWindow(w)
 	}
 	data, err := os.ReadFile(w.path)
 	if err != nil {
-		m.status = err.Error()
+		m.sayLeft(err.Error())
 		return m.backToWindow(w)
 	}
 	m.prompt = w.state
@@ -717,13 +717,14 @@ func (m *Model) applyWriteEditor(msg writeEditorDoneMsg) tea.Cmd {
 	doc, err := parseTaskDoc(string(data)) // (without a name it is not read: the file is kept)
 	if err != nil {
 		why := ansi.Truncate(oneline.String(i18n.Message(m.lang, err)), maxWhy, "…") // (the window cuts the end)
-		m.status = tEditUnreadable.F(m.lang, why, w.path)
+		m.sayLeft(tEditUnreadable.F(m.lang, why, w.path))
 		return m.backToWindow(w)
 	}
 	plan, ok := m.planAdd()
 	if !ok {
 		cmd := m.reopenCreate(w.state.input.Value())
 		m.prompt.notice = tEditKept.F(m.lang, w.path) + " " + m.prompt.notice // (only its line is back in the window)
+		m.leftSaid = true
 		return cmd
 	}
 	m.prompt.input.Reset()
@@ -745,7 +746,7 @@ func (m *Model) createFromDoc(w writeEditor, doc taskDoc, plan addPlan) tea.Cmd 
 		// The file left is said first: the window cuts the end of what is long.
 		left := tEditKept.F(m.lang, w.path) + " "
 		fail := func(err error) tea.Msg { // (only its line goes back to the window)
-			return writeDoneMsg{err: errors.New(left + errText(m.lang, err)), typed: typed, typedIn: id, typedLocal: local}
+			return writeDoneMsg{err: &leftError{errors.New(left + errText(m.lang, err))}, typed: typed, typedIn: id, typedLocal: local}
 		}
 		where := ""
 		in := plan.in
@@ -810,7 +811,7 @@ func (m *Model) createFromDoc(w writeEditor, doc taskDoc, plan addPlan) tea.Cmd 
 		if plan.deskDefault {
 			d = m.nameDeskDefault(d)
 		}
-		d.status = where + d.status
+		d.status, d.left = where+d.status, where != ""
 		return d
 	}
 }

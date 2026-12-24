@@ -434,11 +434,11 @@ func (m *Model) fetchPullDetails(task, id string, asked bool) tea.Cmd {
 		m.status = tPullFetchingAgain.In(m.lang)
 	}
 	remote := m.deps.Remote
-	return func() tea.Msg {
+	return m.background(func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, pullFetchTimeout)
 		defer cancel()
 		return pullDetailsFetchedMsg{task: task, id: id, asked: asked, err: remote.Details(ctx, id)}
-	}
+	})
 }
 
 // refreshPulls asks again for the details of the pull requests of task gid shown that are

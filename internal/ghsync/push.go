@@ -75,8 +75,14 @@ func (p *Provider) Push(ctx context.Context) (readmodel.PushResult, error) {
 }
 
 // pushInSync sends GitHub's changes in a sync, adding what it did to res: only a refused
-// token stops the sync (the rest is said in its warnings).
+// token, or asagao ending (nothing is sent: readmodel.ErrEnding), stops the sync (the rest
+// is said in its warnings).
 func (p *Provider) pushInSync(ctx context.Context, o readmodel.SyncOptions, b *pushBudget, res *readmodel.PlaceSyncResult) error {
+	end, err := o.Sending()
+	if err != nil {
+		return err
+	}
+	defer end()
 	got, err := p.push(ctx, o.Interactive, b)
 	if res.Push == nil {
 		res.Push = &readmodel.PushResult{}

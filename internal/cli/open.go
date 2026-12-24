@@ -49,7 +49,10 @@ var (
 	tOpenNoneRunning = i18n.New("動いている asagao の TUI がありません", "No asagao TUI is running")
 	tOpenNoPID       = i18n.New("pid %d の asagao の TUI は動いていません", "No asagao TUI of pid %d is running")
 	tOpenNotHere     = i18n.New("この OS では動いている TUI に渡せません", "A running TUI cannot be reached on this system")
-	tOpenListHead    = i18n.New("レーン\tpid\t起動したフォルダ\t最後の操作", "lane\tpid\tstarted in\tlast input")
+	tOpenListHead    = i18n.New("レーン\tpid\t起動したフォルダ\t最後の操作\t版\t状態", "lane\tpid\tstarted in\tlast input\tversion\tstate")
+	tOpenListIdle    = i18n.New("なし", "idle")
+	tOpenListWriting = i18n.New("書きかけ", "writing")
+	tOpenListBusy    = i18n.New("処理中", "busy")
 	tOpenListNone    = i18n.New("動いている asagao の TUI はありません", "No asagao TUI is running")
 )
 
@@ -83,7 +86,9 @@ func (a *app) openCmd() *cobra.Command {
 			"are labeled with (not the TUI's: --lane chooses the TUI).\n\n" +
 			"Which TUI: --lane, the TUI started with asagao --lane (no other one is ever handed it); --to, the TUI\n" +
 			"of that pid or whose parent (its pane's shell) has it; else the only TUI without a lane, the one started\n" +
-			"in the folder holding this one (--folder) or the one used last. --list lists them and hands nothing.\n\n" +
+			"in the folder holding this one (--folder) or the one used last.\n\n" +
+			"--list lists them and hands nothing. It shows each TUI's version and state: idle, writing (ending it would\n" +
+			"lose something) or busy; neither for a TUI of an earlier version. asagao quit ends one that is idle.\n\n" +
 			"Exit codes: 0 handed (opened, or held to be asked), 1 the arguments, 2 the TUI refused or does not answer,\n" +
 			"3 no TUI to hand it to (start one), 4 is asagao --lane's for a lane already running.",
 		Args: cobra.NoArgs,
@@ -103,10 +108,10 @@ func (a *app) openCmd() *cobra.Command {
 	return cmd
 }
 
-// openTUIJSON is a running TUI in --json, and openJSON asagao open --json (design.md 1.2):
-// the same as MCP's open_in_tui answers (tuictl).
+// openTUIJSON is a running TUI in --list --json, and openJSON asagao open --json (design.md
+// 1.2): the same as MCP's open_in_tui answers (tuictl).
 type (
-	openTUIJSON = tuictl.TUIJSON
+	openTUIJSON = tuictl.ListedJSON
 	openJSON    = tuictl.Result
 )
 
@@ -291,12 +296,12 @@ func homeShort(dir string) string {
 // openList is asagao open --list (design-name.md 6 章): the running TUIs, the last used
 // first; ▸ marks the one an open without --lane or --to goes to.
 func (a *app) openList(cmd *cobra.Command, dir, store, caller, lane string) error {
-	list, err := tuictl.List(dir, store)
+	list, err := tuictl.ListStatus(dir, store)
 	if err != nil {
 		return err
 	}
 	if lane != "" { // (--lane: only that one, as it says itself)
-		var keep []tuictl.Running
+		var keep []tuictl.Listed
 		for _, r := range list {
 			if r.Info.Name == lane {
 				keep = append(keep, r)
@@ -305,13 +310,13 @@ func (a *app) openList(cmd *cobra.Command, dir, store, caller, lane string) erro
 		list = keep
 	}
 	if a.json {
-		tuis := []*openTUIJSON{}
+		tuis := []openTUIJSON{}
 		for _, r := range list {
 			tuis = append(tuis, r.JSON())
 		}
 		return a.printJSON(struct {
-			V    int            `json:"v"`
-			TUIs []*openTUIJSON `json:"tuis"`
+			V    int           `json:"v"`
+			TUIs []openTUIJSON `json:"tuis"`
 		}{1, tuis})
 	}
 	w := cmd.OutOrStdout()
@@ -319,12 +324,16 @@ func (a *app) openList(cmd *cobra.Command, dir, store, caller, lane string) erro
 		fmt.Fprintln(w, tOpenListNone.In(a.lang))
 		return nil
 	}
-	chosen, _, kind := tuictl.Choose(list, caller, 0)
+	running := make([]tuictl.Running, len(list))
+	for i, r := range list {
+		running[i] = r.Running
+	}
+	chosen, _, kind := tuictl.Choose(running, caller, 0)
 	writeOpenList(w, a.lang, list, chosen, kind == "", time.Now())
 	return nil
 }
 
-func writeOpenList(w io.Writer, l i18n.Lang, list []tuictl.Running, chosen tuictl.Running, marked bool, now time.Time) {
+func writeOpenList(w io.Writer, l i18n.Lang, list []tuictl.Listed, chosen tuictl.Running, marked bool, now time.Time) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "  "+tOpenListHead.In(l))
 	for _, r := range list {
@@ -341,7 +350,19 @@ func writeOpenList(w io.Writer, l i18n.Lang, list []tuictl.Running, chosen tuict
 		if y, m, d := last.Date(); y != now.Year() || m != now.Month() || d != now.Day() {
 			when = last.Format("01/02 15:04")
 		}
-		fmt.Fprintf(tw, "%s%s\t%d\t%s\t%s\n", mark, termsafe.String(name), r.Info.PID, homeShort(r.Info.Folder), when)
+		version, state := "-", "-" // (a TUI of an earlier version does not say them)
+		if r.Status.Version != "" {
+			version = r.Status.Version
+		}
+		switch r.Status.Activity {
+		case tuictl.ActivityIdle:
+			state = tOpenListIdle.In(l)
+		case tuictl.ActivityWriting:
+			state = tOpenListWriting.In(l)
+		case tuictl.ActivityBusy:
+			state = tOpenListBusy.In(l)
+		}
+		fmt.Fprintf(tw, "%s%s\t%d\t%s\t%s\t%s\t%s\n", mark, termsafe.String(name), r.Info.PID, homeShort(r.Info.Folder), when, version, state)
 	}
 	_ = tw.Flush()
 }

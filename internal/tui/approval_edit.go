@@ -71,13 +71,14 @@ func (e *apvEdit) dropLeft() {
 	}
 }
 
-// leftNote says where what was written in the editor is, when the screen was read again
-// before it was saved ("": nothing was).
-func (m *Model) leftNote() string {
+// sayNoting says s, and where what was written in the editor is when the screen was read
+// again before it was saved.
+func (m *Model) sayNoting(s string) {
 	if v := m.apv.screen; v != nil && v.leftAt != "" {
-		return " " + tEditKept.F(m.lang, v.leftAt)
+		m.sayLeft(strings.TrimSpace(s + " " + tEditKept.F(m.lang, v.leftAt)))
+		return
 	}
-	return ""
+	m.status = s
 }
 
 // plusCustomField is the list of the custom fields + adds to a create (its field).
@@ -130,7 +131,7 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 		switch {
 		case stale(msg.err): // decided, gone or changed meanwhile: read it again
 			cmd := tea.Batch(m.openApproval(msg.id), m.loadApprovals())
-			m.status = tApvError.F(l, errText(l, msg.err)) + m.leftNote()
+			m.sayNoting(tApvError.F(l, errText(l, msg.err)))
 			return cmd
 		case msg.err != nil:
 			m.status = tApvError.F(l, errText(l, msg.err))
@@ -160,7 +161,7 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 			if msg.left != "" { // (its screen may have been closed)
 				m.apv.screen.leftAt = msg.left
 			}
-			m.status = tApvError.F(l, errText(l, msg.err)) + m.leftNote()
+			m.sayNoting(tApvError.F(l, errText(l, msg.err)))
 			return cmd
 		case msg.err != nil:
 			var re *approval.ReselectError
@@ -169,7 +170,7 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 			}
 			m.status = tApvError.F(l, errText(l, msg.err))
 			if msg.left != "" && (v == nil || v.id != msg.id || v.edit == nil) { // (no draft of it any more)
-				m.status += " " + tEditKept.F(l, msg.left)
+				m.sayLeft(m.status + " " + tEditKept.F(l, msg.left))
 			}
 			return nil
 		case msg.changed:
@@ -178,7 +179,7 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 			if msg.left != "" {
 				m.apv.screen.leftAt = msg.left
 			}
-			m.status = tApvChangedSince.In(l) + m.leftNote()
+			m.sayNoting(tApvChangedSince.In(l))
 			return cmd
 		}
 		if msg.left != "" { // saved
@@ -204,7 +205,7 @@ func (m *Model) onApvEditMsg(msg tea.Msg) tea.Cmd {
 		default:
 			m.status = tApvEditSaved.In(l)
 		}
-		m.status += m.leftNote() // (a draft not saved, of another change)
+		m.sayNoting(m.status) // (a draft not saved, of another change)
 		return cmd
 	case apvEditorDoneMsg:
 		return m.onApvEditorDone(msg)
@@ -786,7 +787,7 @@ func (m *Model) onApvEditorDone(msg apvEditorDoneMsg) tea.Cmd {
 		if now, err := os.ReadFile(msg.path); err == nil && string(now) == msg.text {
 			_ = os.Remove(msg.path)
 		} else {
-			m.status = tEditKept.F(l, msg.path)
+			m.sayLeft(tEditKept.F(l, msg.path))
 		}
 		return nil
 	}
@@ -797,13 +798,13 @@ func (m *Model) onApvEditorDone(msg apvEditorDoneMsg) tea.Cmd {
 	}
 	if msg.err != nil {
 		e.path = msg.path
-		m.status = kept.F(l, msg.path)
+		m.sayLeft(kept.F(l, msg.path))
 		return nil
 	}
 	doc, err := readApvDoc(msg.path, e)
 	if err != nil {
 		e.path = msg.path
-		m.status = errText(l, err) + " " + kept.F(l, msg.path)
+		m.sayLeft(errText(l, err) + " " + kept.F(l, msg.path))
 		return nil
 	}
 	if e.left != msg.path { // (an earlier one: this has all of it)

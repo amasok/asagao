@@ -646,6 +646,7 @@ func TestDeskEditorConcurrentChange(t *testing.T) {
 		}
 	}
 	h.key("e")
+	leftIsSaid(t, h)
 	if !strings.HasPrefix(h.m.status, "保存できませんでした (") || !strings.HasSuffix(h.m.status, "。内容は "+leftAt+" に残しました") {
 		t.Errorf("status %q", h.m.status)
 	}

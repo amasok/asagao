@@ -27,6 +27,10 @@ var ErrAmbiguous = errors.New("ambiguous name")
 // the outbox.
 var ErrPushBusy = i18n.Errorf(tPushBusy)
 
+// ErrEnding stops a sync that was about to send while asagao ends (SyncOptions.BeginSend):
+// what waits in the outbox stays there, for the next sync.
+var ErrEnding = i18n.Errorf(tEnding)
+
 // ErrAccountChanged is returned by Push when the logged-in Asana account is not the one
 // the local data belongs to: Asana answers 404 for everything, which must not be taken as
 // deletions.

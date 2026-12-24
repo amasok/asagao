@@ -2,7 +2,8 @@
 // TUI a place to open (Issue #297, openspec/changes/archive/2026-12-19-tui-open design-socket.md and
 // design-name.md): the folder of the TUIs' sockets ($XDG_STATE_HOME/asagao/tui), a socket
 // per TUI (<pid>.sock, or n-<key>.sock and the lock n-<key>.lock for a named TUI), the
-// requests over it (info, open), reading the running TUIs and choosing one.
+// requests over it (info, open; status and quit, quit.go), reading the running TUIs and
+// choosing one.
 //
 // It imports neither the TUI nor the CLI: the CLI joins them (it gives Listen a Deliver that
 // sends the request into the TUI). It is unix only: elsewhere every function refuses.
@@ -76,8 +77,10 @@ var (
 
 // The operations of a request.
 const (
-	OpInfo = "info"
-	OpOpen = "open"
+	OpInfo   = "info"
+	OpOpen   = "open"
+	OpStatus = "status" // answered with a Status
+	OpQuit   = "quit"   // answered with a QuitAnswer
 )
 
 // The states an open is answered with.
@@ -95,7 +98,8 @@ const (
 	ErrOff        = "off"
 )
 
-// Request is one request over a TUI's socket: info, or open with where to open.
+// Request is one request over a TUI's socket: info, open with where to open, status, or quit
+// with until when.
 type Request struct {
 	V        int    `json:"v"`
 	Op       string `json:"op"`
@@ -109,6 +113,26 @@ type Request struct {
 	// no unknown field): they are left out when not set.
 	Approvals     bool   `json:"approvals,omitempty"`
 	ApprovalsLane string `json:"approvals_lane,omitempty"`
+	// Until (Unix milliseconds, quit's only) is when the caller stops waiting for the answer:
+	// past it, the TUI does not end for this request.
+	Until int64 `json:"until,omitempty"`
+}
+
+// known reports whether req, received at now, is a request this TUI takes.
+func (req Request) known(now time.Time) bool {
+	if req.V != 1 {
+		return false
+	}
+	switch req.Op {
+	case OpInfo, OpOpen:
+		return req.Until == 0
+	case OpStatus:
+		return req == Request{V: 1, Op: OpStatus}
+	case OpQuit:
+		return req.Until > 0 && req.Until <= now.Add(QuitFuture).UnixMilli() &&
+			req == Request{V: 1, Op: OpQuit, Until: req.Until}
+	}
+	return false
 }
 
 // Info is what a TUI says of itself (design-socket.md 2.3).

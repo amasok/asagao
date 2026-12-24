@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -14,6 +15,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/agentchat"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/oneline"
+	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
@@ -47,9 +49,10 @@ type proposalsScreen struct {
 	fullOffset int
 }
 
-// proposalsAppliedMsg is what Apply did for the screen opened at seq.
+// proposalsAppliedMsg is what Apply did with in for the screen opened at seq.
 type proposalsAppliedMsg struct {
 	seq int
+	in  app.ApplyInput
 	res app.ApplyResult
 	err error
 }
@@ -114,6 +117,84 @@ type proposalTurn struct {
 // rewritten are the names and texts of a turn's proposals written again, by number.
 type rewritten struct {
 	names, bodies map[int]string
+	// What tells whether one would be lost if asagao ended (unmade): as the answer wrote it,
+	// as it was last made, and whether it was taken off the screen since it was written (d).
+	was, made map[int]proposalWords
+	dropped   map[int]bool
+}
+
+// proposalWords is a proposal's name and text, as they are written again.
+type proposalWords struct{ name, body string }
+
+// fixed notes that st was just written again.
+func (w rewritten) fixed(st app.ProposalState) {
+	delete(w.dropped, st.N)
+	if body, err := app.CheckBody(st.Kind, strings.TrimSpace(termsafe.String(st.Text))); err == nil {
+		was := proposalWords{body: body}
+		if st.Kind != agentchat.KindMemo {
+			was.name = agentchat.Name(desk.OneLine(st.Name))
+		}
+		w.was[st.N] = was
+	}
+}
+
+// madeWith notes that proposal n was made with what in says (a proposal not written again
+// is not in it: harmless).
+func (w rewritten) madeWith(in app.ApplyInput, n int) {
+	w.made[n] = proposalWords{name: in.Names[n], body: in.Bodies[n]}
+}
+
+// unmade reports whether one written again is neither made as it is now, nor back to what
+// the answer wrote, nor taken off the screen.
+func (w rewritten) unmade() bool {
+	for _, of := range []map[int]string{w.names, w.bodies} {
+		for n := range of {
+			now := proposalWords{name: w.names[n], body: w.bodies[n]}
+			if made, ok := w.made[n]; w.dropped[n] || ok && now == made || now == w.was[n] {
+				continue
+			}
+			return true
+		}
+	}
+	return false
+}
+
+// forgetRewritten forgets what was written again for the proposals of conversation chat,
+// which is gone.
+func (m *Model) forgetRewritten(chat string) {
+	maps.DeleteFunc(m.rewritten, func(k proposalTurn, _ rewritten) bool { return k.chat == chat })
+}
+
+// chatsGoneMsg are the conversations of m.rewritten that are gone.
+type chatsGoneMsg struct{ chats []string }
+
+// findChatsGone looks, at each deskTick, whether the conversations of the proposals written
+// again are still there: another process may have deleted one, and deleting one does not
+// raise the desk's revision. Nothing is read when none was written again.
+func (m *Model) findChatsGone() tea.Cmd {
+	ids := map[string]bool{}
+	for k, w := range m.rewritten {
+		if len(w.names)+len(w.bodies) > 0 { // (else its screen was only opened)
+			ids[k.chat] = true
+		}
+	}
+	if len(ids) == 0 || m.deps.App == nil {
+		return nil
+	}
+	chats, ctx := m.deps.App.AgentChats(m.deps.Now), m.ctx
+	return m.background(func() tea.Msg {
+		there, err := chats.List(ctx, readmodel.AgentChatFilter{})
+		if err != nil {
+			return nil // (looked at again at the next tick)
+		}
+		for _, ch := range there {
+			delete(ids, ch.ID)
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		return chatsGoneMsg{chats: slices.Collect(maps.Keys(ids))}
+	})
 }
 
 // rewrittenOf is what was written again for turn of chat. It stays until asagao closes
@@ -122,7 +203,8 @@ func (m *Model) rewrittenOf(chat string, turn int) rewritten {
 	k := proposalTurn{chat: chat, turn: turn}
 	w, ok := m.rewritten[k]
 	if !ok {
-		w = rewritten{names: map[int]string{}, bodies: map[int]string{}}
+		w = rewritten{names: map[int]string{}, bodies: map[int]string{}, was: map[int]proposalWords{},
+			made: map[int]proposalWords{}, dropped: map[int]bool{}}
 		if m.rewritten == nil {
 			m.rewritten = map[proposalTurn]rewritten{}
 		}
@@ -310,7 +392,7 @@ func (m *Model) applyProposals(picked []app.ProposalState) tea.Cmd {
 	ctx, seq := m.ctx, v.seq
 	return func() tea.Msg {
 		res, err := ps.Apply(ctx, in)
-		return proposalsAppliedMsg{seq: seq, res: res, err: err}
+		return proposalsAppliedMsg{seq: seq, in: in, res: res, err: err}
 	}
 }
 
@@ -319,12 +401,26 @@ func (m *Model) updateProposals(msg tea.Msg) (tea.Cmd, bool) {
 		m.onProposalEditor(e)
 		return nil, true
 	}
+	if gone, ok := msg.(chatsGoneMsg); ok {
+		for _, id := range gone.chats {
+			m.forgetRewritten(id)
+		}
+		return nil, true
+	}
 	done, ok := msg.(proposalsAppliedMsg)
 	if !ok {
 		return nil, false
 	}
+	if w, ok := m.rewritten[proposalTurn{chat: done.in.Chat, turn: done.in.Turn}]; ok { // (closed meanwhile too)
+		for _, mk := range done.res.Made {
+			w.madeWith(done.in, mk.N)
+		}
+	}
 	if !m.showing(overlayProposals) || done.seq != m.proposals.seq || !m.proposals.applying {
 		// (closed meanwhile: what was made still shows on the local screens)
+		if done.seq == m.proposals.seq {
+			m.proposals.applying = false // (over, for busyNow)
+		}
 		if done.err == nil && len(done.res.Made) > 0 {
 			return m.reloadShown(), true
 		}

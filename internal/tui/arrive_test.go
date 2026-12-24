@@ -365,11 +365,14 @@ func TestArriveComposingTable(t *testing.T) {
 		if got := h.m.composing(); got != want {
 			t.Errorf("overlay %d: composing %v", k, got)
 		}
+		if h.m.unsaved() { // (a screen by itself has nothing that ending loses; asagao quit)
+			t.Errorf("overlay %d: unsaved", k)
+		}
 	}
 	h.m.overlay = overlayNone
 	for k := promptNone + 1; k < promptEnd; k++ {
 		h.m.prompt.mode = k
-		if !h.m.composing() {
+		if !h.m.composing() || !h.m.unsaved() {
 			t.Errorf("prompt %d is not being written", k)
 		}
 	}

@@ -29,6 +29,9 @@ type Options struct {
 	Deliver   Deliver
 	Lock      *NameLock
 	OnEvent   func(Event)
+	Version   string
+	Activity  func() string
+	Quit      func(*QuitAsk)
 }
 
 type Listener struct{}
@@ -41,4 +44,11 @@ func List(string, string) ([]Running, error) { return nil, i18n.Errorf(tNotUnix)
 func Send(Running, Request) Kind             { return KindNotRunning }
 func SendNamed(string, string, string, Request) (Outcome, error) {
 	return Outcome{}, i18n.Errorf(tNotUnix)
+}
+
+func ListStatus(string, string) ([]Listed, error)       { return nil, i18n.Errorf(tNotUnix) }
+func ListQuit(string, string) ([]Running, []int, error) { return nil, nil, i18n.Errorf(tNotUnix) }
+func Quit(Running) QuitOutcome                          { return QuitOutcome{State: StateNotRunning} }
+func QuitNamed(string, string, string) (QuitOutcome, error) {
+	return QuitOutcome{}, i18n.Errorf(tNotUnix)
 }

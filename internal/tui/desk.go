@@ -106,16 +106,16 @@ func (m *Model) deskTick() tea.Cmd {
 	if m.deps.DeskPoll <= 0 {
 		return nil
 	}
-	return tea.Tick(m.deps.DeskPoll, func(time.Time) tea.Msg { return deskTickMsg{} })
+	return m.background(tea.Tick(m.deps.DeskPoll, func(time.Time) tea.Msg { return deskTickMsg{} }))
 }
 
 // readRevs reads the desk's revision and Asana's cache's, in one statement.
 func (m *Model) readRevs() tea.Cmd {
 	st := m.deps.App
-	return func() tea.Msg {
+	return m.background(func() tea.Msg {
 		revs, err := st.Query().Revs(m.ctx)
 		return revsMsg{revs: revs, err: err}
-	}
+	})
 }
 
 // settleDesk puts the desk right after a sync (app.Desk.Settle): check is the syncer when
@@ -142,7 +142,7 @@ func (m *Model) updateDesk(msg tea.Msg) (tea.Cmd, bool) {
 		m.expireDeskNotice()
 		// (the approvals an agent queued meanwhile are counted too: approval.go; and the
 		// agents that watch and what was asked them: askwatch.go)
-		return tea.Batch(m.readRevs(), m.loadApprovals(), m.readAgents(), m.deskTick()), true
+		return tea.Batch(m.readRevs(), m.background(m.loadApprovals()), m.background(m.readAgents()), m.findChatsGone(), m.deskTick()), true
 	case revsMsg:
 		return m.onRevs(msg), true
 	case deskTargetMsg:

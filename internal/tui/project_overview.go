@@ -55,13 +55,13 @@ func (m *Model) loadOverview(project string, fetch bool) tea.Cmd {
 	if !fetch || syncer == nil {
 		return cached
 	}
-	return tea.Batch(cached, func() tea.Msg {
+	return tea.Batch(cached, m.background(func() tea.Msg {
 		_ = syncer.FetchStatusUpdates(m.ctx, project)
 		err := syncer.FetchProjectOverview(m.ctx, project)
 		msg := load()
 		msg.fetchErr = err
 		return msg
-	})
+	}))
 }
 
 func (m *Model) handleOverviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -323,17 +323,17 @@ func (m *Model) editProject() tea.Cmd {
 
 func (m *Model) applyProjectEdit(msg projectEditDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.status = tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err))
+		m.sayLeft(tEditEditorLeft.F(m.lang, msg.path, i18n.Message(m.lang, msg.err)))
 		return nil
 	}
 	data, err := os.ReadFile(msg.path)
 	if err != nil {
-		m.status = err.Error()
+		m.sayLeft(err.Error())
 		return nil
 	}
 	doc, err := parseProjectDoc(string(data))
 	if err != nil {
-		m.status = tDocUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path)
+		m.sayLeft(tDocUnreadable.F(m.lang, i18n.Message(m.lang, err), msg.path))
 		return nil
 	}
 	in := doc.input(msg.original)
@@ -351,7 +351,7 @@ func (m *Model) applyProjectEdit(msg projectEditDoneMsg) tea.Cmd {
 		}
 		if err != nil {
 			err = fieldMessage(l, err)
-			return projectEditedMsg{project: gid, err: i18n.Errorf(tProjectEditKept, err, path)}
+			return projectEditedMsg{project: gid, err: &leftError{i18n.Errorf(tProjectEditKept, err, path)}}
 		}
 		os.Remove(path)
 		return projectEditedMsg{project: gid, status: tProjectChanged.In(l)}
@@ -396,7 +396,7 @@ func (m *Model) updateOverview(msg tea.Msg) (tea.Cmd, bool) {
 		return m.applyProjectEdit(msg), true
 	case projectEditedMsg:
 		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.sayErr(tWriteError.F(m.lang, i18n.Message(m.lang, msg.err)), msg.err)
 			return nil, true
 		}
 		m.status = msg.status

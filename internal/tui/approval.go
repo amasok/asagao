@@ -364,10 +364,10 @@ func (m *Model) updateApprovals(msg tea.Msg) (tea.Cmd, bool) {
 		v.changes, v.loadedAt = msg.changes, m.deps.Now()
 		v.readAt = m.deps.Now().Local().Format("01/02 15:04")
 		if m.status == tApvReading.In(m.lang) {
-			m.status = strings.TrimSpace(m.leftNote())
+			m.sayNoting("")
 		}
 		if msg.err != nil {
-			m.status = tApvError.F(m.lang, m.apvErrText(msg.err)) + m.leftNote()
+			m.sayNoting(tApvError.F(m.lang, m.apvErrText(msg.err)))
 		}
 		if then := v.then; then != "" && msg.err == nil { // e or x pressed on the list
 			v.then = ""

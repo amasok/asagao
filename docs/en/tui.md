@@ -134,19 +134,48 @@ What was held while something was being written (an editor too) is asked about o
 - For a second after it opened, the keys that decide (`a`, `enter`, `d`, `x`, `e`, `y`, `space`) are not taken.
 - When it is not awaiting approval (approved, discarded, other data), the cursor stays at the top, and it says "Approval apv_k3m9… is not awaiting approval".
 
+### Ending it from outside
+
+`asagao quit` ends a running TUI from outside (its arguments, output and exit codes are in [CLI](cli.md#asagao-quit)): to start again the TUIs left open after a new version was installed, for one.
+
+```sh
+asagao open --list               # see the versions and the states (idle, writing, busy)
+asagao quit --lane prj-security  # end that TUI, only when nothing would be lost
+```
+
+The TUI ends as `q` does only when none of these holds. When one does, it goes on running with its screen and what is being written unchanged, and it does not end later either.
+
+- **Something is being written** (`writing`): what ending it would lose. An input on the bottom line, a search being typed, a chooser, a y/n question, an editor, the passkeys' screen and marks count, and so do these:
+  - A proposal changed with `e` and not made with that text yet (even after leaving the proposals' screen), and what was chosen on that screen
+  - Marks on approvals, and the approvals being gone through one after another
+  - A place that arrived from outside and was not opened yet (`↪`)
+  - Text, or a file's place, that only the bottom line shows because saving failed (until the next key)
+  - A question whose answer could not be saved
+- **Something is under way** (`busy`): a local write, a sending to Asana or GitHub, a question to the `[agent]` agent. The background sync while it only fetches, and waiting for a watching agent's answer, do not count (the answer shows in the TUI opened next).
+- **A key was just pressed** (`recent_input`): within 2 seconds of the last key or click. So are the 2 seconds after coming back from an editor or the full-screen images. While the full-screen images run, the TUI cannot answer, and stays too (`not_answering`).
+
+Once it decided to end, the background sync starts sending nothing more. The changes waiting to be sent stay, and the next sync sends them.
+
+When it ended at a request from outside, the terminal says so in one line, back in the shell. It did not crash.
+
+```
+Ended at a request from outside (asagao quit)
+```
+
 ### The socket and its safety
 
 - The TUI puts its socket (0600) in a folder only the user may use (`~/.local/state/asagao/tui/`, 0700), and takes requests only from the same OS user's processes. A TUI of other data (an asagao of another `XDG_DATA_HOME`) is not handed anything.
 - The TUI checks the values it receives again, and refuses those of the wrong form (control characters, values over 256 bytes and so on) without showing anything. What the bottom line shows has its control characters removed and is cut to 24 columns.
 - Past 10 `open`s in a minute, it refuses.
-- To take none, turn it off in the settings (`asagao open` ends with exit code 2):
+- `asagao quit` comes through the same socket. Only the same OS user's processes can ask, and all they can do is end a TUI that has nothing to lose. The answers never hold what is being written.
+- To take none, turn it off in the settings (`asagao open` and `asagao quit` end with exit code 2; `asagao open --list` still shows the TUI):
 
 ```toml
 [ui]
 remote_open = false   # true by default
 ```
 
-- On Windows and systems where the socket's other end cannot be checked, the TUI does not listen, and `asagao open` ends with exit code 3. Starting with `--lane` is refused.
+- On Windows and systems where the socket's other end cannot be checked, the TUI does not listen, and `asagao open` and `asagao quit` end with exit code 3. Starting with `--lane` is refused.
 
 ## Screen layout
 
@@ -1919,7 +1948,7 @@ theme = "auto"       # auto (follow the terminal's background) / dark / light
 keymap = "verbs"     # which keys: verbs (the current ones) / classic (the old ones, until v0.22.0)
 accent = "#7aa2f7"   # the accent color (the default purple and pink when left out)
 language = "auto"    # the display language: auto (follow the locale) / ja / en ([Display language](setup.md#display-language))
-remote_open = true   # take places to open from asagao open ([Handing the running TUI a place to open](#handing-the-running-tui-a-place-to-open))
+remote_open = true   # take places to open from asagao open, and requests to end from asagao quit ([Handing the running TUI a place to open](#handing-the-running-tui-a-place-to-open))
 
 [keys]               # change direct keys (check the action names with `asagao keys`)
 complete = "ctrl+x"
