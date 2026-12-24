@@ -99,7 +99,6 @@ type (
 		excluded int
 		restored int    // (changes put back)
 		added    int    // (changes added)
-		dropped  bool   // (a field left out, or back at the agent's value, in the table)
 		left     string // the editor's file of the draft saved (apvEdit.left)
 		err      error
 	}
@@ -153,7 +152,7 @@ func (msg apvChangedMsg) handle(m *Model) tea.Cmd {
 		return cmd
 	case msg.err != nil:
 		var re *approval.ReselectError
-		if v.edit != nil && errors.As(msg.err, &re) { // marked on the draft, kept
+		if v.edit != nil && errors.As(msg.err, &re) && re.Seq == v.edit.seq { // marked on its draft, kept
 			v.edit.reselect = re.Fields
 		}
 		m.status = tApvError.F(l, errText(l, msg.err))

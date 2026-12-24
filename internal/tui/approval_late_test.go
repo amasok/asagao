@@ -161,7 +161,6 @@ func TestApprovalLateAnswersLeaveTheOther(t *testing.T) {
 		"taken out": {excluded: 1},
 		"put back":  {restored: 1},
 		"added":     {added: 1},
-		"dropped":   {dropped: true},
 		"saved":     {},
 	} {
 		for _, where := range []string{"typing", "listed"} {
@@ -194,6 +193,23 @@ func TestApprovalLateAnswersLeaveTheOther(t *testing.T) {
 				h.stillTyping(st, v)
 			})
 		}
+	}
+}
+
+// A field to choose again is marked only on the draft of the change it is of.
+func TestApprovalReselectMarksItsChange(t *testing.T) {
+	_, h := lateHarness(t)
+	v := h.typeInOther()
+	refused := func(seq int) apvChangedMsg {
+		return apvChangedMsg{id: v.id, err: &approval.ReselectError{Seq: seq, Fields: []string{"name"}}}
+	}
+	h.send(refused(v.edit.seq + 1))
+	if len(v.edit.reselect) != 0 {
+		t.Errorf("marked on another change's draft: %v", v.edit.reselect)
+	}
+	h.send(refused(v.edit.seq))
+	if len(v.edit.reselect) != 1 {
+		t.Errorf("not marked on its own: %v", v.edit.reselect)
 	}
 }
 

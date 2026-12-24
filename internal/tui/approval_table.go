@@ -649,7 +649,7 @@ func (m *Model) leaveOut(v *approvalView, row tableRow) tea.Cmd {
 	apv, shown := m.approvals(), app.ShownOf(v.sc)
 	return func() tea.Msg {
 		changed, err := apv.EditEntry(m.ctx, shown, ch)
-		return apvChangedMsg{id: shown.ID, changed: changed, dropped: true, err: err}
+		return apvChangedMsg{id: shown.ID, changed: changed, err: err}
 	}
 }
 
