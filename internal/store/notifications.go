@@ -77,7 +77,7 @@ func (s *Store) SetInboxWriteForbidden(ctx context.Context, forbidden bool) erro
 // (and entry also, which may be), restoring the read state from before each: Asana refuses
 // them all (no notifications:write scope). It returns how many were dropped.
 func (s *Store) DropNotificationMarks(ctx context.Context, also int64) (int, error) {
-	return s.dropMarks(ctx, "state <> 'sending' OR id = ?", also)
+	return s.dropMarks(ctx, stateSQL("state", outbox.NotSending)+" OR id = ?", also)
 }
 
 // DropNotificationMark removes queued read / unread change id alone (a send of it alone,
@@ -174,7 +174,7 @@ func notificationTarget(objs []model.WorkRef) model.WorkRef {
 // reapplyNotificationMarks keeps unsent read / unread changes after a sync replaced the
 // notifications.
 func reapplyNotificationMarks(ctx context.Context, tx *sql.Tx) error {
-	ops, err := opsTx(ctx, tx, "SELECT id FROM outbox WHERE kind = ? AND state NOT IN ('failed', 'sent') ORDER BY id", OpMarkNotification)
+	ops, err := opsTx(ctx, tx, "SELECT id FROM outbox WHERE kind = ? AND "+stateSQL("state", outbox.Reapplied)+" ORDER BY id", OpMarkNotification)
 	if err != nil {
 		return err
 	}
@@ -200,7 +200,7 @@ type NotificationFilter = readmodel.NotificationFilter
 func (s *Store) ListNotifications(ctx context.Context, f NotificationFilter) ([]Notification, error) {
 	q := `SELECT n.gid, n.workspace_gid, n.is_read, n.created_at, n.actor_gid, n.actor_name, n.subtype, n.text,
 		n.target_gid, n.target_type, COALESCE(t.name, n.target_name), t.gid IS NOT NULL,
-		EXISTS (SELECT 1 FROM outbox o WHERE o.kind = ? AND o.task_gid = n.gid AND o.state NOT IN ('failed', 'sent'))
+		EXISTS (SELECT 1 FROM outbox o WHERE o.kind = ? AND o.task_gid = n.gid AND ` + stateSQL("o.state", outbox.Reapplied) + `)
 		FROM notifications n LEFT JOIN tasks t ON n.target_type = 'task' AND t.gid = n.target_gid`
 	args := []any{OpMarkNotification}
 	if f.UnreadOnly {
@@ -365,7 +365,7 @@ func (s *Store) PendingNotificationMarks(ctx context.Context, op Op, limit int) 
 	}
 	first := map[string]int64{} // the oldest entry of each notification goes first
 	for _, o := range ops {
-		if _, ok := first[o.TaskGID]; !ok && o.State != OpFailed && o.State != outbox.StateSent {
+		if _, ok := first[o.TaskGID]; !ok && outbox.Reapplied.Has(o.State) {
 			first[o.TaskGID] = o.ID
 		}
 	}

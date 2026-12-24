@@ -389,9 +389,9 @@ func (m *Model) openAssigneeFilterPicker() tea.Cmd {
 		return nil
 	}
 	st, ctx := m.deps.App, m.ctx
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		return loadAssigneeFilter(ctx, st.Query())
-	}
+	})
 }
 
 func loadAssigneeFilter(ctx context.Context, q interface {
@@ -479,7 +479,7 @@ func (m *Model) pickAssigneeFilter(p *picker, item pickerItem) tea.Cmd {
 func (m *Model) updateNarrow(msg tea.Msg) (tea.Cmd, bool) {
 	if msg, ok := msg.(assigneeFilterMsg); ok {
 		if msg.err != nil {
-			m.status = tAssigneeFilterError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tAssigneeFilterError.F(m.lang, errText(m.lang, msg.err))
 		} else {
 			m.showAssigneeFilterPicker(msg)
 		}

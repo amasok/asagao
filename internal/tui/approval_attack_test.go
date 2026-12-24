@@ -21,7 +21,7 @@ const tuiApvID2 = "apv_bbbbbbbbbbbbbbbbbbbb"
 // Only the approvals sealed and awaiting, held or failed may be chosen.
 func TestApprovalAttackChoosable(t *testing.T) {
 	for _, c := range []struct {
-		state  string
+		state  approval.State
 		sealed bool
 		want   bool
 	}{
@@ -33,7 +33,7 @@ func TestApprovalAttackChoosable(t *testing.T) {
 		{approval.StateDone, true, false},
 		{approval.StateDiscarded, true, false},
 	} {
-		if got := choosable(readmodel.ApprovalItem{State: c.state, Sealed: c.sealed}); got != c.want {
+		if got := (readmodel.ApprovalItem{State: c.state, Sealed: c.sealed}).Choosable(); got != c.want {
 			t.Errorf("choosable(%s, sealed=%v) = %v", c.state, c.sealed, got)
 		}
 	}
@@ -65,8 +65,8 @@ func audit0(id string) context.Context {
 
 // A held or failed approval can be chosen and shown again; a done one cannot.
 func TestApprovalAttackHeldCanBeShownAgain(t *testing.T) {
-	for _, state := range []string{approval.StateHeld, approval.StateFailed} {
-		t.Run(state, func(t *testing.T) {
+	for _, state := range []approval.State{approval.StateHeld, approval.StateFailed} {
+		t.Run(string(state), func(t *testing.T) {
 			st := fixtureStore(t)
 			agentCall(t, st, tuiApvID, func(ctx context.Context) error {
 				return st.UpdateTaskLocal(ctx, "t1", map[string]any{"due_on": "2026-12-24"}, testNow)
@@ -176,7 +176,7 @@ func TestApprovalAttackApproveAfterDiscardedElsewhere(t *testing.T) {
 	goOnline(h.m, syncer)
 	h.openApprovals()
 	h.key("enter")
-	if h.m.apv.screen == nil || h.m.apv.screen.loading {
+	if h.m.apv.screen == nil || h.m.apv.screen.phase == apvLoading {
 		t.Fatal("not shown")
 	}
 	if err := st.DiscardApproval(context.Background(), tuiApvID, testNow, false); err != nil {
@@ -263,7 +263,7 @@ func TestApprovalAttackListMark(t *testing.T) {
 }
 
 // setApprovalState approves id (as the user does, offline) and holds or fails it as asked.
-func setApprovalState(m *Model, st *store.Store, id, state string) error {
+func setApprovalState(m *Model, st *store.Store, id string, state approval.State) error {
 	apv := m.approvals()
 	sc, err := apv.Prepare(m.ctx, id)
 	if err != nil {

@@ -495,7 +495,7 @@ func (m *Model) updateWriteWindow(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case writeEditorReadyMsg:
 		if msg.err != nil {
-			m.status = tEditStartError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tEditStartError.F(m.lang, errText(m.lang, msg.err))
 			return m.backToWindow(msg.w), true
 		}
 		return m.runEditor(msg.w.path, func(err error) tea.Msg { return writeEditorDoneMsg{w: msg.w, err: err} }), true
@@ -670,12 +670,12 @@ func (m *Model) backToWindow(w writeEditor) tea.Cmd {
 func (m *Model) applyWriteEditor(msg writeEditorDoneMsg) tea.Cmd {
 	w := msg.w
 	if msg.err != nil {
-		m.sayLeft(tEditEditorLeft.F(m.lang, w.path, i18n.Message(m.lang, msg.err)))
+		m.sayLeft(tEditEditorLeft.F(m.lang, w.path, errText(m.lang, msg.err)))
 		return m.backToWindow(w)
 	}
 	data, err := os.ReadFile(w.path)
 	if err != nil {
-		m.sayLeft(err.Error())
+		m.sayLeft(errText(m.lang, err))
 		return m.backToWindow(w)
 	}
 	m.prompt = w.state
@@ -697,7 +697,7 @@ func (m *Model) applyWriteEditor(msg writeEditorDoneMsg) tea.Cmd {
 	}
 	doc, err := parseTaskDoc(string(data)) // (without a name it is not read: the file is kept)
 	if err != nil {
-		why := ansi.Truncate(oneline.String(i18n.Message(m.lang, err)), maxWhy, "…") // (the window cuts the end)
+		why := ansi.Truncate(oneline.String(errText(m.lang, err)), maxWhy, "…") // (the window cuts the end)
 		m.sayLeft(tEditUnreadable.F(m.lang, why, w.path))
 		return m.backToWindow(w)
 	}
@@ -786,7 +786,7 @@ func (m *Model) createFromDoc(w writeEditor, doc taskDoc, plan addPlan) tea.Cmd 
 		}
 		status := plan.done + termsafe.String(doc.Name)
 		if err != nil { // made, but not all of it
-			status += " (" + termsafe.String(i18n.Message(m.lang, err)) + ")"
+			status += " (" + errText(m.lang, err) + ")"
 		}
 		wrote = wrote.made(gid)
 		if plan.keep {

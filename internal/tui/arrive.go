@@ -368,6 +368,7 @@ func (m *Model) openHeld() tea.Cmd {
 func (m *Model) moveTo(a *arrival, byKey bool) tea.Cmd {
 	now := m.deps.Now()
 	m.arrive.movedAt, m.arrive.settleUntil = now, now.Add(arriveSettle)
+	m.asked.seq++ // (what was asked where the user was opens nothing here)
 	if m.showing(overlayWaiting) {
 		m.forgetPreviews()
 		m.apv.screen, m.apv.queue = nil, nil

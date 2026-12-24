@@ -311,32 +311,6 @@ func KeyConflicts(l i18n.Lang, bindings map[string][]string) []string {
 	return out
 }
 
-// available returns the actions usable right now, in the order of actionTable.
-func (m *Model) available() []action {
-	ctx := m.keyContext()
-	hasTask := m.actionTask() != nil
-	hasMarked := len(m.markedTasks()) > 0
-	activity := m.deskListActions()
-	local := m.localFocused()
-	var out []action
-	for _, a := range m.withBindings(m.actions()) {
-		if local && localVerbs[a.id] { // (what the ⌂ tab has selected: localVerb)
-			out = append(out, a)
-			continue
-		}
-		if activity && !deskActivityAction(a) && !m.anchorListAction(a) {
-			continue
-		}
-		if a.ctx&ctx == 0 || (a.needTask && !hasTask && !(a.bulk && hasMarked) && !(a.noTask != nil && a.noTask(m))) || (a.needProject && m.currentProject() == "") ||
-			(a.needInbox && m.currentScope().kind != scopeInbox) || (a.plan != "" && !m.planOK(a.plan)) ||
-			(a.ready != nil && !a.ready(m)) || m.deskHides(a, hasMarked) || m.githubHides(a, hasMarked) || m.linkHides(a) || m.inboxHides(a) {
-			continue
-		}
-		out = append(out, a)
-	}
-	return out
-}
-
 // deskListActions reports whether only what suits a list of the desk (手元の動き, 進み具合, …)
 // is offered. A task opened from one is a task like the others.
 func (m *Model) deskListActions() bool {

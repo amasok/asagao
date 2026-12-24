@@ -264,7 +264,7 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	// A call whose writes wait for approval: its summary and fingerprint from what it
 	// holds now (approvals.go).
 	if d, ok := approval.QueueFrom(ctx); ok {
-		if err := finishQueueTx(ctx, tx, d.ID); err != nil {
+		if err := finishQueueTx(ctx, tx, d.ID()); err != nil {
 			tx.Rollback()
 			return err
 		}

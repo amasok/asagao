@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/domain/rich"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/richtext"
 )
@@ -87,7 +86,7 @@ func (m *Model) viewImagesOf(d *readmodel.TaskDetail) tea.Cmd {
 		for _, gid := range images {
 			p, err := syncer.DownloadAttachment(m.ctx, taskGID, gid)
 			if err != nil {
-				errs = append(errs, i18n.Message(l, err))
+				errs = append(errs, errText(l, err))
 				continue
 			}
 			if _, err := os.Stat(p); err == nil {
@@ -106,13 +105,13 @@ func (m *Model) onImagesReady(msg imagesReadyMsg) tea.Cmd {
 	if len(msg.paths) == 0 {
 		m.status = tImgFetchFailed.In(m.lang)
 		if msg.err != nil {
-			m.status += ": " + msg.err.Error()
+			m.status += ": " + errText(m.lang, msg.err)
 		}
 		return nil
 	}
 	m.status = ""
 	if msg.err != nil {
-		m.status = tImgSomeFailed.F(m.lang, msg.err.Error())
+		m.status = tImgSomeFailed.F(m.lang, errText(m.lang, msg.err))
 	}
 	cmd := m.deps.ViewImages(msg.paths)
 	m.arrive.imagesOpen = cmd != nil // (until ImagesClosed)

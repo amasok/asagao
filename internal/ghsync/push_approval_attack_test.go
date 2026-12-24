@@ -95,7 +95,7 @@ func (e *apvEnv) approve(t *testing.T, id string) readmodel.ApprovalScreen {
 	return sc
 }
 
-func (e *apvEnv) state(t *testing.T, id string) (string, string) {
+func (e *apvEnv) state(t *testing.T, id string) (approval.State, string) {
 	t.Helper()
 	rec, err := e.st.GetApprovalRecord(context.Background(), id)
 	if err != nil {

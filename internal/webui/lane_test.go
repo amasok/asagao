@@ -18,9 +18,7 @@ import (
 func (e *webEnv) queueLane(id, lane, due string) {
 	e.t.Helper()
 	ctx := audit.WithWho(context.Background(), audit.Who{By: "mcp:claude", Tool: "update_task"})
-	d := approval.Queue(id, "mcp:claude", "update_task")
-	d.Lane = lane
-	ctx = approval.WithDecision(ctx, d)
+	ctx = approval.WithDecision(ctx, approval.Queue(id, "mcp:claude", "update_task").WithLane(lane))
 	if err := e.st.UpdateTaskLocal(ctx, "t1", map[string]any{"due_on": due}, e.clock.Now()); err != nil {
 		e.t.Fatal(err)
 	}

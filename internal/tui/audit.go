@@ -41,7 +41,7 @@ func (n *auditNotes) take(l i18n.Lang) string {
 	if n.pending == nil {
 		return ""
 	}
-	msg := i18n.Message(l, n.pending)
+	msg := errText(l, n.pending)
 	n.pending = nil
 	now := n.now()
 	if t, ok := n.told[msg]; ok && now.Sub(t) < auditTellEvery {

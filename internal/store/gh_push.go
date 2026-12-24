@@ -79,7 +79,7 @@ func (s *Store) SettleGitHubField(ctx context.Context, id int64, value any, now 
 // attempt is taken back.
 func (s *Store) ReleaseGitHubOp(ctx context.Context, id int64) error {
 	_, err := s.exec(ctx, `UPDATE outbox SET state = 'pending', attempts = max(0, attempts - 1)
-		WHERE id = ? AND state = 'sending' AND place = 'github'`, id)
+		WHERE id = ? AND `+stateSQL("state", outbox.StateSet{OpSending})+` AND place = 'github'`, id)
 	return err
 }
 

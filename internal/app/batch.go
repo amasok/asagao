@@ -362,9 +362,9 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 	}
 	d, queue := approval.QueueFrom(ctx)
 	if queue {
-		d.Building, d.Rationale = true, reason
+		d = d.ForBatch(reason)
 		ctx = approval.WithDecision(ctx, d)
-		res.ApprovalID, res.ReasonKept = d.ID, reason != ""
+		res.ApprovalID, res.ReasonKept = d.ID(), reason != ""
 	}
 	made := map[string]string{} // ref → gid
 	inputs := make([][]int, 0, len(steps))
@@ -372,7 +372,7 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 	for i, s := range steps {
 		var before map[int]string
 		if queue {
-			if before, err = b.Store.ApprovalSeqs(ctx, d.ID); err != nil {
+			if before, err = b.Store.ApprovalSeqs(ctx, d.ID()); err != nil {
 				return res, b.refused(ctx, &res, steps, i, d, queue, err)
 			}
 		}
@@ -386,7 +386,7 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 		}
 		wr := BatchWriteResult{N: s.n, Op: s.w.Op, Ref: s.w.Ref, Group: s.w.Group, GID: g, Seqs: []int{}}
 		if queue {
-			after, err := b.Store.ApprovalSeqs(ctx, d.ID)
+			after, err := b.Store.ApprovalSeqs(ctx, d.ID())
 			if err != nil {
 				return res, b.refused(ctx, &res, steps, i, d, queue, err)
 			}
@@ -409,13 +409,13 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 		for i, s := range steps {
 			groups[i] = s.w.Group
 		}
-		if err := b.Store.FinishBatch(context.WithoutCancel(ctx), d.ID, inputs, groups...); err != nil {
+		if err := b.Store.FinishBatch(context.WithoutCancel(ctx), d.ID(), inputs, groups...); err != nil {
 			if errors.Is(err, approval.ErrBatchLeft) { // left for the user to discard
 				res.Writes = nil
 				return res, err
 			}
 			if b.Key != nil {
-				_ = b.Key.Revoke(d.ID)
+				_ = b.Key.Revoke(d.ID())
 			}
 			res.ApprovalID, res.ReasonKept = "", false
 			return res, err
@@ -443,7 +443,7 @@ func (b *Batch) refused(ctx context.Context, res *BatchResult, steps []batchStep
 		return be
 	}
 	be.end = batchAbandoned
-	outside, aerr := b.Store.AbandonApproval(context.WithoutCancel(ctx), d.ID)
+	outside, aerr := b.Store.AbandonApproval(context.WithoutCancel(ctx), d.ID())
 	switch {
 	case aerr != nil: // left being built: never approved, taken back once stale
 		be.end = batchStuck
@@ -453,7 +453,7 @@ func (b *Batch) refused(ctx context.Context, res *BatchResult, steps []batchStep
 		res.Outside = outside
 	default:
 		if b.Key != nil {
-			_ = b.Key.Revoke(d.ID)
+			_ = b.Key.Revoke(d.ID())
 		}
 		res.ApprovalID, res.ReasonKept = "", false
 	}

@@ -835,7 +835,7 @@ var ErrFieldConfirm = readmodel.ErrFieldConfirm
 // UnsentCustomFields returns the custom fields of task taskGID that have a change not sent
 // yet (pending, conflicted or being sent), by gid.
 func (s *Store) UnsentCustomFields(ctx context.Context, taskGID string) (map[string]bool, error) {
-	ops, err := opsWhere(ctx, s.db, nil, "kind = ? AND task_gid = ? AND state IN ('pending', 'conflict', 'sending')", OpSetCustomField, taskGID)
+	ops, err := opsWhere(ctx, s.db, nil, "kind = ? AND task_gid = ? AND "+stateSQL("state", outbox.Overlaid), OpSetCustomField, taskGID)
 	if err != nil {
 		return nil, err
 	}
@@ -851,7 +851,7 @@ func (s *Store) UnsentCustomFields(ctx context.Context, taskGID string) (map[str
 
 // fieldUnsent reports whether field fieldGID of task taskGID has a change not sent yet.
 func fieldUnsent(ctx context.Context, tx *sql.Tx, taskGID, fieldGID string) (bool, error) {
-	return anyOpWhere(ctx, tx, fieldIs(fieldGID), "kind = ? AND task_gid = ? AND state IN ('pending', 'conflict', 'sending')", OpSetCustomField, taskGID)
+	return anyOpWhere(ctx, tx, fieldIs(fieldGID), "kind = ? AND task_gid = ? AND "+stateSQL("state", outbox.Overlaid), OpSetCustomField, taskGID)
 }
 
 // FieldValueDisplay is a value of field fieldGID (stored form) as text.
@@ -1129,13 +1129,13 @@ func applyCustomFieldOp(ctx context.Context, tx *sql.Tx, op Op, undo bool) error
 
 // findCustomFieldOp returns the pending or conflicted entry setting field of task.
 func findCustomFieldOp(ctx context.Context, tx *sql.Tx, taskGID, fieldGID string) (*Op, error) {
-	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, "'pending', 'conflict'"), OpSetCustomField, taskGID)
+	where, args := scoped(ctx, "kind = ? AND task_gid = ? AND "+stateIn(ctx, outbox.Foldable), OpSetCustomField, taskGID)
 	return lastOpWhere(ctx, tx, fieldIs(fieldGID), where, args...)
 }
 
 // reapplyCustomFieldOps keeps unsent custom field changes after a pull.
 func reapplyCustomFieldOps(ctx context.Context, tx *sql.Tx, taskGID string) error {
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM outbox WHERE task_gid = ? AND kind = ? AND state NOT IN ('failed', 'sent') ORDER BY id`,
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM outbox WHERE task_gid = ? AND kind = ? AND `+stateSQL("state", outbox.Reapplied)+` ORDER BY id`,
 		taskGID, OpSetCustomField)
 	if err != nil {
 		return err

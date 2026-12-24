@@ -10,7 +10,6 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/domain/task"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -251,7 +250,7 @@ func (m *Model) updateDeps(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case depCandidatesMsg:
 		if msg.err != nil {
-			m.status = tWriteTasksError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tWriteTasksError.F(m.lang, errText(m.lang, msg.err))
 		} else {
 			m.showDependencyTargets(msg)
 		}

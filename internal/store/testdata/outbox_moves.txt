@@ -1,0 +1,237 @@
+# What each function that writes an outbox entry's state does to an entry of every state
+# (outbox_moves_test.go says how to read it). The cells of a line are, in order:
+# pending | sending | conflict | failed | awaiting_approval | sent
+
+## BeginSend
+user, approval: sending sent@ | no | no | no | no | no
+user verify, approval verify: sending | no | no | no | no | no
+gone: no
+
+## CountAttempt
+any: every n=3 last@
+gone: =
+
+## ReleaseNotSent
+any: = | pending n=1 | = | = | = | =
+gone: =
+
+## ReleaseOp
+any: = | pending | = | = | = | =
+gone: =
+
+## MarkOpVerify
+user, approval: +verify +err | pending +verify +err | pending +verify +err | pending +verify +err | pending +verify +err | pending +verify +err
+user verify, approval verify: +err | pending +err | pending +err | pending +err | pending +err | pending +err
+gone: =
+
+## HoldOp
+any: +err | = | = | = | = | =
+gone: =
+
+## ClearVerify
+user, approval: every -err
+user verify, approval verify: every -verify -err
+gone: =
+
+## MarkOpConflict
+any: conflict +conflict | conflict +conflict | +conflict | conflict +conflict | conflict +conflict | conflict +conflict
+gone: =
+
+## MarkOpFailed
+any: failed +err | failed +err | failed +err | +err | failed +err | failed +err
+gone: =
+
+## RecoverInterruptedOps, safe to send again
+any: = | pending | = | = | = | =
+
+## RecoverInterruptedOps, a create
+user, approval: = | pending +verify | = | = | = | =
+user verify, approval verify: = | pending | = | = | = | =
+
+## FitQueuedRichText
+user: = | = | = | pending n=0 -err | = | =
+user verify: = | = | = | pending -verify n=0 -err | = | =
+approval, approval verify: every =
+
+## CompleteOp
+user, user verify: every gone
+approval: sent | sent | sent | sent | sent | =
+approval verify: sent -verify | sent -verify | sent -verify | sent -verify | sent -verify | -verify
+gone: =
+
+## CompleteApprovedOp
+user, user verify: every gone
+approval: sent | sent | sent | sent | sent | =
+approval verify: sent -verify | sent -verify | sent -verify | sent -verify | sent -verify | -verify
+gone: =
+
+## CompleteComment
+user, user verify: every gone
+approval: sent | sent | sent | sent | sent | =
+approval verify: sent -verify | sent -verify | sent -verify | sent -verify | sent -verify | -verify
+gone: =
+
+## CompleteCreate
+user, user verify: every gone
+approval: sent | sent | sent | sent | sent | =
+approval verify: sent -verify | sent -verify | sent -verify | sent -verify | sent -verify | -verify
+gone: =
+
+## CompleteCreate, a move left
+user: kind=move_task n=0 -err | pending kind=move_task n=0 -err | pending kind=move_task n=0 -err | pending kind=move_task n=0 -err | pending kind=move_task n=0 -err | pending kind=move_task n=0 -err
+user verify: kind=move_task -verify n=0 -err | pending kind=move_task -verify n=0 -err | pending kind=move_task -verify n=0 -err | pending kind=move_task -verify n=0 -err | pending kind=move_task -verify n=0 -err | pending kind=move_task -verify n=0 -err
+approval: sent new move_task pending | sent new move_task pending | sent new move_task pending | sent new move_task pending | sent new move_task pending | new move_task pending
+approval verify: sent -verify new move_task pending | sent -verify new move_task pending | sent -verify new move_task pending | sent -verify new move_task pending | sent -verify new move_task pending | -verify new move_task pending
+gone: !not found
+
+## WithdrawStartOn
+any: = | pending | pending | pending | pending | pending
+gone: !not found
+
+## WithdrawStartOn, no start date
+any: = | pending | = | = | = | =
+gone: !not found
+
+## WithdrawMilestone
+any: = | pending | pending | pending | pending | pending
+gone: !not found
+
+## WithdrawMilestone, not one
+any: = | pending | = | = | = | =
+gone: !not found
+
+## WithdrawCreateFields
+any: = | pending | pending | pending | pending | pending
+gone: !not found
+
+## RetryOp
+user: n=0 -err | !sending | pending n=0 -err | pending n=0 -err | pending n=0 -err | pending n=0 -err
+user verify: -verify n=0 -err | !sending | pending -verify n=0 -err | pending -verify n=0 -err | pending -verify n=0 -err | pending -verify n=0 -err
+approval, approval verify: every !the approval's
+gone: !not found
+
+## RetryOp, GitHub's create
+user: +verify n=0 -err | !sending | pending +verify n=0 -err | pending +verify n=0 -err | pending +verify n=0 -err | pending +verify n=0 -err
+user verify: n=0 -err | !sending | pending n=0 -err | pending n=0 -err | pending n=0 -err | pending n=0 -err
+approval, approval verify: every !the approval's
+gone: !not found
+
+## ResolveKeepLocal
+user, user verify: -err -conflict | !sending | pending -err -conflict | pending -err -conflict | pending -err -conflict | pending -err -conflict
+approval, approval verify: every !the approval's
+gone: !not found
+
+## ReplaceOp
+user: n=0 -err -conflict | !sending | pending n=0 -err -conflict | pending n=0 -err -conflict | !not replaced | !not replaced
+user verify: !being verified | !sending | !being verified | !being verified | !being verified | !being verified
+approval, approval verify: every !the approval's
+gone: !changed
+
+## DiscardOp
+user, user verify: gone | !sending | gone | gone | gone | gone
+approval, approval verify: every !the approval's
+gone: !not found
+
+## UpdateTaskLocal, folded
+user, user verify: = | new update_task pending | = | new update_task pending | new update_task pending | new update_task pending
+approval, approval verify: every new update_task pending
+gone: new update_task pending
+
+## UpdateTaskLocal, the conflicting field as it was
+user, user verify: -conflict | new update_task pending | pending -conflict | new update_task pending | new update_task pending | new update_task pending
+approval, approval verify: new update_task pending | new update_task pending | new update_task pending | new update_task pending | = | new update_task pending
+gone: new update_task pending
+
+## UpdateTaskLocal, another field
+user, user verify: = | new update_task pending | = | new update_task pending | new update_task pending | new update_task pending
+approval, approval verify: every new update_task pending
+gone: new update_task pending
+
+## QueueGitHubFields
+user, user verify: n=0 | new github.set_field pending | n=0 | pending n=0 -err | n=0 | n=0
+approval, approval verify: every new github.set_field pending
+gone: !the item is no longer in the project (sync, then try again)
+
+## BeginGitHubSend
+user, approval: sending n=3 sent@ last@ | no | no | no | no | no
+user verify, approval verify: sending n=3 last@ | no | no | no | no | no
+gone: no
+
+## BeginGitHubSend, another value
+any: every no
+gone: no
+
+## BeginGitHubCreate
+any: sending n=3 last@ | no | no | no | no | no
+gone: no
+
+## ReleaseGitHubOp
+any: = | pending n=1 | = | = | = | =
+gone: =
+
+## MarkGitHubOpVerify
+user, approval: +verify +err | pending +verify +err | pending +verify +err | pending +verify +err | pending +verify +err | pending +verify +err
+user verify, approval verify: +err | pending +err | pending +err | pending +err | pending +err | pending +err
+gone: =
+
+## MarkGitHubOpConflict
+any: conflict +conflict | = | = | = | = | =
+gone: =
+
+## MarkGitHubOpFailed
+any: failed +err | failed +err | failed +err | +err | failed +err | failed +err
+gone: =
+
+## RecoverInterruptedGitHubOps, a field
+any: = | pending | = | = | = | =
+
+## RecoverInterruptedGitHubOps, a create
+user, approval: = | pending +verify | = | = | = | =
+user verify, approval verify: = | pending | = | = | = | =
+
+## SettleGitHubField
+user, user verify: gone | no | no | no | no | no
+approval: sent | no | no | no | no | no
+approval verify: sent -verify | no | no | no | no | no
+gone: no
+
+## CompleteGitHubField
+user, user verify: every gone
+approval: sent | sent | sent | sent | sent | =
+approval verify: sent -verify | sent -verify | sent -verify | sent -verify | sent -verify | -verify
+gone: !not found
+
+## GitHubCreateMade, an issue
+user: kind=github.add_to_project n=0 -err | pending kind=github.add_to_project n=0 -err | pending kind=github.add_to_project n=0 -err | pending kind=github.add_to_project n=0 -err | pending kind=github.add_to_project n=0 -err | pending kind=github.add_to_project n=0 -err
+user verify: kind=github.add_to_project -verify n=0 -err | pending kind=github.add_to_project -verify n=0 -err | pending kind=github.add_to_project -verify n=0 -err | pending kind=github.add_to_project -verify n=0 -err | pending kind=github.add_to_project -verify n=0 -err | pending kind=github.add_to_project -verify n=0 -err
+approval: sent new github.add_to_project pending | sent new github.add_to_project pending | sent new github.add_to_project pending | sent new github.add_to_project pending | sent new github.add_to_project pending | new github.add_to_project pending
+approval verify: sent -verify new github.add_to_project pending | sent -verify new github.add_to_project pending | sent -verify new github.add_to_project pending | sent -verify new github.add_to_project pending | sent -verify new github.add_to_project pending | -verify new github.add_to_project pending
+gone: !not found
+
+## HoldApproval
+user, user verify: every =
+approval, approval verify: awaiting_approval -conflict | awaiting_approval -conflict | awaiting_approval -conflict | awaiting_approval -conflict | -conflict | =
+gone: =
+
+## HoldApproval, held already
+any: every =
+gone: =
+
+## FailApproval
+user, user verify: every =
+approval, approval verify: awaiting_approval -conflict | awaiting_approval -conflict | awaiting_approval -conflict | awaiting_approval -conflict | -conflict | =
+gone: =
+
+## SettleApprovals
+user, user verify: every =
+approval, approval verify: = | = | = | awaiting_approval -conflict | = | gone
+
+## ApproveApproval
+user, user verify: every !not found
+approval, approval verify: n=0 -err -conflict | pending n=0 -err -conflict | pending n=0 -err -conflict | pending n=0 -err -conflict | pending n=0 -err -conflict | =
+gone: !not found
+
+## DiscardApproval
+user, user verify: every !not found
+approval, approval verify: every gone
+gone: !not found

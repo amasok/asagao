@@ -181,7 +181,7 @@ func (m *Model) updateGoals(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		g.note = ""
 		if msg.err != nil {
-			g.list, g.pfs, g.note = nil, nil, msg.err.Error()
+			g.list, g.pfs, g.note = nil, nil, errText(m.lang, msg.err)
 			if app.IsPlanUnavailable(msg.err) {
 				return m.loadPlan(), true
 			}
@@ -190,7 +190,7 @@ func (m *Model) updateGoals(msg tea.Msg) (tea.Cmd, bool) {
 		at := m.goalUnderCursor() // (the rows under a goal or a portfolio come later)
 		g.list, g.pfs, g.pfsFetched, g.extra = msg.list, msg.pfs, msg.pfsAt, msg.extra
 		if msg.fetch != nil {
-			g.note = tGoalCached.F(m.lang, i18n.Message(m.lang, msg.fetch))
+			g.note = tGoalCached.F(m.lang, errText(m.lang, msg.fetch))
 		}
 		m.goalCursorTo(at)
 		g.cursor = clamp(g.cursor, 0, max(0, m.goalRows()-1))
@@ -209,7 +209,7 @@ func (m *Model) updateGoals(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		g.note = ""
 		if msg.err != nil {
-			g.note = msg.err.Error()
+			g.note = errText(m.lang, msg.err)
 			if app.IsPlanUnavailable(msg.err) {
 				return m.loadPlan(), true
 			}
@@ -217,7 +217,7 @@ func (m *Model) updateGoals(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		g.goal, g.pf = msg.goal, msg.pf
 		if msg.fetch != nil {
-			g.note = tGoalCached.F(m.lang, i18n.Message(m.lang, msg.fetch))
+			g.note = tGoalCached.F(m.lang, errText(m.lang, msg.fetch))
 		}
 		g.cursor = clamp(g.cursor, 0, max(0, m.goalRows()-1))
 		return nil, true

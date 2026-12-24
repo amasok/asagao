@@ -9,7 +9,6 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/desk"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -78,7 +77,7 @@ func (m *Model) askHere() tea.Cmd {
 	project := func() {
 		sc := m.currentScope()
 		if sc.gh != nil || app.OnGitHub(sc.project) {
-			m.status = i18n.Message(m.lang, app.ErrAskGitHub)
+			m.status = errText(m.lang, app.ErrAskGitHub)
 			return
 		}
 		if sc.kind == scopeProject && sc.project != "" {
@@ -94,7 +93,7 @@ func (m *Model) askHere() tea.Cmd {
 			project()
 		}
 	case task.GitHub != nil || app.OnGitHub(task.GID):
-		m.status = i18n.Message(m.lang, app.ErrAskGitHub)
+		m.status = errText(m.lang, app.ErrAskGitHub)
 		return nil
 	default:
 		t = askTaskTarget(*task, app.AskScopeTree)
@@ -107,7 +106,7 @@ func (m *Model) askHere() tea.Cmd {
 		t.scope, t.markedName = app.AskScopeMarked, ansi.Truncate(strings.Join(names, " / "), 200, "…")
 		in := app.AskInput{Scope: t.scope, Marked: t.marked, For: app.AskForCommand}
 		if _, err := m.deps.App.Query().AskTarget(m.ctx, in); err != nil { // (too many, one of GitHub's)
-			m.status = i18n.Message(m.lang, err)
+			m.status = errText(m.lang, err)
 			return nil
 		}
 	}
@@ -138,7 +137,7 @@ func (m *Model) openAskWindow(t askTarget, value string) tea.Cmd {
 	m.readAgentsNow()
 	if len(m.agents.now.Here()) == 0 {
 		if _, err := m.agentAsker(); err != nil { // (what @ did elsewhere before is s a)
-			m.status = i18n.Message(l, err) + tPropsSep.In(l) + tAskWinAssignee.F(l, m.assigneeKeys())
+			m.status = errText(l, err) + tPropsSep.In(l) + tAskWinAssignee.F(l, m.assigneeKeys())
 			return nil
 		}
 		if value == "" && m.asks != nil && m.asks.running.Load() > 0 {

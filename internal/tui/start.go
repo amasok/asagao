@@ -349,7 +349,7 @@ func (m *Model) startOnViews(msg viewsLoadedMsg) tea.Cmd {
 	switch {
 	case msg.project != m.viewsProject():
 	case msg.err != nil:
-		s.notes = append(s.notes, tStartViewFailed.F(m.lang, termsafe.String(i18n.Message(m.lang, msg.err))))
+		s.notes = append(s.notes, tStartViewFailed.F(m.lang, errText(m.lang, msg.err)))
 	default:
 		found := false
 		for _, v := range m.vw.views {

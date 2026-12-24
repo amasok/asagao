@@ -56,7 +56,7 @@ func TestStoredValues(t *testing.T) {
 	if len(kinds) != len(AllKinds()) {
 		t.Errorf("%d stored values checked, %d kinds", len(kinds), len(AllKinds()))
 	}
-	for got, want := range map[string]string{
+	for got, want := range map[State]State{
 		StatePending:  "pending",
 		StateConflict: "conflict",
 		StateFailed:   "failed",

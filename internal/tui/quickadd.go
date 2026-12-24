@@ -6,7 +6,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/asagao/internal/app"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
@@ -49,7 +48,7 @@ func (m *Model) quickCreate(line string, now time.Time, in app.CreateHereInput, 
 		// the name may be pasted with control characters
 		status := done + termsafe.String(q.Name) + q.Summary(l)
 		if err != nil { // created, but the tags could not be added
-			status += tQuickTagsFailed.F(l, termsafe.String(i18n.Message(l, err)))
+			status += tQuickTagsFailed.F(l, errText(l, err))
 		}
 		if keep {
 			gid = ""

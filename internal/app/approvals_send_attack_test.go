@@ -803,8 +803,8 @@ func TestAttackApproveByTheTUIInsideAnAgentCall(t *testing.T) {
 // Entries of an approval that is not sending (held, failed, awaiting, discarded, done),
 // written back as pending with their valid copy and signature, are not sent.
 func TestAttackPendingRowsOfAStoppedApproval(t *testing.T) {
-	for _, st := range []string{approval.StateHeld, approval.StateFailed, approval.StateAwaiting, approval.StateDiscarded, approval.StateDone} {
-		t.Run(st, func(t *testing.T) {
+	for _, st := range []approval.State{approval.StateHeld, approval.StateFailed, approval.StateAwaiting, approval.StateDiscarded, approval.StateDone} {
+		t.Run(string(st), func(t *testing.T) {
 			e := newAtk(t)
 			e.queueDue("2026-12-24")
 			e.approve()

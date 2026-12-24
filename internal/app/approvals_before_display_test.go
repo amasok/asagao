@@ -144,8 +144,9 @@ func TestApprovalOldBeforeDisplayStillSent(t *testing.T) {
 // the same name is another value: held, nothing sent.
 func TestApprovalBeforeComparedByValue(t *testing.T) {
 	for _, c := range []struct {
-		gid, name, state string
-		sent             int
+		gid, name string
+		state     approval.State
+		sent      int
 	}{{"o1", "作業中", approval.StateDone, 1}, {"o3", "進行中", approval.StateHeld, 0}} {
 		e, f := enumApproval(t)
 		if res := e.approve(); len(res.Approved) != 1 {

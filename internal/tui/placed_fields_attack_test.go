@@ -257,7 +257,7 @@ func TestPlacedFieldsAttackControlCharsInNames(t *testing.T) {
 	}
 	h.key("q")
 	h.m.picker = nil
-	h.chooseGroup(termsafe.String(bad))
+	h.chooseGroup(name) // (on one line: names.go)
 	check("list groups")
 	for _, hd := range h.headers() {
 		if strings.ContainsAny(hd, "\x1b\x07\n\r") {

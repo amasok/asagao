@@ -91,9 +91,9 @@ func (m *Model) openDeskDependencyTargets(t readmodel.TaskSummary, dependents bo
 // local-only task.
 func (m *Model) dependencyTargets(t readmodel.TaskSummary, dependents bool, query string) tea.Cmd {
 	if t.Place.IsDesk() {
-		return m.openDeskDependencyTargets(t, dependents, query)
+		return m.forHere(m.openDeskDependencyTargets(t, dependents, query))
 	}
-	return m.openDependencyTargets(t, dependents, query)
+	return m.forHere(m.openDependencyTargets(t, dependents, query))
 }
 
 // sendDepsLines say what a send to Asana does with the local assignees and links of the

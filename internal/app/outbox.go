@@ -65,7 +65,7 @@ var ErrWrongState = errors.New("action does not apply to the outbox entry's stat
 // and keep_remote need a conflict, retry needs a failure.
 type StateError struct {
 	ID     int64
-	State  string
+	State  outbox.State
 	Action ResolveAction
 }
 
@@ -108,7 +108,20 @@ type Resolution struct {
 // The store records what it does (Issue #190, design-record.md 2.2): a discard is a
 // discarded line (user_discarded), a retry or keep_local a queued line, by the entry point
 // of ctx; one that says no tool (the TUI) gets resolve_outbox.
-func (o *Outbox) Resolve(ctx context.Context, id int64, action ResolveAction) (Resolution, error) {
+//
+// A call whose writes wait for approval is refused before anything else (approval.ErrRequired):
+// the outbox is the user's to resolve then, in the TUI (Issue #246, design.md 3.4), whatever
+// the entry point. checks are the entry point's own, run in order after that and
+// before the store is read: an error of one is Resolve's.
+func (o *Outbox) Resolve(ctx context.Context, id int64, action ResolveAction, checks ...func() error) (Resolution, error) {
+	if err := refuseWhenApproving(ctx); err != nil {
+		return Resolution{}, err
+	}
+	for _, check := range checks {
+		if err := check(); err != nil {
+			return Resolution{}, err
+		}
+	}
 	op, err := o.Store.GetOp(ctx, id)
 	if err != nil {
 		return Resolution{}, err
@@ -126,6 +139,9 @@ func (o *Outbox) Resolve(ctx context.Context, id int64, action ResolveAction) (R
 // Asana changed again, even just now, is not overwritten by a yes to the one before: the
 // store compares it in the transaction that resolves it.
 func (o *Outbox) ResolveShown(ctx context.Context, shown outbox.Op, action ResolveAction) (r Resolution, changed bool, err error) {
+	if err := refuseWhenApproving(ctx); err != nil {
+		return Resolution{}, false, err
+	}
 	return resolve(ctx, shown, action, resolveBy{
 		keepLocal: func(ctx context.Context) (bool, error) { return o.Store.KeepLocalShown(ctx, shown) },
 		retry:     func(ctx context.Context) (bool, error) { return o.Store.RetryShown(ctx, shown) },
@@ -194,6 +210,9 @@ var tReplaceNone = i18n.New("この変更は直せません。取り消して、
 // it back in the queue (Issue #326). changed: it is not as shown any more (nothing was
 // written: read it again).
 func (o *Outbox) Replace(ctx context.Context, shown outbox.Op, value string, now time.Time) (changed bool, err error) {
+	if err := refuseWhenApproving(ctx); err != nil {
+		return false, err
+	}
 	es, ok := o.Store.(OutboxEditStore)
 	f, one := approval.OneField(shown)
 	if !ok || !one {

@@ -22,19 +22,6 @@ import (
 	"strings"
 )
 
-// States of an approval (the approvals state column). An outbox entry of an approval is
-// outbox.StateAwaitingApproval until it is approved. An approved one is sending until
-// all of its entries are sent (done), or a check stops it (held) or Asana refuses it
-// (failed).
-const (
-	StateAwaiting  = "awaiting_approval"
-	StateSending   = "sending"
-	StateHeld      = "held"
-	StateFailed    = "failed"
-	StateDone      = "done"
-	StateDiscarded = "discarded"
-)
-
 // ApprovedBy is who approved: a human entry point. The store checks it is one of these
 // (Valid) and keeps no CHECK on the column, so that #247 adds user:web without a new table.
 type ApprovedBy string
@@ -90,41 +77,70 @@ func ValidID(s string) bool {
 // WebPath is the page of approval id in asagao web (/a/<id>, Issue #247 design.md 5 章)
 // when it is in a state the web may approve (awaiting it, held or failed), "" otherwise
 // or when id is not an approval's ID (an entry's ID with # included).
-func WebPath(id, state string) string {
-	if !ValidID(id) || strings.Contains(id, "#") {
+func WebPath(id string, state State) string {
+	if !ValidID(id) || strings.Contains(id, "#") || !state.Approvable() {
 		return ""
 	}
-	switch state {
-	case StateAwaiting, StateHeld, StateFailed:
-		return "/a/" + id
-	}
-	return ""
+	return "/a/" + id
 }
 
 // Decision is what an entry point decided for one call: Off (the writes go to the outbox
-// as before) or Queue (they wait for approval ID, written by By with Tool).
-//
-// Building marks the approval of a batch (Issue #294, design-batch.md 3 章): made being
-// built (building = 1), so that it cannot be approved until the batch finished it
-// (FinishBatch). Rationale is the batch's reason, written with the approval's row (it
-// never changes after).
+// as before) or Queue (they wait for approval ID, written by By with Tool). It is made
+// only by those two: the zero Decision is neither, and the store refuses its writes.
 type Decision struct {
-	Queue     bool
-	ID        string
-	By        string
-	Tool      string
-	Building  bool
-	Rationale string
-	// Lane is the approval's lane (lane.go): "" or ValidLane. Only a filter: it is not
-	// in the fingerprint nor the signature.
-	Lane string
+	kind          decisionKind
+	id, by, tool  string
+	lane          string
+	building      bool
+	rationaleText string
 }
 
+type decisionKind int
+
+const (
+	undecided decisionKind = iota
+	decidedOff
+	decidedQueue
+)
+
 // Off is the decision of a call whose writes are not held for approval.
-func Off() Decision { return Decision{} }
+func Off() Decision { return Decision{kind: decidedOff} }
 
 // Queue is the decision of a call whose writes wait for approval id.
-func Queue(id, by, tool string) Decision { return Decision{Queue: true, ID: id, By: by, Tool: tool} }
+func Queue(id, by, tool string) Decision {
+	return Decision{kind: decidedQueue, id: id, by: by, tool: tool}
+}
+
+// WithLane is d with the approval's lane (lane.go): "" or ValidLane. Only a filter: it is
+// not in the fingerprint nor the signature.
+func (d Decision) WithLane(lane string) Decision {
+	d.lane = lane
+	return d
+}
+
+// ForBatch is d for the approval of a batch (Issue #294, design-batch.md 3 章): made being
+// built (building = 1), so that it cannot be approved until the batch finished it
+// (FinishBatch), with the batch's reason, written with the approval's row (it never
+// changes after).
+func (d Decision) ForBatch(rationale string) Decision {
+	d.building, d.rationaleText = true, rationale
+	return d
+}
+
+// IsOff reports whether d was made by Off.
+func (d Decision) IsOff() bool { return d.kind == decidedOff }
+
+// ID is the approval the writes wait for, By who writes them and Tool with what.
+func (d Decision) ID() string   { return d.id }
+func (d Decision) By() string   { return d.by }
+func (d Decision) Tool() string { return d.tool }
+
+// Lane is the approval's lane (WithLane).
+func (d Decision) Lane() string { return d.lane }
+
+// Building reports whether the approval is a batch's (ForBatch), Rationale is its reason.
+func (d Decision) Building() bool    { return d.building }
+func (d Decision) Rationale() string { return d.rationaleText }
 
 type decisionKey struct{}
 type managingKey struct{}
@@ -143,7 +159,7 @@ func DecisionFrom(ctx context.Context) (Decision, bool) {
 // QueueFrom returns the Queue decision ctx carries (false when it carries none, or Off).
 func QueueFrom(ctx context.Context) (Decision, bool) {
 	d, ok := DecisionFrom(ctx)
-	return d, ok && d.Queue && d.ID != ""
+	return d, ok && d.kind == decidedQueue && d.id != ""
 }
 
 // Managing returns ctx marked as the approvals' own (approve, discard, settle): it may

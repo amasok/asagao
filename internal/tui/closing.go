@@ -154,11 +154,11 @@ func (m *Model) busyNow() bool {
 	if m.asks != nil && m.asks.running.Load() > 0 {
 		return true
 	}
-	if v := m.apv.screen; v != nil && (v.approving || v.busy) {
+	if v := m.apv.screen; v != nil && v.sending() {
 		return true
 	}
 	for _, v := range m.apv.previews {
-		if v.approving || v.busy {
+		if v.sending() {
 			return true
 		}
 	}

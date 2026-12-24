@@ -693,10 +693,10 @@ type tagsLoadedMsg struct {
 
 func (m *Model) openTagPicker() tea.Cmd {
 	st := m.deps.App
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		tags, err := st.Query().ListTags(m.ctx)
 		return tagsLoadedMsg{tags: tags, err: err}
-	}
+	})
 }
 
 // (showTagPicker: narrow.go)

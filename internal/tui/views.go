@@ -457,7 +457,7 @@ func (m *Model) updateViews(msg tea.Msg) (tea.Cmd, bool) {
 		return m.onViewsLoaded(msg), true
 	case viewGroupSetMsg:
 		if msg.err != nil {
-			m.status = tWriteError.F(m.lang, i18n.Message(m.lang, msg.err))
+			m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
 		}
 		if msg.project != m.currentProject() {
 			return nil, true
@@ -489,7 +489,7 @@ func (m *Model) onViewsLoaded(msg viewsLoadedMsg) tea.Cmd {
 		return m.startOnViews(msg)
 	}
 	if msg.err != nil && msg.then != viewsJustLoad {
-		m.status = tViewsLoadFailed.F(m.lang, termsafe.String(i18n.Message(m.lang, msg.err)))
+		m.status = tViewsLoadFailed.F(m.lang, errText(m.lang, msg.err))
 		return nil
 	}
 	if msg.then != viewsJustLoad && (m.picker != nil || m.prompt.mode != promptNone || m.search.active || m.bulkAsk != nil) {
@@ -736,7 +736,7 @@ func (m *Model) saveNewView(name string) tea.Cmd {
 		m.status = tViewsProjectOnly.In(m.lang)
 		return nil
 	case m.vw.err != nil:
-		m.status = tViewsLoadFailed.F(m.lang, termsafe.String(i18n.Message(m.lang, m.vw.err)))
+		m.status = tViewsLoadFailed.F(m.lang, errText(m.lang, m.vw.err))
 		return nil
 	case m.list.saved != nil:
 		m.status = tViewSavedSearchShown.In(m.lang)
@@ -841,7 +841,7 @@ func (m *Model) onViewSaved(msg viewSavedMsg) tea.Cmd {
 		case msg.kind != viewSaveNew && errors.Is(msg.err, app.ErrViewNotFound):
 			m.status = tViewGone.F(l, name)
 		default:
-			m.status = tViewSaveFailed.F(l, termsafe.String(i18n.Message(l, msg.err)))
+			m.status = tViewSaveFailed.F(l, errText(l, msg.err))
 		}
 		if msg.kind == viewSaveNew && !framed && msg.project == m.viewsProject() && m.prompt.mode == promptNone {
 			m.openPrompt(promptViewName) // the name again, to change it

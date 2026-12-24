@@ -14,7 +14,6 @@ import (
 	"github.com/amasok/asagao/internal/domain/agentchat"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/oneline"
-	"github.com/amasok/asagao/internal/i18n"
 )
 
 // The proposals of a turn (Issue #326, openspec/changes/archive/2026-12-23-tui-verbs design-5.md 3 章,
@@ -319,7 +318,7 @@ func (m *Model) onProposalEditor(msg proposalEditorMsg) {
 		}
 	}
 	if body, err = app.CheckBody(st.Kind, body); err != nil {
-		kept(i18n.Message(l, err))
+		kept(errText(l, err))
 		return
 	}
 	w := m.rewrittenOf(v.tp.Chat.ID, v.tp.Turn) // (its maps are the screen's, unless they were forgotten meanwhile)

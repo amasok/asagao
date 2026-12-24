@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/domain/agentwatch"
-	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -132,19 +131,13 @@ func (h *host) look(ctx context.Context, replies bool) (nowSeen, error) {
 		h.replies = repliesSeen{rev: n.rev, n: len(n.replies), at: now}
 	}
 	for _, it := range list.Approvals {
-		if choosable(it.ApprovalItem) {
+		if it.Choosable() {
 			n.approvals = append(n.approvals, it)
 		}
 	}
 	n.turn = &turn{Replies: h.replies.n, Approvals: len(n.approvals)}
 	n.turn.Answers, n.turn.AnswersCut = answersOf(n.requests)
 	return n, nil
-}
-
-// choosable reports whether the TUI would show it to approve or discard (its choosable): its
-// call ended, and it awaits, is held or failed.
-func choosable(it readmodel.ApprovalItem) bool {
-	return it.Sealed && slices.Contains([]string{approval.StateAwaiting, approval.StateHeld, approval.StateFailed}, it.State)
 }
 
 // answersOf are the ends of rs the user has not seen, the newest first, and whether there
@@ -194,7 +187,7 @@ func revOf(revs readmodel.Revs, as []readmodel.ApprovalListItem, rs []agentwatch
 		Approvals, Requests []item
 	}{Desk: revs.Desk, Asana: revs.Asana}
 	for _, a := range as {
-		of.Approvals = append(of.Approvals, item{ID: a.ID, State: a.State, Sealed: a.Sealed})
+		of.Approvals = append(of.Approvals, item{ID: a.ID, State: string(a.State), Sealed: a.Sealed})
 	}
 	for _, r := range rs {
 		of.Requests = append(of.Requests, item{ID: r.ID, State: string(r.State), Seen: stamp(r.SeenAt)})

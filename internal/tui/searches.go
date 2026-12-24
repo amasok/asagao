@@ -32,10 +32,10 @@ func (m *Model) searches() app.Searches { return app.Searches{File: m.deps.Searc
 
 func (m *Model) openSavedSearchPicker() tea.Cmd {
 	s := m.searches()
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		ss, err := s.List()
 		return savedSearchesLoadedMsg{searches: ss, err: err}
-	}
+	})
 }
 
 func (m *Model) updateSearches(msg tea.Msg) (tea.Cmd, bool) {
@@ -44,7 +44,7 @@ func (m *Model) updateSearches(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, false
 	}
 	if loaded.err != nil {
-		m.status = tSavedLoadFailed.F(m.lang, termsafe.String(i18n.Message(m.lang, loaded.err)))
+		m.status = tSavedLoadFailed.F(m.lang, errText(m.lang, loaded.err))
 		return nil, true
 	}
 	m.showSavedSearchPicker(loaded.searches)
@@ -82,7 +82,7 @@ func (m *Model) applySavedSearch(name string) tea.Cmd {
 	}
 	x, err := m.searches().Get(name)
 	if err != nil {
-		m.status = termsafe.String(err.Error())
+		m.status = errText(m.lang, err)
 		return nil
 	}
 	m.list.saved = &x

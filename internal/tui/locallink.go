@@ -209,7 +209,7 @@ func (m *Model) deleteInLocalProject(t readmodel.TaskSummary, sc scope, sub bool
 		return nil
 	}
 	d, ops, l := m.deps.App.Desk(m.deps.Now), m.taskOps(m.deps.Now()), m.lang
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		msg := linkAskMsg{task: t, project: sc.project, name: sc.name}
 		if msg.listed, _, msg.err = listedIn(m.ctx, d, t.GID, sc.project); msg.err != nil || msg.listed {
 			return msg
@@ -219,7 +219,7 @@ func (m *Model) deleteInLocalProject(t readmodel.TaskSummary, sc scope, sub bool
 		}
 		msg.plan, msg.err = ops.PlanDelete(m.ctx, t.GID)
 		return msg
-	}
+	})
 }
 
 // onOpenedSubtask reports whether the task acted on is an Asana subtask opened under a row
@@ -297,7 +297,7 @@ func (m *Model) startLink(t readmodel.TaskSummary) tea.Cmd {
 		return nil
 	}
 	st, d := m.deps.App, m.deps.App.Desk(m.deps.Now)
-	return func() tea.Msg {
+	return m.forHere(func() tea.Msg {
 		msg := linkProjectsMsg{tasks: tasks, listed: map[string]string{}}
 		if msg.projects, msg.err = st.Query().DeskProjects(m.ctx); msg.err != nil {
 			return msg
@@ -313,7 +313,7 @@ func (m *Model) startLink(t readmodel.TaskSummary) tea.Cmd {
 			}
 		}
 		return msg
-	}
+	})
 }
 
 // showLinkProjects is the chooser of the local project: those not sent, the archived ones
