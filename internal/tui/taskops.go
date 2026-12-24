@@ -149,12 +149,12 @@ func (m *Model) openParentPicker() tea.Cmd {
 }
 
 func (m *Model) showParentCandidates(msg parentCandidatesMsg) {
-	p := &picker{kind: pickParent, title: tParentTitle.F(m.lang, truncateRunes(msg.task.Name, 24)), task: msg.task}
+	p := &picker{title: tParentTitle.F(m.lang, truncateRunes(msg.task.Name, 24))}
 	if msg.task.ParentGID != "" {
-		p.items = append(p.items, pickerItem{label: tParentRemove.In(m.lang), value: "\x00none"})
+		p.items = append(p.items, pickerItem{label: tParentRemove.In(m.lang), act: func(m *Model) tea.Cmd { return m.setParent(msg.task, "", "") }})
 	}
 	for _, c := range msg.tasks {
-		item := pickerItem{label: c.Name, value: c.GID}
+		item := pickerItem{label: c.Name, act: func(m *Model) tea.Cmd { return m.setParent(msg.task, c.GID, c.Name) }}
 		if c.DueOn != "" {
 			item.hint = shortDue(m.lang, c.DueOn, m.deps.Now())
 		}
@@ -178,14 +178,6 @@ func (m *Model) setParent(t readmodel.TaskSummary, parent, parentName string) te
 		}
 		return writeDoneMsg{status: tParentSet.F(l, parentName, t.Name)}
 	}
-}
-
-// parentChosen makes the item chosen in pickParent the parent of the task.
-func (m *Model) parentChosen(p *picker, item pickerItem) tea.Cmd {
-	if item.value == "\x00none" {
-		return m.setParent(p.task, "", "")
-	}
-	return m.setParent(p.task, item.value, item.label)
 }
 
 // askDeleteTask asks before deleting t in Asana; body says more above the answers.

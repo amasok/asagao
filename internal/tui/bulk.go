@@ -613,10 +613,11 @@ func (m *Model) bulkMove(tasks []readmodel.TaskSummary) tea.Cmd {
 		m.status = tBulkNoSections.In(m.lang)
 		return nil
 	}
-	p := &picker{kind: pickSection, project: project}
+	p := &picker{}
 	p.setBulk(tasks, tBulkSectionTitle, m.lang, name)
 	for _, s := range sections {
-		p.items = append(p.items, pickerItem{label: s.Name, value: s.GID})
+		p.items = append(p.items, pickerItem{label: s.Name,
+			act: func(m *Model) tea.Cmd { return m.askMove(p.bulk, project, s.GID, s.Name) }})
 	}
 	m.picker = p
 	return nil
@@ -638,96 +639,101 @@ func (m *Model) showBulkAssignee(msg bulkUsersMsg) {
 		return
 	}
 	me, _ := m.deps.App.Query().MeGID(m.ctx)
-	p := &picker{kind: pickAssignee, items: m.assigneeItems(msg.users, me)}
+	p := &picker{}
+	p.items = m.assigneeItems(msg.users, me, func(m *Model, user, name string) tea.Cmd { return m.askAssign(p.bulk, user, name) })
 	p.setBulk(msg.tasks, tBulkAssigneeTitle, m.lang)
 	m.picker = p
 }
 
 // bulkDue chooses the due date of the marked tasks (the same choices as for one task).
 func (m *Model) bulkDue(tasks []readmodel.TaskSummary) tea.Cmd {
-	m.picker = &picker{kind: pickDue, items: m.dateItems()}
-	m.picker.setBulk(tasks, tBulkDueTitle, m.lang)
+	p := &picker{items: m.dateItems()}
+	chooseDate(p.items, func(m *Model, due string) tea.Cmd { return m.askDue(p.bulk, due) },
+		func(m *Model) tea.Cmd {
+			m.openPrompt(promptDue)
+			m.prompt.bulkDue = p.bulk
+			return m.prompt.input.Focus()
+		})
+	p.setBulk(tasks, tBulkDueTitle, m.lang)
+	m.picker = p
 	return nil
+}
+
+// askMove confirms moving tasks to section (named name) of project.
+func (m *Model) askMove(tasks []readmodel.TaskSummary, project, section, name string) tea.Cmd {
+	var move, all []readmodel.TaskSummary
+	local, subtasks, l := app.LocalOnly(project), 0, m.lang
+	for _, t := range tasks {
+		// In a local project the references move there (on this computer only); an
+		// Asana subtask opened under one cannot (Issue #313, design.md 5 章).
+		if local && !t.Place.IsDesk() && !t.Linked {
+			subtasks++
+			continue
+		}
+		all = append(all, t)
+		if sectionIn(t, project) != section {
+			move = append(move, t)
+		}
+	}
+	secs := m.projectScope(project).sections
+	now := func(t readmodel.TaskSummary) string { return sectionNamed(l, secs, sectionIn(t, project)) }
+	if local {
+		if subtasks == len(tasks) {
+			m.status = tLinkSubtaskNoMove.In(l)
+			return nil
+		}
+		d := m.deps.App.Desk(m.deps.Now)
+		plan := &bulkPlan{tasks: move, question: counted(tBulkAskMove, l, name), local: true,
+			done:  counted(tBulkDidMove, l, name),
+			title: tAskMove.F(l, one(name)), now: now, then: name,
+			apply: func(m *Model, now time.Time) func(context.Context, readmodel.TaskSummary) error {
+				mv := moveInLocalProject(d, m.sections(now))
+				return func(ctx context.Context, t readmodel.TaskSummary) error { return mv(ctx, t, project, section) }
+			}}
+		unchanged := tBulkAllIn.F(l, name)
+		if subtasks > 0 {
+			plan.note = tLinkSubtasksLeft.N(l, subtasks, subtasks)
+			unchanged += tBulkNote.F(l, plan.note)
+		}
+		return m.ask(plan, all, unchanged)
+	}
+	return m.ask(&bulkPlan{tasks: move, question: counted(tBulkAskMove, l, name),
+		done:  counted(tBulkDidMove, l, name),
+		title: tAskMove.F(l, one(name)), now: now, then: name,
+		apply: func(m *Model, now time.Time) func(context.Context, readmodel.TaskSummary) error {
+			sections := m.sections(now)
+			return func(ctx context.Context, t readmodel.TaskSummary) error {
+				return sections.MoveHere(ctx, t.GID, project, section)
+			}
+		}}, all, tBulkAllIn.F(l, name))
+}
+
+// askAssign confirms making user ("" none), named name, the assignee of tasks.
+func (m *Model) askAssign(tasks []readmodel.TaskSummary, user, name string) tea.Cmd {
+	l := m.lang
+	var change []readmodel.TaskSummary
+	for _, t := range tasks {
+		current := ""
+		if t.Assignee != nil {
+			current = t.Assignee.GID
+		}
+		if current != user {
+			change = append(change, t)
+		}
+	}
+	cmd := m.ask(&bulkPlan{tasks: change, question: counted(tBulkAskAssign, l, name),
+		done: counted(tBulkDidAssign, l, name), apply: updateAll(app.TaskUpdate{Assignee: &user}),
+		title: tAskAssign.F(l, one(name)), now: m.assigneeShown, then: name},
+		tasks, tBulkAllAssigned.F(l, name))
+	if m.bulkAsk != nil && m.bulkAsk.deskSkipped > 0 { // (how to change theirs: Issue #296)
+		m.bulkAsk.deskHint = tLocalAssigneeSkippedHint.In(l)
+	}
+	return cmd
 }
 
 // bulkPicked is the choice made in a picker opened for the marked tasks.
 func (m *Model) bulkPicked(p *picker, item pickerItem) tea.Cmd {
 	switch p.kind {
-	case pickSection:
-		var move, all []readmodel.TaskSummary
-		local, subtasks := app.LocalOnly(p.project), 0
-		for _, t := range p.bulk {
-			// In a local project the references move there (on this computer only); an
-			// Asana subtask opened under one cannot (Issue #313, design.md 5 章).
-			if local && !t.Place.IsDesk() && !t.Linked {
-				subtasks++
-				continue
-			}
-			all = append(all, t)
-			if sectionIn(t, p.project) != item.value {
-				move = append(move, t)
-			}
-		}
-		project, section, l, name := p.project, item.value, m.lang, item.label
-		secs := m.projectScope(project).sections
-		now := func(t readmodel.TaskSummary) string { return sectionNamed(l, secs, sectionIn(t, project)) }
-		if local {
-			if subtasks == len(p.bulk) {
-				m.status = tLinkSubtaskNoMove.In(l)
-				return nil
-			}
-			d := m.deps.App.Desk(m.deps.Now)
-			plan := &bulkPlan{tasks: move, question: counted(tBulkAskMove, l, name), local: true,
-				done:  counted(tBulkDidMove, l, name),
-				title: tAskMove.F(l, one(name)), now: now, then: name,
-				apply: func(m *Model, now time.Time) func(context.Context, readmodel.TaskSummary) error {
-					mv := moveInLocalProject(d, m.sections(now))
-					return func(ctx context.Context, t readmodel.TaskSummary) error { return mv(ctx, t, project, section) }
-				}}
-			unchanged := tBulkAllIn.F(l, name)
-			if subtasks > 0 {
-				plan.note = tLinkSubtasksLeft.N(l, subtasks, subtasks)
-				unchanged += tBulkNote.F(l, plan.note)
-			}
-			return m.ask(plan, all, unchanged)
-		}
-		return m.ask(&bulkPlan{tasks: move, question: counted(tBulkAskMove, l, name),
-			done:  counted(tBulkDidMove, l, name),
-			title: tAskMove.F(l, one(name)), now: now, then: name,
-			apply: func(m *Model, now time.Time) func(context.Context, readmodel.TaskSummary) error {
-				sections := m.sections(now)
-				return func(ctx context.Context, t readmodel.TaskSummary) error {
-					return sections.MoveHere(ctx, t.GID, project, section)
-				}
-			}}, all, tBulkAllIn.F(l, name))
-	case pickAssignee:
-		label, l := item.name, m.lang
-		var change []readmodel.TaskSummary
-		for _, t := range p.bulk {
-			current := ""
-			if t.Assignee != nil {
-				current = t.Assignee.GID
-			}
-			if current != item.value {
-				change = append(change, t)
-			}
-		}
-		user := item.value
-		cmd := m.ask(&bulkPlan{tasks: change, question: counted(tBulkAskAssign, l, label),
-			done: counted(tBulkDidAssign, l, label), apply: updateAll(app.TaskUpdate{Assignee: &user}),
-			title: tAskAssign.F(l, one(label)), now: m.assigneeShown, then: label},
-			p.bulk, tBulkAllAssigned.F(l, label))
-		if m.bulkAsk != nil && m.bulkAsk.deskSkipped > 0 { // (how to change theirs: Issue #296)
-			m.bulkAsk.deskHint = tLocalAssigneeSkippedHint.In(l)
-		}
-		return cmd
-	case pickDue:
-		if item.value == "?" {
-			m.openPrompt(promptDue)
-			m.prompt.bulkDue = p.bulk
-			return m.prompt.input.Focus()
-		}
-		return m.askDue(p.bulk, item.value)
 	case pickBulkDelete:
 		if item.value == deskYes {
 			return m.runBulkDelete(p)

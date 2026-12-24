@@ -19,7 +19,9 @@ func (m *Model) openStartPicker(t readmodel.TaskDetail) tea.Cmd {
 	if t.DueOn == "" && t.DueAt == "" {
 		title += tStartNeedsDue.In(m.lang)
 	}
-	p := &picker{kind: pickStart, title: title, task: t.TaskSummary, items: items}
+	chooseDate(items, func(m *Model, start string) tea.Cmd { return m.setStart(t.TaskSummary, start) },
+		func(m *Model) tea.Cmd { return m.startStartPrompt(t.TaskSummary) })
+	p := &picker{title: title, items: items}
 	p.cursor = markCurrent(m.lang, p.items, t.StartOn)
 	m.picker = p
 	return nil

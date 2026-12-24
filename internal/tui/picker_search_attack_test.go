@@ -11,8 +11,8 @@ import (
 
 // Attacks on the narrowing of a chooser by typing (Issue #261).
 
-func numberedPicker(kind pickerKind, n int) *picker {
-	p := &picker{kind: kind, title: "t"}
+func numberedPicker(n int) *picker {
+	p := &picker{title: "t"}
 	for i := 0; i < n; i++ {
 		p.items = append(p.items, pickerItem{label: fmt.Sprintf("item%02d", i), value: fmt.Sprintf("v%02d", i)})
 	}
@@ -35,7 +35,7 @@ func typeRunes(h *harness, s string) {
 func TestPickerSearchAttackEmptyQuery(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 160, 30)
-	h.m.picker = numberedPicker(pickActs, 5)
+	h.m.picker = numberedPicker(5)
 	h.m.picker.cursor = 3
 	h.key("/", "enter")
 	p := h.m.picker
@@ -62,7 +62,7 @@ func TestPickerSearchAttackNoMatchSelectsNothing(t *testing.T) {
 	h := newHarnessWithExtras(t, 160, 30)
 	opened := false
 	_ = opened
-	h.m.picker = numberedPicker(pickDayTask, 4)
+	h.m.picker = numberedPicker(4)
 	h.key("/", "z", "z", "enter")
 	for _, k := range []string{"enter", "enter"} {
 		h.key(k)
@@ -144,7 +144,7 @@ func TestPickerSearchAttackCursorAfterToggle(t *testing.T) {
 func TestPickerSearchAttackPagingAndEnds(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 120, 14)
-	p := numberedPicker(pickDayTask, 60)
+	p := numberedPicker(60)
 	h.m.picker = p
 	h.key("/", "7")
 	h.key("enter")
@@ -198,7 +198,7 @@ func TestPickerSearchAttackPagingAndEnds(t *testing.T) {
 func TestPickerSearchAttackSelectAfterNarrowing(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 120, 20)
-	h.m.picker = numberedPicker(pickDayTask, 12)
+	h.m.picker = numberedPicker(12)
 	h.m.picker.cursor = 9
 	h.key("/", "0", "3")
 	if v := h.m.picker.items[h.m.picker.cursor].value; v != "v03" {
@@ -213,7 +213,7 @@ func TestPickerSearchAttackSelectAfterNarrowing(t *testing.T) {
 func TestPickerSearchAttackHeadersOnly(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 120, 20)
-	p := &picker{kind: pickDayTask, title: "t", items: []pickerItem{
+	p := &picker{title: "t", items: []pickerItem{
 		{label: "First", header: true},
 		{label: "alpha", value: "a"},
 		{label: "Second", header: true},
@@ -249,10 +249,10 @@ func TestPickerSearchAttackHeadersOnly(t *testing.T) {
 		t.Fatalf("cursor on %+v", it)
 	}
 	// a heading-only list (no item at all) must not panic or loop
-	h.m.picker = &picker{kind: pickDayTask, title: "t", items: []pickerItem{{label: "H", header: true}}}
+	h.m.picker = &picker{title: "t", items: []pickerItem{{label: "H", header: true}}}
 	h.key("/", "q", "enter", "j", "k", "g", "G", "enter", "esc", "esc")
 	_ = h.screen()
-	h.m.picker = &picker{kind: pickDayTask, title: "t"}
+	h.m.picker = &picker{title: "t"}
 	h.key("/", "q", "enter", "j", "G", "enter")
 	_ = h.screen()
 }
@@ -260,7 +260,7 @@ func TestPickerSearchAttackHeadersOnly(t *testing.T) {
 func TestPickerSearchAttackMultibyteBackspaceAndLimit(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 120, 20)
-	h.m.picker = &picker{kind: pickDayTask, title: "t", items: []pickerItem{
+	h.m.picker = &picker{title: "t", items: []pickerItem{
 		{label: "日本語の手続き", value: "1"}, {label: "😀 smile", value: "2"}, {label: "Éclair", value: "3"},
 	}}
 	h.key("/")
@@ -307,7 +307,7 @@ func TestPickerSearchAttackMultibyteBackspaceAndLimit(t *testing.T) {
 func TestPickerSearchAttackControlsAndModifiers(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 120, 20)
-	h.m.picker = numberedPicker(pickDayTask, 5)
+	h.m.picker = numberedPicker(5)
 	h.key("/")
 	for _, k := range []tea.KeyPressMsg{
 		{Code: 'a', Text: "a", Mod: tea.ModAlt},
@@ -356,7 +356,7 @@ func TestPickerSearchAttackControlsAndModifiers(t *testing.T) {
 func TestPickerSearchAttackEscTwoStages(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 120, 20)
-	h.m.picker = numberedPicker(pickDayTask, 5)
+	h.m.picker = numberedPicker(5)
 	// typed, enter, then esc: clears; esc again closes
 	h.key("/", "i", "t", "enter", "esc")
 	if h.m.picker == nil || h.m.picker.search.query != "" || h.m.picker.search.typing {
@@ -367,7 +367,7 @@ func TestPickerSearchAttackEscTwoStages(t *testing.T) {
 		t.Fatal("2nd esc must close")
 	}
 	// typing with words: 1st esc clears and stops typing, so j moves again
-	h.m.picker = numberedPicker(pickDayTask, 5)
+	h.m.picker = numberedPicker(5)
 	h.key("/", "i", "esc")
 	if h.m.picker == nil || h.m.picker.search.typing || h.m.picker.search.query != "" {
 		t.Fatalf("esc while typing: %+v", h.m.picker)
@@ -382,7 +382,7 @@ func TestPickerSearchAttackEscTwoStages(t *testing.T) {
 		t.Fatal("q closes")
 	}
 	// q while typing is typed
-	h.m.picker = numberedPicker(pickDayTask, 5)
+	h.m.picker = numberedPicker(5)
 	h.key("/", "q")
 	if h.m.picker == nil || h.m.picker.search.query != "q" {
 		t.Fatal("q typed")
@@ -405,7 +405,7 @@ func TestPickerSearchAttackLowScreenKeepsCursorVisible(t *testing.T) {
 		t.Run(fmt.Sprint(hgt), func(t *testing.T) {
 			t.Parallel()
 			h := newHarnessWithExtras(t, 100, hgt)
-			p := numberedPicker(pickDayTask, 40)
+			p := numberedPicker(40)
 			h.m.picker = p
 			check := func(why string) {
 				t.Helper()
@@ -441,7 +441,7 @@ func TestPickerSearchAttackLowScreenKeepsCursorVisible(t *testing.T) {
 func TestPickerSearchAttackConfirmationWithBody(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 100, 14)
-	p := &picker{kind: pickDayTask, title: "sure?", body: []string{"line one is long " + strings.Repeat("x", 120), "line two", "line three", "line four"},
+	p := &picker{title: "sure?", body: []string{"line one is long " + strings.Repeat("x", 120), "line two", "line three", "line four"},
 		items: []pickerItem{{label: "はい", value: "yes"}, {label: "いいえ", value: "no"}}}
 	h.m.picker = p
 	h.key("/", "z", "enter", "enter")
@@ -573,7 +573,7 @@ func TestPickerSearchAttackTagFilterKeepsWordsAcrossToggle(t *testing.T) {
 func TestPickerSearchAttackWordsLineRendered(t *testing.T) {
 	t.Parallel()
 	h := newHarnessWithExtras(t, 60, 20)
-	h.m.picker = numberedPicker(pickDayTask, 3)
+	h.m.picker = numberedPicker(3)
 	h.key("/")
 	typeRunes(h, strings.Repeat("あ", 80))
 	s := h.m.render()

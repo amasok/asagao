@@ -52,15 +52,15 @@ func TestSetParentFromTheMenu(t *testing.T) {
 	gid := sel.GID
 	h.key("m", "o")
 	p := h.m.picker
-	if p == nil || p.kind != pickParent || len(p.items) == 0 {
+	if !h.titled(tParentTitle) || len(p.items) == 0 {
 		t.Fatalf("no parent chooser:\n%s", h.screen())
 	}
 	for _, it := range p.items {
-		if it.value == gid {
+		if h.taskGIDNamed(it.label) == gid {
 			t.Fatalf("the task itself is offered: %+v", p.items)
 		}
 	}
-	parent := p.items[0].value
+	parent := h.taskGIDNamed(p.items[0].label)
 	h.key("enter")
 	d, err := st.GetTask(ctx, gid)
 	if err != nil || d.ParentGID != parent {

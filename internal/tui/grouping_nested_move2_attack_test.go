@@ -16,7 +16,7 @@ func TestAttackNestedMoveMarkedSectionAxis(t *testing.T) {
 	h.key("V")
 	h.key("m", "m")
 	h.pickLabel("2 段目")
-	if h.m.picker == nil || h.m.picker.kind != pickSection {
+	if !h.titled(tBulkSectionTitle) {
 		t.Fatalf("picker %+v status %q", h.m.picker, h.m.status)
 	}
 	h.pickLabel("手続き")
@@ -43,7 +43,7 @@ func TestAttackNestedMoveMarkedFirstAxisKeepsSecond(t *testing.T) {
 	h.key("V")
 	h.key("m", "m")
 	h.pickLabel("1 段目")
-	if h.m.picker == nil || h.m.picker.kind != pickAssignee {
+	if !h.titled(tBulkAssigneeTitle) {
 		t.Fatalf("picker %+v status %q", h.m.picker, h.m.status)
 	}
 	h.pickLabel("Partner")
@@ -65,7 +65,7 @@ func TestAttackNestedMoveSectionFirstAssigneeSecond(t *testing.T) {
 	h.m.selectInList("t2")
 	h.key("m", "m")
 	h.pickLabel("2 段目")
-	if h.m.picker == nil || h.m.picker.kind != pickAssignee {
+	if !h.titled(tAssigneeTitle) {
 		t.Fatalf("picker %+v status %q", h.m.picker, h.m.status)
 	}
 	h.pickLabel("Partner")
@@ -79,7 +79,7 @@ func TestAttackNestedMoveSectionFirstAssigneeSecond(t *testing.T) {
 	h.m.selectInList("t2")
 	h.key("m", "m")
 	h.pickLabel("1 段目")
-	if h.m.picker == nil || h.m.picker.kind != pickSection {
+	if !h.titled(tMoveSectionTitle) {
 		t.Fatalf("picker %+v status %q", h.m.picker, h.m.status)
 	}
 	h.pickLabel("家具")

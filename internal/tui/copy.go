@@ -198,7 +198,8 @@ func copyItems(t copyTarget, l i18n.Lang) []pickerItem {
 	}
 	var items []pickerItem
 	for i, v := range []string{copyURL, copyMarkdown, copyGID} {
-		it := pickerItem{label: v + "  " + padRight(names[i], w), value: v, name: names[i]}
+		it := pickerItem{label: v + "  " + padRight(names[i], w), value: v, name: names[i],
+			act: func(m *Model) tea.Cmd { return m.copyRow(t, v) }}
 		reason := why
 		if v == copyGID {
 			reason = gidWhy
@@ -270,8 +271,8 @@ func (m *Model) openCopyMenu() tea.Cmd {
 		title = tCopyTitleProject.F(m.lang, name)
 	}
 	items := copyItems(t, m.lang)
-	m.picker = &picker{kind: pickCopy, title: title, items: items, cursor: nextChoosable(items, 0, 1),
-		note: tCopyNote.In(m.lang), copy: &t}
+	m.picker = &picker{copying: true, title: title, items: items, cursor: nextChoosable(items, 0, 1),
+		note: tCopyNote.In(m.lang)}
 	return nil
 }
 
@@ -289,14 +290,16 @@ func (m *Model) handleCopyKey(p *picker, key string) (tea.Cmd, bool) {
 				m.status = it.hint
 				return nil, true
 			}
-			return m.copyChosen(p, it), true
+			m.picker = nil
+			return it.act(m), true
 		}
 		return nil, true
 	case "enter", "space", "y":
 		if !p.selectable(p.cursor) {
 			return nil, true
 		}
-		return m.copyChosen(p, p.items[p.cursor]), true
+		m.picker = nil
+		return p.items[p.cursor].act(m), true
 	case "G", "end", "home", "/":
 		return nil, true
 	}
@@ -311,16 +314,12 @@ type copyDoneMsg struct {
 	err     error
 }
 
-// copyChosen copies row it of p (copyOut, outwindow.go).
-func (m *Model) copyChosen(p *picker, it pickerItem) tea.Cmd {
-	if p.copy == nil {
-		return nil
-	}
-	text := p.copy.copyText(it.value, m.lang)
+// copyRow copies row value of the menu of t (copyOut, outwindow.go).
+func (m *Model) copyRow(t copyTarget, value string) tea.Cmd {
+	text := t.copyText(value, m.lang)
 	if text == "" {
 		return nil
 	}
-	m.picker = nil
 	return m.copyOut(text, ansi.Truncate(oneline.String(text), copyHeadWidth, "…"))
 }
 

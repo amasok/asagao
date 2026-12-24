@@ -491,7 +491,7 @@ func TestEditFieldsOfSelectedTask(t *testing.T) {
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.m.selectInList("t4")
 	h.editFields("作業ステータス")
-	if h.m.picker == nil || h.m.picker.kind != pickField {
+	if !h.choosing("未着手", "進行中", "＋ 選択肢を足して設定する…", "（空にする）") {
 		t.Fatalf("the detail view's chooser: %+v", h.m.picker)
 	}
 	h.pickLabel("未着手")
@@ -561,13 +561,13 @@ func TestMoveWhileGroupedByAssigneeOrSection(t *testing.T) {
 	t.Parallel()
 	h := projectHarness(t, bulkFieldStore(t), nil)
 	h.key("m", "m")
-	if h.m.picker == nil || h.m.picker.kind != pickSection {
+	if !h.titled(tMoveSectionTitle) {
 		t.Fatalf("by sections m moves: %+v", h.m.picker)
 	}
 	h.key("esc", "esc")
 	h.chooseGroup("担当者")
 	h.key("m", "m")
-	if h.m.picker == nil || h.m.picker.kind != pickAssignee {
+	if !h.titled(tAssigneeTitle) {
 		t.Fatalf("by assignee m assigns: %+v", h.m.picker)
 	}
 }

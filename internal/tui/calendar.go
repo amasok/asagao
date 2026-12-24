@@ -154,13 +154,19 @@ func (m *Model) handleCalendarKey(key string) (tea.Model, tea.Cmd) {
 
 // openDayPicker lists the selected day's tasks; choosing one opens its detail.
 func (m *Model) openDayPicker() {
+	m.listDay(tCalDayTasks.F(m.lang, longDue(m.lang, m.cal.day.Format(time.DateOnly), "")), (*Model).openTaskDetail)
+}
+
+// listDay is a chooser, titled title, of the selected day's tasks; choose is what choosing
+// the task gid does.
+func (m *Model) listDay(title string, choose func(m *Model, gid string) tea.Cmd) {
 	day := m.cal.day.Format(time.DateOnly)
 	tasks := m.cal.tasks[day]
 	if len(tasks) == 0 {
 		m.status = tCalNoTasks.F(m.lang, longDue(m.lang, day, ""))
 		return
 	}
-	p := &picker{kind: pickDayTask, title: tCalDayTasks.F(m.lang, longDue(m.lang, day, ""))}
+	p := &picker{title: title}
 	markDesk := !m.currentScope().local // (a local project's are all local: no mark)
 	for _, t := range tasks {
 		name := t.Name
@@ -176,7 +182,8 @@ func (m *Model) openDayPicker() {
 		if t.Assignee != nil {
 			hint = t.Assignee.Name
 		}
-		p.items = append(p.items, pickerItem{label: label, value: t.GID, hint: hint, localMark: mark})
+		p.items = append(p.items, pickerItem{label: label, hint: hint, localMark: mark,
+			act: func(m *Model) tea.Cmd { return choose(m, t.GID) }})
 	}
 	m.picker = p
 }

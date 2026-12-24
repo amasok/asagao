@@ -938,6 +938,18 @@ func (m *Model) dateItems() []pickerItem {
 	return append(items, pickerItem{label: tDueEnter.In(l), value: "?"}, pickerItem{label: tDueNone.In(l), value: ""})
 }
 
+// chooseDate gives items (dateItems) what choosing them does: set, with the date ("" none),
+// or enter, to have one typed.
+func chooseDate(items []pickerItem, set func(m *Model, date string) tea.Cmd, enter func(m *Model) tea.Cmd) {
+	for i := range items {
+		date := items[i].value
+		items[i].act = func(m *Model) tea.Cmd { return set(m, date) }
+		if date == "?" {
+			items[i].act = enter
+		}
+	}
+}
+
 // markCurrent marks the item of items whose value is current, and gives its place (0: none).
 func markCurrent(l i18n.Lang, items []pickerItem, current string) int {
 	for i := range items {

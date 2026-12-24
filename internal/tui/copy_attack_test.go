@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-func copyMenuOpen(h *harness) bool { return h.m.picker != nil && h.m.picker.kind == pickCopy }
+func copyMenuOpen(h *harness) bool { return h.m.picker != nil && h.m.picker.copying }
 
 // o u over every screen that owns the keys first (design.md 3.2) copies nothing.
 func TestCopyAttackOOverOtherScreens(t *testing.T) {
@@ -161,7 +161,7 @@ func TestCopyAttackCalendarDayDoesNotOffer(t *testing.T) {
 	}
 	// the day's list (picker) then the task's detail: offered
 	h.key("enter")
-	if h.m.picker != nil && h.m.picker.kind == pickDayTask {
+	if h.titled(tCalDayTasks) {
 		h.key("o", "u")
 		if len(fc.texts()) != 0 {
 			t.Fatal("o u inside the day-task picker copied")

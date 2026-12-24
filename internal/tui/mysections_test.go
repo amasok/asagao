@@ -42,7 +42,7 @@ func TestMyTasksBySectionsAndMove(t *testing.T) {
 		t.Fatalf("selected %q, want t2 (今日やる first)", h.selected())
 	}
 	h.key("m", "m")
-	if h.m.picker == nil || h.m.picker.kind != pickMySection || len(h.m.picker.items) != 2 {
+	if !h.titled(tMyMoveTitle) || len(h.m.picker.items) != 2 {
 		t.Fatalf("picker = %+v", h.m.picker)
 	}
 	h.key("j", "enter") // あとで

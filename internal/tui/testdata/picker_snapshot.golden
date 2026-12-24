@@ -1,3 +1,1246 @@
+== a section (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "家具" "現在"
+item "手続き" ""
+╭ 移動先のセクション（新居プロジェクト） ──────────────────────────────────╮
+│ 家具                                                                現在 │
+│ 手続き                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a section (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "家具" "current"
+item "手続き" ""
+╭ Move to section (新居プロジェクト) ──────────────────────────────────────╮
+│ 家具                                                             current │
+│ 手続き                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "家具"
+    status: 移動しました: ソファを買う → 家具
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "手続き"
+    status: 移動しました: ソファを買う → 手続き
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: move_task t1 {"project":"p1","section":"s2","section_name":"手続き"}
+== a section for the marked (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "戻る"]]
+item "家具" ""
+item "手続き" ""
+╭ 別のセクションへ ────────────────────────────────────────────────────────╮
+│ 家具                                                                     │
+│ 手続き                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a section for the marked (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "back"]]
+item "家具" ""
+item "手続き" ""
+╭ To another section ──────────────────────────────────────────────────────╮
+│ 家具                                                                     │
+│ 手続き                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "家具"
+    asked: "家具 へ移しますか" for ["t2" "t4"] of ["t1" "t2" "t4"]
+    window: frame false
+    at: "p1" overlay false pane 1 zoom false detail "t3" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> y
+    status: 2 件を「家具」に移動しました
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: move_task t2 {"project":"p1","section":"s1","section_name":"家具"}
+    queued: move_task t4 {"project":"p1","section":"s1","section_name":"家具"}
+-> "手続き"
+    asked: "手続き へ移しますか" for ["t1"] of ["t1" "t2" "t4"]
+    window: frame false
+    at: "p1" overlay false pane 1 zoom false detail "t3" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> y
+    status: 1 件を「手続き」に移動しました
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: move_task t1 {"project":"p1","section":"s2","section_name":"手続き"}
+== a local section for the marked (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "戻る"]]
+item "無題のセクション" ""
+item "今週" ""
+item "あとで" ""
+╭ 別のセクションへ ────────────────────────────────────────────────────────╮
+│ 無題のセクション                                                         │
+│ 今週                                                                     │
+│ あとで                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a local section for the marked (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "back"]]
+item "無題のセクション" ""
+item "今週" ""
+item "あとで" ""
+╭ To another section ──────────────────────────────────────────────────────╮
+│ 無題のセクション                                                         │
+│ 今週                                                                     │
+│ あとで                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "無題のセクション"
+    asked: "無題のセクション へ移しますか" for ["t2" "t1"] of ["t2" "t1"]
+    window: frame false
+    at: "desk:…" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "新居プロジェクト"]
+-> y
+    status: 2 件を「無題のセクション」に移動しました
+    at: "desk:…" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "新居プロジェクト"]
+-> "今週"
+    asked: "今週 へ移しますか" for ["t1"] of ["t2" "t1"]
+    window: frame false
+    at: "desk:…" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "新居プロジェクト"]
+-> y
+    status: 1 件を「今週」に移動しました
+    at: "desk:…" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "新居プロジェクト"]
+-> "あとで"
+    asked: "あとで へ移しますか" for ["t2"] of ["t2" "t1"]
+    window: frame false
+    at: "desk:…" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "新居プロジェクト"]
+-> y
+    status: 1 件を「あとで」に移動しました
+    at: "desk:…" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["窓口" "新居プロジェクト"]
+== a section of my tasks (ja)
+cursor 1 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "今日やる" ""
+item "あとで" "現在"
+╭ 移動先（マイタスクのセクション） ────────────────────────────────────────╮
+│ 今日やる                                                                 │
+│ あとで                                                              現在 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a section of my tasks (en)
+cursor 1 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "今日やる" ""
+item "あとで" "current"
+╭ Move to (a section of My Tasks) ─────────────────────────────────────────╮
+│ 今日やる                                                                 │
+│ あとで                                                           current │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "今日やる"
+    status: 移動しました: ソファを買う → 今日やる（マイタスク）
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: move_my_section t1 {"section":"m1","section_name":"今日やる","workspace":"w1"}
+-> "あとで"
+    status: 移動しました: ソファを買う → あとで（マイタスク）
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+== an assignee (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "Me（自分）" "現在"
+item "Partner" ""
+item "（未割り当て）" ""
+╭ 担当者（ソファを買う） ──────────────────────────────────────────────────╮
+│ Me（自分）                                                          現在 │
+│ Partner                                                                  │
+│ （未割り当て）                                                           │
+╰──────────────────────────────────────────────────────────────────────────╯
+== an assignee (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "Me (me)" "current"
+item "Partner" ""
+item "(unassigned)" ""
+╭ Assignee (ソファを買う) ─────────────────────────────────────────────────╮
+│ Me (me)                                                          current │
+│ Partner                                                                  │
+│ (unassigned)                                                             │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "Me（自分）"
+    status: 担当者を変更しました: ソファを買う → Me
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "Partner"
+    status: 担当者を変更しました: ソファを買う → Partner
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"assignee":"u2"}
+-> "（未割り当て）"
+    status: 担当者を変更しました: ソファを買う → （未割り当て）
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"assignee":""}
+== an assignee for the marked (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "戻る"]]
+item "Me（自分）" ""
+item "Partner" ""
+item "（未割り当て）" ""
+╭ 担当者 ──────────────────────────────────────────────────────────────────╮
+│ Me（自分）                                                               │
+│ Partner                                                                  │
+│ （未割り当て）                                                           │
+╰──────────────────────────────────────────────────────────────────────────╯
+== an assignee for the marked (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "back"]]
+item "Me (me)" ""
+item "Partner" ""
+item "(unassigned)" ""
+╭ Assignee ────────────────────────────────────────────────────────────────╮
+│ Me (me)                                                                  │
+│ Partner                                                                  │
+│ (unassigned)                                                             │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "Me（自分）"
+    asked: "担当者を Me に変えますか" for ["t4"] of ["t1" "t4"]
+    window: frame false
+    at: "p1" overlay false pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> y
+    status: 1 件の担当者を Me にしました
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t4 {"assignee":"me"}
+-> "Partner"
+    asked: "担当者を Partner に変えますか" for ["t1"] of ["t1" "t4"]
+    window: frame false
+    at: "p1" overlay false pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> y
+    status: 1 件の担当者を Partner にしました
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"assignee":"u2"}
+-> "（未割り当て）"
+    asked: "担当者を （未割り当て） に変えますか" for ["t1" "t4"] of ["t1" "t4"]
+    window: frame false
+    at: "p1" overlay false pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> y
+    status: 2 件の担当者を （未割り当て） にしました
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"assignee":""}
+    queued: update_task t4 {"assignee":""}
+== a local assignee (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "自分" "現在"
+item "AI (エージェント)" ""
+item "未設定" ""
+╭ 担当 (ローカル。Asana には送りません) ───────────────────────────────────╮
+│ 自分                                                                現在 │
+│ AI (エージェント)                                                        │
+│ 未設定                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a local assignee (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "Me" "current"
+item "AI (an agent)" ""
+item "Not set" ""
+╭ Assignee (local; not sent to Asana) ─────────────────────────────────────╮
+│ Me                                                               current │
+│ AI (an agent)                                                            │
+│ Not set                                                                  │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "自分"
+    status: 担当を変えました: 自分のメモ → 自分
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 4 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["調べもの" "新居プロジェクト"]
+-> "AI (エージェント)"
+    status: 担当を変えました: 自分のメモ → AI (エージェント)
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 4 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["調べもの" "新居プロジェクト"]
+-> "未設定"
+    status: 担当を変えました: 自分のメモ → 未設定
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 4 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["調べもの" "新居プロジェクト"]
+== a local assignee for the marked (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "戻る"]]
+item "自分" ""
+item "AI (エージェント)" ""
+item "未設定" ""
+╭ 担当者 ──────────────────────────────────────────────────────────────────╮
+│ 自分                                                                     │
+│ AI (エージェント)                                                        │
+│ 未設定                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a local assignee for the marked (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "back"]]
+item "Me" ""
+item "AI (an agent)" ""
+item "Not set" ""
+╭ Assignee ────────────────────────────────────────────────────────────────╮
+│ Me                                                                       │
+│ AI (an agent)                                                            │
+│ Not set                                                                  │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "自分"
+    status: 2 件ともその値です
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 4 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["調べもの" "新居プロジェクト"]
+-> "AI (エージェント)"
+    asked: "担当者を AI (エージェント) に変えますか" for ["desk:…" "desk:…"] of ["desk:…" "desk:…"]
+    window: frame false
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 4 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["調べもの" "新居プロジェクト"]
+-> y
+    status: 2 件の担当者を AI (エージェント) にしました
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 4 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["調べもの" "新居プロジェクト"]
+-> "未設定"
+    asked: "担当者を 未設定 に変えますか" for ["desk:…" "desk:…"] of ["desk:…" "desk:…"]
+    window: frame false
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 4 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["調べもの" "新居プロジェクト"]
+-> y
+    status: 2 件の担当者を 未設定 にしました
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 4 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["調べもの" "新居プロジェクト"]
+== a due date (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "今日" "11/13 (金)"
+item "明日" "11/14 (土)"
+item "今週の金曜" "11/13 (金)"
+item "来週の月曜" "11/16 (月)"
+item "日付を入れる…" ""
+item "期日なし" ""
+╭ 期日（ソファを買う） ────────────────────────────────────────────────────╮
+│ 今日                                                          11/13 (金) │
+│ 明日                                                          11/14 (土) │
+│ 今週の金曜                                                    11/13 (金) │
+│ 来週の月曜                                                    11/16 (月) │
+│ 日付を入れる…                                                            │
+│ 期日なし                                                                 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a due date (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "Today" "11/13 (Fri)"
+item "Tomorrow" "11/14 (Sat)"
+item "This Friday" "11/13 (Fri)"
+item "Next Monday" "11/16 (Mon)"
+item "Enter a date…" ""
+item "No due date" ""
+╭ Due date (ソファを買う) ─────────────────────────────────────────────────╮
+│ Today                                                        11/13 (Fri) │
+│ Tomorrow                                                     11/14 (Sat) │
+│ This Friday                                                  11/13 (Fri) │
+│ Next Monday                                                  11/16 (Mon) │
+│ Enter a date…                                                            │
+│ No due date                                                              │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "今日"
+    status: 期日を 2026…/13(金) にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"due_on":"2026-11-13"}
+-> "明日"
+    status: 期日を 2026…/14(土) にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"due_on":"2026-11-14"}
+-> "今週の金曜"
+    status: 期日を 2026…/13(金) にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"due_on":"2026-11-13"}
+-> "来週の月曜"
+    status: 期日を 2026…/16(月) にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"due_on":"2026-11-16"}
+-> "日付を入れる…"
+    prompt: "期日: 2026-12-01 / 明日 / +3d（空欄で期日なし）" "2026-11-20" entry "" dep "" false
+    typed for: "t1" "" field "" marked []
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "期日なし"
+    status: 期日をなしにしました: ソファを買う
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"due_on":""}
+== a due date for the marked (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "戻る"]]
+item "今日" "11/13 (金)"
+item "明日" "11/14 (土)"
+item "今週の金曜" "11/13 (金)"
+item "来週の月曜" "11/16 (月)"
+item "日付を入れる…" ""
+item "期日なし" ""
+╭ 期日 ────────────────────────────────────────────────────────────────────╮
+│ 今日                                                          11/13 (金) │
+│ 明日                                                          11/14 (土) │
+│ 今週の金曜                                                    11/13 (金) │
+│ 来週の月曜                                                    11/16 (月) │
+│ 日付を入れる…                                                            │
+│ 期日なし                                                                 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a due date for the marked (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "back"]]
+item "Today" "11/13 (Fri)"
+item "Tomorrow" "11/14 (Sat)"
+item "This Friday" "11/13 (Fri)"
+item "Next Monday" "11/16 (Mon)"
+item "Enter a date…" ""
+item "No due date" ""
+╭ Due ─────────────────────────────────────────────────────────────────────╮
+│ Today                                                        11/13 (Fri) │
+│ Tomorrow                                                     11/14 (Sat) │
+│ This Friday                                                  11/13 (Fri) │
+│ Next Monday                                                  11/16 (Mon) │
+│ Enter a date…                                                            │
+│ No due date                                                              │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "今日"
+    asked: "期日を 11/13 (金) に変えますか" for ["t1"] of ["t1" "t3"]
+    window: frame false
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> y
+    status: 1 件の期日を 2026…/13(金) にしました
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"due_on":"2026-11-13"}
+-> "明日"
+    asked: "期日を 11/14 (土) に変えますか" for ["t1" "t3"] of ["t1" "t3"]
+    window: frame false
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> y
+    status: 2 件の期日を 2026…/14(土) にしました
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"due_on":"2026-11-14"}
+    queued: update_task t3 {"due_on":"2026-11-14"}
+-> "今週の金曜"
+    asked: "期日を 11/13 (金) に変えますか" for ["t1"] of ["t1" "t3"]
+    window: frame false
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> y
+    status: 1 件の期日を 2026…/13(金) にしました
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"due_on":"2026-11-13"}
+-> "来週の月曜"
+    asked: "期日を 11/16 (月) に変えますか" for ["t1" "t3"] of ["t1" "t3"]
+    window: frame false
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> y
+    status: 2 件の期日を 2026…/16(月) にしました
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"due_on":"2026-11-16"}
+    queued: update_task t3 {"due_on":"2026-11-16"}
+-> "日付を入れる…"
+    prompt: "期日: 2026-12-01 / 明日 / +3d（空欄で期日なし）" "" entry "" dep "" false
+    typed for: "" "" field "" marked ["t1" "t3"]
+    window: frame false
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> "期日なし"
+    asked: "期日をなしにしますか" for ["t1" "t3"] of ["t1" "t3"]
+    window: frame false
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> y
+    status: 2 件の期日をなしにしました
+    at: "p1" overlay false pane 1 zoom false detail "t4" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"due_on":""}
+    queued: update_task t3 {"due_on":""}
+== a start date (ja)
+cursor 5 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "今日" "11/13 (金)"
+item "明日" "11/14 (土)"
+item "今週の金曜" "11/13 (金)"
+item "来週の月曜" "11/16 (月)"
+item "日付を入れる…" ""
+item "開始日なし" "現在"
+╭ 開始日（ソファを買う） ──────────────────────────────────────────────────╮
+│ 今日                                                          11/13 (金) │
+│ 明日                                                          11/14 (土) │
+│ 今週の金曜                                                    11/13 (金) │
+│ 来週の月曜                                                    11/16 (月) │
+│ 日付を入れる…                                                            │
+│ 開始日なし                                                          現在 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a start date (en)
+cursor 5 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "Today" "11/13 (Fri)"
+item "Tomorrow" "11/14 (Sat)"
+item "This Friday" "11/13 (Fri)"
+item "Next Monday" "11/16 (Mon)"
+item "Enter a date…" ""
+item "No start date" "current"
+╭ Start date (ソファを買う) ───────────────────────────────────────────────╮
+│ Today                                                        11/13 (Fri) │
+│ Tomorrow                                                     11/14 (Sat) │
+│ This Friday                                                  11/13 (Fri) │
+│ Next Monday                                                  11/16 (Mon) │
+│ Enter a date…                                                            │
+│ No start date                                                    current │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "今日"
+    status: 開始日を 2026…/13(金) にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"start_on":"2026-11-13"}
+-> "明日"
+    status: 開始日を 2026…/14(土) にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"start_on":"2026-11-14"}
+-> "今週の金曜"
+    status: 開始日を 2026…/13(金) にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"start_on":"2026-11-13"}
+-> "来週の月曜"
+    status: 開始日を 2026…/16(月) にしました
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: update_task t1 {"start_on":"2026-11-16"}
+-> "日付を入れる…"
+    prompt: "開始日: 2026-12-01 / 明日 / +3d（空欄で開始日なし。期日より後にはできません）" "" entry "" dep "" false
+    typed for: "t1" "" field "" marked []
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "開始日なし"
+    status: 開始日をなしにしました: ソファを買う
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+== the value of a field (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "未着手" "現在"
+item "進行中" ""
+item "＋ 選択肢を足して設定する…" ""
+item "（空にする）" ""
+╭ 作業ステータス（ソファを買う） ──────────────────────────────────────────╮
+│ 未着手                                                              現在 │
+│ 進行中                                                                   │
+│ ＋ 選択肢を足して設定する…                                               │
+│ （空にする）                                                             │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the value of a field (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "未着手" "current"
+item "進行中" ""
+item "+ Add an option and set it…" ""
+item "(clear)" ""
+╭ 作業ステータス (ソファを買う) ───────────────────────────────────────────╮
+│ 未着手                                                           current │
+│ 進行中                                                                   │
+│ + Add an option and set it…                                              │
+│ (clear)                                                                  │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "未着手"
+    status: 「作業ステータス」: 未着手 → 未着手
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> "進行中"
+    status: 「作業ステータス」: 未着手 → 進行中
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: set_custom_field t1 {"display":"進行中","field":"cf","field_name":"作業ステータス","type":"enum","value":"b"}
+-> "＋ 選択肢を足して設定する…"
+    prompt: "新しい選択肢（作業ステータス）: 名前（Enter で選択肢に足して設定する / Esc で取り消し）" "" entry "" dep "" false
+    typed for: "" "t1" field "cf" marked []
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> "（空にする）"
+    status: 「作業ステータス」: 未着手 → （空）
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: set_custom_field t1 {"display":"","field":"cf","field_name":"作業ステータス","type":"enum","value":null}
+== the value of a field, or a new one (ja)
+cursor 2 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "高" ""
+item "＋ 選択肢を足して設定する…" ""
+item "（空にする）" "現在"
+╭ 優先度（ソファを買う） ──────────────────────────────────────────────────╮
+│ 高                                                                       │
+│ ＋ 選択肢を足して設定する…                                               │
+│ （空にする）                                                        現在 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the value of a field, or a new one (en)
+cursor 2 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "高" ""
+item "+ Add an option and set it…" ""
+item "(clear)" "current"
+╭ 優先度 (ソファを買う) ───────────────────────────────────────────────────╮
+│ 高                                                                       │
+│ + Add an option and set it…                                              │
+│ (clear)                                                          current │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "高"
+    status: 「優先度」: （空） → 高
+    at: "" overlay false pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+    queued: set_custom_field t1 {"display":"高","field":"cf","field_name":"優先度","type":"enum","value":"a"}
+-> "＋ 選択肢を足して設定する…"
+    prompt: "新しい選択肢（優先度）: 名前（Enter で選択肢に足して設定する / Esc で取り消し）" "" entry "" dep "" false
+    typed for: "" "t1" field "cf" marked []
+    at: "" overlay false pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> "（空にする）"
+    status: 「優先度」: （空） → （空）
+    at: "" overlay false pane 1 zoom false detail "t2" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+== a parent (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "転居届を出す" "11/10"
+item "電気の契約" "今日"
+item "ガスの契約" ""
+╭ 親タスクを選ぶ（ソファを買う をサブタスクにする） ───────────────────────╮
+│ 転居届を出す                                                       11/10 │
+│ 電気の契約                                                          今日 │
+│ ガスの契約                                                               │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a parent (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "転居届を出す" "11/10"
+item "電気の契約" "Today"
+item "ガスの契約" ""
+╭ Choose a parent (ソファを買う becomes its subtask) ──────────────────────╮
+│ 転居届を出す                                                       11/10 │
+│ 電気の契約                                                         Today │
+│ ガスの契約                                                               │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "転居届を出す"
+    status: 「転居届を出す」のサブタスクにしました: ソファを買う
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: set_parent t1 {"parent":"t2","parent_name":"転居届を出す"}
+-> "電気の契約"
+    status: 「電気の契約」のサブタスクにしました: ソファを買う
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: set_parent t1 {"parent":"t3","parent_name":"電気の契約"}
+-> "ガスの契約"
+    status: 「ガスの契約」のサブタスクにしました: ソファを買う
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: set_parent t1 {"parent":"t4","parent_name":"ガスの契約"}
+== a parent, or none (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "（親タスクから外す）" ""
+item "電気の契約" "今日"
+item "ガスの契約" ""
+╭ 親タスクを選ぶ（ソファを買う をサブタスクにする） ───────────────────────╮
+│ （親タスクから外す）                                                     │
+│ 電気の契約                                                          今日 │
+│ ガスの契約                                                               │
+╰──────────────────────────────────────────────────────────────────────────╯
+== a parent, or none (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "(no parent)" ""
+item "電気の契約" "Today"
+item "ガスの契約" ""
+╭ Choose a parent (ソファを買う becomes its subtask) ──────────────────────╮
+│ (no parent)                                                              │
+│ 電気の契約                                                         Today │
+│ ガスの契約                                                               │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "（親タスクから外す）"
+    status: 親タスクから外しました: ソファを買う
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: set_parent t1 {"parent":"","parent_name":""}
+-> "電気の契約"
+    status: 「電気の契約」のサブタスクにしました: ソファを買う
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: set_parent t1 {"parent":"t3","parent_name":"電気の契約"}
+-> "ガスの契約"
+    status: 「ガスの契約」のサブタスクにしました: ソファを買う
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    queued: set_parent t1 {"parent":"t4","parent_name":"ガスの契約"}
+== the time entries (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "＋ 作業時間を記録する…" ""
+item "2026-11-10(火) 30m     Me" ""
+╭ 作業時間（ソファを買う） 合計 30m（1 件） ───────────────────────────────╮
+│ ＋ 作業時間を記録する…                                                   │
+│ 2026-11-10(火) 30m     Me                                                │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the time entries (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "+ Record time..." ""
+item "2026-11-10(Tue)30m     Me" ""
+╭ Time (ソファを買う) total 30m (1 entry) ─────────────────────────────────╮
+│ + Record time...                                                         │
+│ 2026-11-10(Tue)30m     Me                                                │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "＋ 作業時間を記録する…"
+    prompt: "作業時間: 1h30m / 45m / 1:30 のあとに日付（昨日 / 2026-11-12。省略で今日）" "" entry "" dep "" false
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "2026-11-10(火) 30m     Me"
+    chooser: "作業時間 2026-11-10(火) 30m     Me" cursor 0 ["時間・日を直す…" "削除する…" "戻る"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+== what a local task waits for (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "すべて" "現在"
+item "前提待ち" ""
+item "待たれている" ""
+item "AI が待っている" ""
+╭ 前提 ────────────────────────────────────────────────────────────────────╮
+│ すべて                                                              現在 │
+│ 前提待ち                                                                 │
+│ 待たれている                                                             │
+│ AI が待っている                                                          │
+╰──────────────────────────────────────────────────────────────────────────╯
+== what a local task waits for (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "All" "current"
+item "Waiting on a prerequisite" ""
+item "Waited on" ""
+item "Agents waiting" ""
+╭ Waiting on ──────────────────────────────────────────────────────────────╮
+│ All                                                              current │
+│ Waiting on a prerequisite                                                │
+│ Waited on                                                                │
+│ Agents waiting                                                           │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "すべて"
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 4 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["調べもの" "新居プロジェクト"]
+-> "前提待ち"
+    waits: blocked
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 2 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["調べもの" "新居プロジェクト"]
+-> "待たれている"
+    waits: blocking
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 2 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["調べもの" "新居プロジェクト"]
+-> "AI が待っている"
+    waits: blocking_agent
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 2 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["調べもの" "新居プロジェクト"]
+== the field to narrow by (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "作業ステータス" ""
+╭ 項目 ────────────────────────────────────────────────────────────────────╮
+│ 作業ステータス                                                           │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the field to narrow by (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "作業ステータス" ""
+╭ Fields ──────────────────────────────────────────────────────────────────╮
+│ 作業ステータス                                                           │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "作業ステータス"
+    chooser: "カスタムフィールドで絞り込む" cursor 1 ["絞り込みを外す" "[ ] 作業ステータス: 未着手" "[ ] 作業ステータス: 進行中" "[ ] 作業ステータス: 完了"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+== what to group by (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "セクション" "現在"
+item "フィールド: 作業ステータス" ""
+item "フィールド: 承認" "読み取り専用のため選べません"
+item "担当者" ""
+╭ グループ分け（1 段目） ──────────────────────────────────────────────────╮
+│ セクション                                                          現在 │
+│ フィールド: 作業ステータス                                               │
+│ フィールド: 承認                            読み取り専用のため選べません │
+│ 担当者                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+== what to group by (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "Section" "current"
+item "Field: 作業ステータス" ""
+item "Field: 承認" "read only: not choosable"
+item "Assignee" ""
+╭ Group by (first level) ──────────────────────────────────────────────────╮
+│ Section                                                          current │
+│ Field: 作業ステータス                                                    │
+│ Field: 承認                                     read only: not choosable │
+│ Assignee                                                                 │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "セクション"
+    chooser: "グループ分け（2 段目: セクション の中を）" cursor 0 ["分けない" "フィールド: 作業ステータス" "フィールド: 承認" "担当者"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> "フィールド: 作業ステータス"
+    chooser: "グループ分け（2 段目: 作業ステータス の中を）" cursor 0 ["分けない" "セクション" "フィールド: 承認" "担当者"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> "フィールド: 承認"
+    status: 「承認」は読み取り専用なので、グループ分けには使えません
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> "担当者"
+    chooser: "グループ分け（2 段目: 担当者 の中を）" cursor 0 ["分けない" "セクション" "フィールド: 作業ステータス" "フィールド: 承認"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+== what to group by inside (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "分けない" "現在"
+item "フィールド: 作業ステータス" ""
+item "フィールド: 承認" "読み取り専用のため選べません"
+item "担当者" ""
+╭ グループ分け（2 段目: セクション の中を） ───────────────────────────────╮
+│ 分けない                                                            現在 │
+│ フィールド: 作業ステータス                                               │
+│ フィールド: 承認                            読み取り専用のため選べません │
+│ 担当者                                                                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+== what to group by inside (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "No second level" "current"
+item "Field: 作業ステータス" ""
+item "Field: 承認" "read only: not choosable"
+item "Assignee" ""
+╭ Group by (second level: inside Section) ─────────────────────────────────╮
+│ No second level                                                  current │
+│ Field: 作業ステータス                                                    │
+│ Field: 承認                                     read only: not choosable │
+│ Assignee                                                                 │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "分けない"
+    status: 「セクション」でグループ分けします
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> "フィールド: 作業ステータス"
+    status: 「セクション › 作業ステータス」でグループ分けします
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 10 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> "フィールド: 承認"
+    status: 「承認」は読み取り専用なので、グループ分けには使えません
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> "担当者"
+    status: 「セクション › 担当者」でグループ分けします
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 9 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+== what to group a local project by (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "セクション" "現在"
+╭ グループ分けの基準（リストとボード） ────────────────────────────────────╮
+│ セクション                                                          現在 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== what to group a local project by (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "Section" "current"
+╭ Group by (list and board) ───────────────────────────────────────────────╮
+│ Section                                                          current │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "セクション"
+    status: 「セクション」でグループ分けします
+    at: "desk:…" overlay false pane 1 zoom false detail "desk:…" stack []
+    list: 4 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["調べもの" "新居プロジェクト"]
+== what to group a GitHub Project by (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "フィールド: Status" "現在"
+item "フィールド: Iteration" ""
+item "分けない" ""
+╭ グループ分けの基準（リストとボード） ────────────────────────────────────╮
+│ フィールド: Status                                                  現在 │
+│ フィールド: Iteration                                                    │
+│ 分けない                                                                 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== what to group a GitHub Project by (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "Field: Status" "current"
+item "Field: Iteration" ""
+item "No grouping" ""
+╭ Group by (list and board) ───────────────────────────────────────────────╮
+│ Field: Status                                                    current │
+│ Field: Iteration                                                         │
+│ No grouping                                                              │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "フィールド: Status"
+    status: 「Status」でグループ分けします
+    at: "gh:PVT_1" overlay false pane 1 zoom false detail "gh:PVTI_1" stack []
+    list: 9 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト" "asagao" "amasok/9"]
+-> "フィールド: Iteration"
+    status: 「Iteration」でグループ分けします
+    at: "gh:PVT_1" overlay false pane 1 zoom false detail "gh:PVTI_1" stack []
+    list: 8 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト" "asagao" "amasok/9"]
+-> "分けない"
+    status: グループに分けずに出します
+    at: "gh:PVT_1" overlay false pane 1 zoom false detail "gh:PVTI_1" stack []
+    list: 5 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト" "asagao" "amasok/9"]
+== the tasks of a day (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "☐ ガスの契約" "Partner"
+item "☐ ソファを買う" "Me"
+╭ 2026/11/20(金) のタスク ─────────────────────────────────────────────────╮
+│ ☐ ガスの契約                                                     Partner │
+│ ☐ ソファを買う                                                        Me │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the tasks of a day (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "☐ ガスの契約" "Partner"
+item "☐ ソファを買う" "Me"
+╭ Tasks on 2026/11/20(Fri) ────────────────────────────────────────────────╮
+│ ☐ ガスの契約                                                     Partner │
+│ ☐ ソファを買う                                                        Me │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "☐ ガスの契約"
+    at: "p1" overlay false pane 2 zoom true detail "t4" stack ["t4"]
+    list: 6 rows, filter 0, tags []
+    pulls: [], removed 0
+    projects: ["新居プロジェクト"]
+-> "☐ ソファを買う"
+    at: "p1" overlay false pane 2 zoom true detail "t1" stack ["t1"]
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+== the task of a day to move (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "☐ ガスの契約" "Partner"
+item "☐ ソファを買う" "Me"
+╭ どのタスクを別の日へ移しますか ──────────────────────────────────────────╮
+│ ☐ ガスの契約                                                     Partner │
+│ ☐ ソファを買う                                                        Me │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the task of a day to move (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "☐ ガスの契約" "Partner"
+item "☐ ソファを買う" "Me"
+╭ Which task moves to another day? ────────────────────────────────────────╮
+│ ☐ ガスの契約                                                     Partner │
+│ ☐ ソファを買う                                                        Me │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "☐ ガスの契約"
+    chooser: "期日（ガスの契約）" cursor 0 ["今日" "明日" "今週の金曜" "来週の月曜" "日付を入れる…" "期日なし"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+-> "☐ ソファを買う"
+    chooser: "期日（ソファを買う）" cursor 0 ["今日" "明日" "今週の金曜" "来週の月曜" "日付を入れる…" "期日なし"]
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+== the attachments (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "見積.pdf" ""
+item "図面.pdf" ""
+╭ 添付を開く ──────────────────────────────────────────────────────────────╮
+│ 見積.pdf                                                                 │
+│ 図面.pdf                                                                 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== the attachments (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "見積.pdf" ""
+item "図面.pdf" ""
+╭ Open an attachment ──────────────────────────────────────────────────────╮
+│ 見積.pdf                                                                 │
+│ 図面.pdf                                                                 │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "見積.pdf"
+    status: 開けませんでした: asana: 404 not in the fake: GET …/a1
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    fetched: GET /attachments/a1
+-> "図面.pdf"
+    status: 開けませんでした: asana: 404 not in the fake: GET …/a2
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    fetched: GET /attachments/a2
+== what to copy (ja)
+cursor 0 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "u  URL              " "https://app.asana.com/0/1209/1210512345678901"
+item "m  Markdown のリンク" "[見積もり \\[v2\\]](https://app.asana.com/0/1209/…"
+item "g  gid              " "1210512345678901"
+╭ コピー: 見積もり [v2] ───────────────────────────────────────────────────╮
+│ u / m / g・enter でコピー esc でやめる                                   │
+│ u  URL                     https://app.asana.com/0/1209/1210512345678901 │
+│ m  Markdown のリンク    [見積もり \[v2\]](https://app.asana.com/0/1209/… │
+│ g  gid                                                  1210512345678901 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== what to copy (en)
+cursor 0 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "u  URL          " "https://app.asana.com/0/1209/1210512345678901"
+item "m  Markdown link" "[見積もり \\[v2\\]](https://app.asana.com/0/1209/…"
+item "g  gid          " "1210512345678901"
+╭ Copy: 見積もり [v2] ─────────────────────────────────────────────────────╮
+│ u / m / g, enter copy esc cancel                                         │
+│ u  URL                     https://app.asana.com/0/1209/1210512345678901 │
+│ m  Markdown link        [見積もり \[v2\]](https://app.asana.com/0/1209/… │
+│ g  gid                                                  1210512345678901 │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "u  URL              "
+    status: コピーしました: https:/…/1210512345678901
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 7 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    outside: "copied https://app.asana.com/0/1209/1210512345678901"
+-> "m  Markdown のリンク"
+    status: コピーしました: [見積もり \[v2\]](https:/…/121051234567…
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 7 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    outside: "copied [見積もり \\[v2\\]](https://app.asana.com/0/1209/1210512345678901)"
+-> "g  gid              "
+    status: コピーしました: 1210512345678901
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 7 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    outside: "copied 1210512345678901"
+== what to copy, without a URL (ja)
+cursor 2 confirm false
+keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]
+item "u  URL              " "URL の形が正しくありません"
+item "m  Markdown のリンク" "URL の形が正しくありません"
+item "g  gid              " "t1"
+╭ コピー: ソファを買う ────────────────────────────────────────────────────╮
+│ u / m / g・enter でコピー esc でやめる                                   │
+│ u  URL                                        URL の形が正しくありません │
+│ m  Markdown のリンク                          URL の形が正しくありません │
+│ g  gid                                                                t1 │
+╰──────────────────────────────────────────────────────────────────────────╯
+== what to copy, without a URL (en)
+cursor 2 confirm false
+keys [["enter" "choose"] ["/" "find by name"] ["esc" "close"]]
+item "u  URL          " "The URL is not well formed"
+item "m  Markdown link" "The URL is not well formed"
+item "g  gid          " "t1"
+╭ Copy: ソファを買う ──────────────────────────────────────────────────────╮
+│ u / m / g, enter copy esc cancel                                         │
+│ u  URL                                        The URL is not well formed │
+│ m  Markdown link                              The URL is not well formed │
+│ g  gid                                                                t1 │
+╰──────────────────────────────────────────────────────────────────────────╯
+-> "g  gid              "
+    status: コピーしました: t1
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    outside: "copied t1"
 == the type of a task (ja)
 cursor 0 confirm false
 keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]

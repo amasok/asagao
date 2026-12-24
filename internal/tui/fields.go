@@ -117,14 +117,17 @@ func (m *Model) showFieldPicker(t readmodel.TaskSummary, f readmodel.CustomField
 		return
 	}
 	multi := f.Type == readmodel.CFMultiEnum
-	kind, title := pickField, tFieldTitle.F(m.lang, f.Name, truncateRunes(t.Name, 30))
-	if multi {
-		kind, title = pickFieldMulti, title+tFieldMultiKeys.In(m.lang)
-	}
-	p := &picker{kind: kind, title: title, task: t, field: f}
+	p := &picker{title: tFieldTitle.F(m.lang, f.Name, truncateRunes(t.Name, 30))}
 	var old *picker
-	if m.picker != nil && m.picker.kind == kind && m.picker.field.GID == f.GID {
-		p.cursor, old = m.picker.cursor, m.picker // refresh in place after a toggle
+	if multi {
+		p.kind, p.task, p.field = pickFieldMulti, t, f
+		p.title += tFieldMultiKeys.In(m.lang)
+		if m.picker != nil && m.picker.kind == pickFieldMulti && m.picker.field.GID == f.GID {
+			p.cursor, old = m.picker.cursor, m.picker // refresh in place after a toggle
+		}
+	}
+	set := func(value any) func(m *Model) tea.Cmd { // (one value: chosen at once)
+		return func(m *Model) tea.Cmd { return m.setField(t, f, value, false) }
 	}
 	selected := map[string]bool{}
 	switch v := f.Value.(type) {
@@ -139,17 +142,21 @@ func (m *Model) showFieldPicker(t readmodel.TaskSummary, f readmodel.CustomField
 		item := pickerItem{label: o.Name, value: o.GID, checked: selected[o.GID]}
 		if multi {
 			item.label = map[bool]string{true: "[✓] ", false: "[ ] "}[item.checked] + o.Name
-		} else if item.checked {
-			item.hint = tCurrent.In(m.lang)
-			p.cursor = i
+		} else {
+			item.act = set(o.GID)
+			if item.checked {
+				item.hint = tCurrent.In(m.lang)
+				p.cursor = i
+			}
 		}
 		p.items = append(p.items, item)
 	}
 	if f.CanAddOption && m.planOK(plan.CustomFields) {
-		p.items = append(p.items, pickerItem{label: tFieldAddOption.In(m.lang), value: newOptionValue})
+		p.items = append(p.items, pickerItem{label: tFieldAddOption.In(m.lang), value: newOptionValue,
+			act: func(m *Model) tea.Cmd { return m.startNewOption(t, f) }})
 	}
 	if !multi {
-		none := pickerItem{label: tFieldClear.In(m.lang), value: ""}
+		none := pickerItem{label: tFieldClear.In(m.lang), act: set(nil)}
 		if len(selected) == 0 {
 			none.hint = tCurrent.In(m.lang)
 			p.cursor = len(p.items)

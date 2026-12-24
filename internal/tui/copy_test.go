@@ -386,7 +386,7 @@ func TestCopyKeysRebound(t *testing.T) {
 	}
 	h = copyHarness(t, Deps{KeyBindings: map[string][]string{"copy_link": {"Y"}}})
 	h.key("Y")
-	if h.m.picker == nil || h.m.picker.kind != pickCopy {
+	if !copyMenuOpen(h) {
 		t.Fatalf("[keys] copy_link = Y did not open the menu")
 	}
 	h.key("esc", "y")

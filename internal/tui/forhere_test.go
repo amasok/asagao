@@ -117,6 +117,51 @@ func TestChooserWithoutKindIsAPlace(t *testing.T) {
 	}
 }
 
+// The time entries read from Asana make their chooser again in its place: it is the same
+// one to the user, with its cursor and the words typed, and what was asked on it still
+// opens. Those of another task neither take its place nor count as it.
+func TestChooserMadeAgainIsTheSamePlace(t *testing.T) {
+	t.Parallel()
+	entries := readmodel.TimeEntries{Entries: []readmodel.TimeEntryView{{GID: "te1", EnteredOn: "2026-11-10", Duration: "30m"}}, Total: "30m"}
+	for _, of := range []string{"t1", "t2"} {
+		h := newHarnessWithExtras(t, 140, 40)
+		h.run(h.m.loadTimeEntries(h.detailOf("t1").TaskSummary, false))
+		h.key("/", "3", "enter")
+		first := h.m.picker
+		if first == nil || first.search.query != "3" {
+			t.Fatalf("no time entries: %+v (%s)", first, h.m.status)
+		}
+		late := messages(h.m.openTagEditor())
+		h.m.settleHere()
+		h.send(timeEntriesMsg{task: h.detailOf(of).TaskSummary, entries: entries, fetched: true})
+		if again := h.m.picker != first; again != (of == "t1") {
+			t.Fatalf("the entries of %s: made again %v", of, again)
+		}
+		if of == "t1" && (h.m.picker.search.query != "3" || h.m.picker.cursor != 1 || len(h.m.picker.items) != 2) {
+			t.Errorf("not as it was: %+v", h.m.picker)
+		}
+		for _, msg := range late {
+			h.send(msg)
+		}
+		if h.m.picker.kind != pickTags {
+			t.Errorf("the entries of %s: what was asked on the chooser did not open", of)
+		}
+	}
+	// another task's entries are another place
+	h := newHarnessWithExtras(t, 140, 40)
+	h.m.showTimeEntries(h.detailOf("t1").TaskSummary, entries)
+	late := messages(h.m.openTagEditor())
+	h.m.settleHere()
+	h.m.showTimeEntries(h.detailOf("t2").TaskSummary, entries)
+	other := h.m.picker
+	for _, msg := range late {
+		h.send(msg)
+	}
+	if h.m.picker != other {
+		t.Error("what was asked on the entries of one task opened over another's")
+	}
+}
+
 // The list read again under the user is not leaving: what was asked still opens, for its
 // own task.
 func TestChooserOpensAfterReload(t *testing.T) {

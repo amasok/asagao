@@ -378,7 +378,7 @@ func TestPageKeysPickerStillChooses(t *testing.T) {
 			t.Parallel()
 			h := projectHarness(t, fixtureStore(t), nil)
 			h.key("v", "g")
-			if h.m.picker == nil || h.m.picker.kind != pickGroupBy {
+			if !h.titled(tGroupByTitle1) {
 				t.Fatal("| did not open the chooser")
 			}
 			h.send(keyMsg("ctrl+f"))
@@ -394,7 +394,7 @@ func TestPageKeysPickerStillChooses(t *testing.T) {
 			}
 			// enter chooses (and goes on to the second axis, #241); space does nothing in a
 			// single-choice chooser (as before: it toggles only in the multi-select ones)
-			chose := h.m.picker == nil || h.m.picker.kind != pickGroupBy
+			chose := !h.titled(tGroupByTitle1)
 			if chose != (k == "enter") {
 				t.Errorf("%s: chose = %v", k, chose)
 			}

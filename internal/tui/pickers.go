@@ -34,7 +34,9 @@ func (m *Model) openDuePicker() tea.Cmd {
 }
 
 func (m *Model) openDuePickerFor(t readmodel.TaskSummary) {
-	p := &picker{kind: pickDue, title: tDueTitle.F(m.lang, truncateRunes(t.Name, 30)), task: t, items: m.dateItems()}
+	p := &picker{title: tDueTitle.F(m.lang, truncateRunes(t.Name, 30)), items: m.dateItems()}
+	chooseDate(p.items, func(m *Model, due string) tea.Cmd { return m.setDue(t, due) },
+		func(m *Model) tea.Cmd { return m.startDuePrompt(t) })
 	p.cursor = markCurrent(m.lang, p.items, t.DueOn)
 	m.picker = p
 }

@@ -118,7 +118,7 @@ func TestDeskAssigneePicker(t *testing.T) {
 		}
 	}
 	h.key("s", "a")
-	if h.m.picker == nil || h.m.picker.kind != pickLocalAssignee {
+	if !h.titled(tLocalAssigneeTitle) {
 		t.Fatalf("s a on a local task offers its own assignees: %+v\n%s", h.m.picker, h.screen())
 	}
 	s := h.screen()

@@ -163,7 +163,7 @@ func TestItemNamedCancelIsNoConfirmation(t *testing.T) {
 		h.m.lang = l
 		h.m.openSectionPicker()
 		p := h.m.picker
-		if p == nil || p.kind != pickSection || !slices.ContainsFunc(p.items, func(it pickerItem) bool { return it.label == tPickCancel.In(l) }) {
+		if !h.titled(tMoveSectionTitle) || !slices.ContainsFunc(p.items, func(it pickerItem) bool { return it.label == tPickCancel.In(l) }) {
 			t.Fatalf("%v: no chooser with the section: %+v", l, p)
 		}
 		h.m.confirmAt = h.m.deps.Now()
