@@ -23,7 +23,7 @@ func TestErrorsInEnglish(t *testing.T) {
 	inner := errors.New("boom")
 	att := &AttachmentsError{Err: inner}
 	errs := []error{
-		ErrPushBusy, ErrAccountChanged, ErrLoginReplaced, ErrUnsentChanges, ErrOffline, ErrNotSettled,
+		ErrPushBusy, ErrEnding, ErrAccountChanged, ErrLoginReplaced, ErrUnsentChanges, ErrOffline, ErrNotSettled,
 		ErrRemoteSearchUnavailable, ErrCustomIDUnavailable, ErrOpSending, ErrFieldConfirm,
 		ErrDeskPlaceChanged, ErrDeskMoveWhole, ErrDeskMaybeInAsana, ErrDeskSentTaken,
 		ErrDeskMaybeOnGitHub, ErrGitHubProjectNotKept,
