@@ -1,19 +1,24 @@
 package sync
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
+	stdsync "sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/store"
+	"github.com/amasok/asagao/internal/testsupport/poll"
 	_ "modernc.org/sqlite"
 )
 
@@ -302,10 +307,15 @@ func TestChunkAttackNoPruneBeforeAllWritten(t *testing.T) {
 	}
 }
 
-// Asana failing (5xx, 429) or the context being cancelled: nothing is lost or advanced.
+// Asana failing (5xx, 429), or the context being cancelled while the client waits to try
+// again: nothing is lost or advanced.
 func TestChunkAttackServerErrorsAndCancel(t *testing.T) {
-	for _, status := range []int{500, 429, 404} {
-		t.Run(fmt.Sprint(status), func(t *testing.T) {
+	for _, c := range []struct {
+		status int
+		cancel bool
+	}{{500, false}, {500, true}, {429, false}, {429, true}, {404, false}} {
+		status := c.status
+		t.Run(fmt.Sprintf("%d cancel=%v", status, c.cancel), func(t *testing.T) {
 			ctx := context.Background()
 			e := newChunkEnv(t, 200)
 			if _, err := e.s.Run(ctx, false); err != nil {
@@ -314,9 +324,18 @@ func TestChunkAttackServerErrorsAndCancel(t *testing.T) {
 			before := e.state(t)
 			e.fake.fail.Store(int64(status))
 			e.now = e.now.Add(FullSyncInterval + time.Hour)
-			cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			cctx, cancel := context.WithCancel(ctx)
 			defer cancel()
+			api := e.s.API.(*asana.Client)
+			if c.cancel {
+				api.OnRetry = func(int, time.Duration) { cancel() }
+			} else {
+				api.MaxRetries = 0
+			}
 			res, err := e.s.Run(cctx, false)
+			if canceled := cctx.Err() != nil; canceled != c.cancel {
+				t.Errorf("status %d: cancelled while waiting to try again: %v", status, canceled)
+			}
 			if status == 404 {
 				// The project alone is gone: skipped, the sync goes on (#222), and what is
 				// cached of it is kept.
@@ -348,18 +367,35 @@ func TestChunkAttackCancelDuringWrite(t *testing.T) {
 	e := newChunkEnv(t, 800)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	// cancel as soon as the fetch is answered: the writes then see a dead context
-	e.fake.hook = func() { go func() { time.Sleep(30 * time.Millisecond); cancel() }() }
-	_, err := e.s.Run(ctx, false)
+	// Written a task at a time, the sync stays between the first and the second one until
+	// it is cancelled.
+	restore := store.SetTaskWriteSlicesForTest(0, time.Hour)
+	done := make(chan error, 1)
+	go func() {
+		_, err := e.s.Run(ctx, false)
+		done <- err
+	}()
+	poll.Until(t, "a task is written", func() bool {
+		select {
+		case err := <-done:
+			t.Fatalf("the sync ended before the cancel: %v", err)
+		default:
+		}
+		return len(e.taskGIDs(t)) > 0
+	})
+	cancel()
+	err := <-done
+	restore()
 	if err == nil {
-		t.Log("sync finished before the cancel; nothing to check")
-		return
+		t.Fatal("a cancelled sync reported success")
+	}
+	if got := e.taskGIDs(t); len(got) != 1 {
+		t.Fatalf("%d tasks written, want the one before the cancel", len(got))
 	}
 	st := e.state(t)
 	if st["last_sync"] != "" || st["last_full_sync"] != "" {
 		t.Fatalf("sync state advanced after cancel: %v", st)
 	}
-	e.fake.hook = nil
 	if _, err := e.s.Run(context.Background(), false); err != nil {
 		t.Fatal(err)
 	}
@@ -394,38 +430,10 @@ func TestChunkAttackOtherWriterNotBlocked(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer other.Close()
-	done := make(chan struct{})
-	type result struct {
-		max    time.Duration
-		writes int
-		err    error
-	}
-	rc := make(chan result, 1)
-	go func() {
-		var r result
-		for i := 0; ; i++ {
-			select {
-			case <-done:
-				rc <- r
-				return
-			default:
-			}
-			s := time.Now()
-			if err := other.SetSyncState(ctx, fmt.Sprintf("other%d", i), "v"); err != nil && r.err == nil {
-				r.err = err
-			}
-			if d := time.Since(s); d > r.max {
-				r.max = d
-			}
-			r.writes++
-			time.Sleep(20 * time.Millisecond)
-		}
-	}()
-	if _, err := e.s.Run(ctx, false); err != nil {
+	r, err := e.runBesideWriters(t, other)
+	if err != nil {
 		t.Fatal(err)
 	}
-	close(done)
-	r := <-rc
 	if r.err != nil {
 		t.Fatalf("the other process's write failed: %v", r.err)
 	}
@@ -436,6 +444,78 @@ func TestChunkAttackOtherWriterNotBlocked(t *testing.T) {
 	if r.max > whole/2 || r.max > 2*time.Second {
 		t.Fatalf("other writer waited %v (one big transaction takes %v)", r.max, whole)
 	}
+}
+
+// besideResult is what the writers beside a sync saw: how many writes they made, the
+// slowest, and the first that failed.
+type besideResult struct {
+	max    time.Duration
+	writes int
+	err    error
+}
+
+// runBesideWriters runs a sync while the others write: each time the sync holds the write
+// lock, every one of them writes once, at the same time.
+func (e *chunkEnv) runBesideWriters(t *testing.T, others ...*store.Store) (r besideResult, err error) {
+	t.Helper()
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", e.path) // (no busy_timeout: a held lock is told at once)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	probe, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer probe.Close()
+	done := make(chan struct{})
+	var runErr error
+	go func() {
+		defer close(done)
+		_, runErr = e.s.Run(ctx, false)
+	}()
+	for {
+		ended := false
+		poll.Until(t, "the sync writes or has ended", func() bool {
+			select {
+			case <-done:
+				ended = true
+				return true
+			default:
+			}
+			if _, err := probe.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+				if !store.IsBusy(err) {
+					t.Fatal(err)
+				}
+				return true
+			}
+			if _, err := probe.ExecContext(ctx, "ROLLBACK"); err != nil {
+				t.Fatal(err)
+			}
+			return false
+		})
+		if ended {
+			break
+		}
+		took, errs := make([]time.Duration, len(others)), make([]error, len(others))
+		var wg stdsync.WaitGroup
+		for w, other := range others {
+			wg.Go(func() {
+				s := time.Now()
+				errs[w] = other.SetSyncState(ctx, fmt.Sprintf("w%d-%d", w, r.writes), "v")
+				took[w] = time.Since(s)
+			})
+		}
+		wg.Wait()
+		r.max = max(r.max, slices.Max(took))
+		r.err = cmp.Or(r.err, errors.Join(errs...))
+		r.writes += len(others)
+	}
+	if r.writes == 0 {
+		t.Error("no other write was made while the sync wrote")
+	}
+	return r, runErr
 }
 
 // Two syncs at once (two processes): one runs, the other is told it is busy; the data is
@@ -503,46 +583,21 @@ func TestChunkAttackTwoOtherWritersNotStarved(t *testing.T) {
 		t.Skip("too slow under -race")
 	}
 	e := newChunkEnvTimed(t, 12000)
-	done := make(chan struct{})
-	errc := make(chan error, 2)
-	maxc := make(chan time.Duration, 2)
-	for w := 0; w < 2; w++ {
+	var others []*store.Store
+	for range 2 {
 		other, err := openStore(t, ctx, e.path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer other.Close()
-		go func(w int) {
-			var max time.Duration
-			var first error
-			for i := 0; ; i++ {
-				select {
-				case <-done:
-					errc <- first
-					maxc <- max
-					return
-				default:
-				}
-				s := time.Now()
-				if err := other.SetSyncState(ctx, fmt.Sprintf("w%d-%d", w, i), "v"); err != nil && first == nil {
-					first = err
-				}
-				if d := time.Since(s); d > max {
-					max = d
-				}
-				time.Sleep(30 * time.Millisecond) // a person's writes, not a busy loop
-			}
-		}(w)
+		others = append(others, other)
 	}
-	_, err := e.s.Run(ctx, false)
-	close(done)
-	for i := 0; i < 2; i++ {
-		if werr := <-errc; werr != nil {
-			t.Errorf("an other writer failed: %v", werr)
-		}
-		if m := <-maxc; m > 3*time.Second {
-			t.Errorf("an other writer waited %v", m)
-		}
+	r, err := e.runBesideWriters(t, others...)
+	if r.err != nil {
+		t.Errorf("an other writer failed: %v", r.err)
+	}
+	if r.max > 3*time.Second {
+		t.Errorf("an other writer waited %v", r.max)
 	}
 	if err != nil {
 		t.Fatalf("sync under contention: %v", err)
