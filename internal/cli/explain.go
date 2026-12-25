@@ -28,8 +28,8 @@ func (a *app) explainCmd() *cobra.Command {
 			"The command gets no terminal, an empty standard input and no token of the environment; its standard output\n" +
 			"is dropped. When it ends other than with 0, the first line of its standard error is shown. After 10 seconds\n" +
 			"asagao stops waiting and says so; the command is never stopped (nor by Ctrl-C).\n\n" +
-			"Exit codes: 0 the command ended with 0, or is still running after 10 seconds; 1 anything else. An agent\n" +
-			"cannot run it.",
+			"Exit codes: 0 the command ended with 0, or is still running after 10 seconds or when the waiting was\n" +
+			"stopped (Ctrl-C); 1 anything else. An agent cannot run it.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error { return a.runExplain(cmd, args[0]) },
 	}

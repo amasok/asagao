@@ -59,6 +59,7 @@ func TestFirstLine(t *testing.T) {
 		{"\x1b\x07\x00\nreal\n", "real"}, // a line of controls only is an empty one
 		{"bad \xff\xfe bytes\n", "bad \uFFFD bytes"},
 		{"a\rb\n", "a"},
+		{"\tname\tnot\t\tfound\t\n", "name not  found"},
 		{long + "\n", strings.Repeat("あ", 200) + "…"},
 		{strings.Repeat("x", 200), strings.Repeat("x", 200)},
 		{"\u202Eevil\u2066\n", "evil"},

@@ -128,12 +128,14 @@ type lineError string
 func (e lineError) Error() string { return string(e) }
 
 // firstLine is the first line of b that is not empty, as it is shown: bytes that are not
-// UTF-8 replaced, terminal controls dropped, the spaces around it trimmed, and cut to
+// UTF-8 replaced, terminal controls dropped, a tab made a space, the spaces around it
+// trimmed, and cut to
 // lineMax characters ("…" at the end). "" when there is none.
 func firstLine(b []byte) string {
 	s := strings.ToValidUTF8(string(b), string(utf8.RuneError))
 	for line := range strings.FieldsFuncSeq(s, func(r rune) bool { return r == '\n' || r == '\r' }) {
-		line = strings.TrimSpace(termsafe.String(line))
+		// (termsafe keeps a tab: one line of a status row has none)
+		line = strings.TrimSpace(strings.ReplaceAll(termsafe.String(line), "\t", " "))
 		if line == "" {
 			continue
 		}
