@@ -24,4 +24,4 @@
 ## 結果
 
 - 拡張に返すものを増やすときは、`Reader` に読む関数を足し、`chromehost` に返す型を別に作る (見張りの id のような出さないものを、型で落とす)。
-- 書く命令を足すときは、`Reader` を広げず、`cli` が渡す関数 1 つにし、命令の表の「書けるか」に出す。今あるのは、利用者がボタンを押したときに Asana から 1 件取る `pull_task` だけ (`Options.PullTask`、組み立ては `internal/cli/chrome_pull.go`、`design-pull.md`)。プロセスの最初の 1 通としてだけ受け、答えたら終わる。
+- 書く命令を足すときは、`Reader` を広げず、`cli` が渡す関数 1 つにし、命令の表の「書けるか」に出す。書く命令は `pull_task` と `add_comment` の 2 つ。どちらも `cli` が渡す関数 1 つで、プロセスの最初の 1 通としてだけ受け、答えたら終わる。`pull_task` は、利用者がボタンを押したときに Asana から 1 件取る (`Options.PullTask`、組み立ては `internal/cli/chrome_pull.go`、`design-pull.md`)。`add_comment` は、開いている Asana のタスクのローカルの会話に、書き手 `chrome` の発言を 1 つ足す (`Options.AddComment`、組み立ては `internal/cli/chrome_comment.go`、#436)。Asana には何も送らず、outbox にも積まない。文字数と回数の上限、エージェントが起動した Chrome を断ること、同じ文の送り直しを 1 つにすることは、受け口の側で守る。拡張の側の守り (本物の操作か、見えているか、書きかけの置き場所) は [0015](0015-chrome-inline-frame.md)。

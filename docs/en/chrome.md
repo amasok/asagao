@@ -6,7 +6,7 @@ While you have Asana open in Chrome, a side panel shows what is only on this com
 
 <sub>The projects, tasks and people in the picture are made up.</sub>
 
-- It is for looking. Nothing can be written from the panel (the one exception is ["Get this task"](#getting-a-task-that-is-not-synced-yet), which reads from Asana, and only when you press it).
+- It is for looking. All it can write is [a comment in the local conversation](#writing-in-the-local-conversation) of the Asana task that is open, and nothing of it is sent to Asana (there is also ["Get this task"](#getting-a-task-that-is-not-synced-yet), which reads from Asana, and only when you press it).
 - It works in Google Chrome, Chromium and Chrome for Testing (130 or later) on macOS and Linux. It does not work in Incognito windows.
 - It is not in the Chrome Web Store. You load the extension that comes with asagao by hand.
 
@@ -45,7 +45,7 @@ The time since the last sync is at the bottom. Names and the like are as of that
 
 ### Inside Asana's page
 
-When you open the detail of a task in Asana, and only when that task has something local, a "Local" section shows between the subtasks and the comments. You notice that there is something without opening the panel.
+When you open the detail of a task in Asana, a "Local" section shows between the subtasks and the comments. You notice that there is something local without opening the panel, and you can [write in the local conversation](#writing-in-the-local-conversation) right there.
 
 ```
 │ Subtasks                                                │ ← Asana
@@ -54,13 +54,14 @@ When you open the detail of a task in Asana, and only when that task has somethi
 │ ┃ ○ Take screenshots of the English screen            AI │
 │ ┃ (AI) AI claude  15:01  [Awaiting reply]                │
 │ ┃      May I make them all "Sign in"?                    │
+│ ┃ [+ Write locally]                                     │
 │ Comments                                                │ ← Asana
 ```
 
 - It lists 5 subtasks, those not done first, and the last 3 of the conversation (oldest first, 6 lines each). Of the rest it says how many ("4 more"), and "See in the panel" opens the panel. Of linked PRs it says how many.
-- It is for looking. Pressing a subtask opens that task in the panel.
+- Pressing a subtask opens that task in the panel. With "+ Write locally" below the conversation you can [write in the local conversation](#writing-in-the-local-conversation).
 - **What is in the section is in a frame of the extension, which Asana's page cannot read.** The pink band and "Only you see this" tell it from the comments, which go to Asana. All Asana's side can see is that the frame is there, and how high it is ([Safety](#safety)).
-- Nothing is put in a task that has nothing local.
+- A task that has nothing local has only one line: "Local  Nothing yet  [+ Write locally]". With "Show one line also when there is nothing local" off in the [settings](#settings), nothing is put there. Nothing is put in a task that is not synced yet, either way.
 - It is read again when you move to another page, every minute, and, while the panel is open, when something local changes.
 - It follows Asana's light and dark themes.
 
@@ -106,6 +107,42 @@ When it does not show:
 
 If another extension, or a tool that drives the browser, does not work well in a tab that has the section, turn it off in the [settings](#settings).
 
+### Writing in the local conversation
+
+You can add a comment to the [local conversation](local.md#attaching-to-an-asana-task) of the Asana task that is open, right there. It is for replying to an agent's question without going back to the TUI. **It is not sent to Asana.**
+
+```
+┃ (AI) AI claude  15:01  [Awaiting reply]                        ┃
+┃      May I make the password reset screen "Sign in" too?       ┃
+┃ To the local conversation of "Fix the wording of the login"    ┃
+┃ ┌──────────────────────────────────────────────────────┐   ┃
+┃ │ Yes, make them the same.                             │   ┃
+┃ └──────────────────────────────────────────────────────┘   ┃
+┃ [Keep locally ⌘⏎] [Cancel]                 Not sent to Asana ┃
+```
+
+- Press "+ Write locally" below the conversation, in the section in the detail of a task or in "This page" of the panel, and a box opens. "Keep locally" or `⌘⏎` (`Ctrl+Enter` outside macOS) keeps it. `Enter` is a new line, `Esc` closes the box (what you wrote stays).
+- It is added only to the local conversation on this computer. The writer shows as "Chrome" (`by` is `chrome` in the records). So that you do not take it for Asana's comment box, the name of the task it goes to is above the box.
+- Writing takes away [Awaiting reply](local.md#awaiting-reply), and wakes [an agent that waits](agents.md#noticing-the-users-writes).
+- A comment is 2,000 characters at most. You can write 10 a minute and 60 an hour.
+- **Edit and delete in the TUI.** What was written from Chrome can be deleted in the TUI but not edited (only the writer can edit). To rewrite, delete and write again.
+- You cannot write to a task that is not synced yet (["Get this task"](#getting-a-task-that-is-not-synced-yet) first). Writing in the conversation of a local-only task, and adding subtasks, is done in the TUI.
+- **What you have written so far** stays when Asana makes the screen again, and when you look at another task and come back (the newest 5). It goes when you keep it, on "Cancel", on ["Hide"](#hide), after an hour, and when Chrome is closed.
+- In the section inside Asana's page, you can keep it **only while the whole box and its buttons are seen, with nothing over them** (and not in the first half second after they show). This is so that the page cannot make you press without noticing, by making the section see-through or putting something over it. The panel has no such rule.
+
+When it could not be kept, what you wrote is still there.
+
+| What it says | What to do |
+|---|---|
+| "Scroll so that the whole box and its buttons are seen" | Scroll until the box and its buttons are inside the window |
+| "Something is over the frame. You can write in the panel" | Something is over the section, or the section is see-through. Press "Write in the panel" and write there |
+| "You wrote a lot in a short time. Please wait a little" | The limit on how often. Wait a little |
+| "The local conversation is full" | A conversation holds 500 comments. Delete old ones in the TUI |
+| "The conversation changed, so nothing was kept. Check it, and press again" | After it was read, a comment written from Chrome was added or deleted (you wrote in another window, deleted in the TUI, and so on). Check the conversation shown again, and press again |
+| "The page changed, so nothing was kept" | The tab went to another page before it was kept. Go back to the task: what you wrote is there |
+| "A Chrome started by an agent cannot write. Quit Chrome and open it yourself" | The Chrome was started by an agent such as Claude Code ([Safety](#safety)). Quit Chrome and open it yourself |
+| "Could not keep it", "Could not check whether it was kept" | asagao did not answer. Press again. If the earlier one was in fact written, the same text does not become two. If it goes on, see the guide at the top of the panel |
+
 ### Local
 
 The local projects, their incomplete tasks, and the last 10 local changes. A task you press opens in the panel (the Asana page does not move).
@@ -118,7 +155,7 @@ What waits for you, oldest first. The total is on the tab and on the icon too.
 
 | Kind | What to do |
 |---|---|
-| Awaiting reply ([Awaiting reply](local.md#awaiting-reply)) | "Open" to see it; write the reply in the TUI |
+| Awaiting reply ([Awaiting reply](local.md#awaiting-reply)) | "Open" to see it. In an Asana task you can [write the reply](#writing-in-the-local-conversation) right there. Reply to a local-only task in the TUI |
 | Answered, returned or expired (what you [asked an agent](agents.md#asking-an-agent-that-is-watching) with `@` in the TUI) | "Read the answer" ("Read why" for one returned or expired), in the panel |
 | Awaiting approval, held or failed ([Approve the writes before they are sent](agents.md#approve-the-writes-before-they-are-sent-write-approval)) | Copy the command and run it in a terminal |
 
@@ -146,6 +183,7 @@ Open them from asagao's "Details" in `chrome://extensions`, "Extension options" 
 - **Whether it is connected**, and asagao's version.
 - **Show how much awaits you by the icon**: on by default. asagao is called once a minute to keep it right while the panel is closed. When off, the number goes, and asagao is not called while the panel is closed. The number in the panel stays.
 - **Show in the detail of a task**, **Show in the page of a project**, **Show in the sidebar** ("Inside Asana's pages"): each on by default, and turned off by itself. When off, nothing is put at that place [inside Asana's page](#inside-asanas-page). It goes from the open pages at once.
+- **Show one line also when there is nothing local** (under "Show in the detail of a task"): on by default. The detail of a task with nothing local yet also has the one line with ["Write locally"](#writing-in-the-local-conversation). When off, only tasks with something local have the section (you can still write from the panel).
 - **The shortcut**: the key it has now, and a button that opens Chrome's settings.
 
 ## Update
@@ -177,8 +215,9 @@ When `XDG_DATA_HOME` is not what it was for the install, the earlier folder is n
 
 - **The extension is not given your token.** All it gets from asagao is what it shows.
 - **Web pages and other extensions cannot call it.** asagao answers this extension only (its ID is `phllaladfgfloaplakgfjpcifjhepdjb`). All the extension reads of Asana's pages is the tab's URL (those of `https://app.asana.com/` only) and how the screen is built, to find the place for the section (whether certain marks are there). It reads no task names or texts.
-- **The extension sends nothing anywhere.** It keeps in Chrome only whether it is hidden, the settings (whether to show the number, where to show inside Asana's pages, whether the section of a project is folded), and the marks of the answers read; and, until Chrome is closed, the counts, the number, outcome and time of what you asked, the number of each tab where the section could be put and the name of the place, a number that says something local changed, and where the panel is to go when you press in the section (the window's number, the time, the number of the local task or project). It keeps no task names or conversations.
-- **It only reads.** Apart from "Get this task", it changes neither the local data nor Asana, and asks nothing of Asana or GitHub.
+- **The extension sends nothing anywhere.** It keeps in Chrome only whether it is hidden, the settings (whether to show the number, where to show inside Asana's pages, whether the section of a project is folded), and the marks of the answers read; and, until Chrome is closed, the counts, the number, outcome and time of what you asked, the number of each tab where the section could be put and the name of the place, a number that says something local changed, and where the panel is to go when you press in the section (the window's number, the time, the number of the local task or project). It keeps no task names or conversations. The one exception is [what you have written so far](#writing-in-the-local-conversation) (only in memory until Chrome is closed, the newest 5, for an hour at most; Asana's page and the extension's script inside the page cannot read it, and "Hide" removes it).
+- **It can write two things only.** "Get this task" (reads one task from Asana and puts it on this computer), and ["Write locally"](#writing-in-the-local-conversation) (adds one comment to the local conversation of the Asana task that is open). Apart from these, it changes neither the local data nor Asana, and asks nothing of Asana or GitHub.
+- **"Write locally" sends nothing to Asana.** A comment added that way does not stand for an approval to send either: sending to Asana and approving still take the TUI or [asagao web](web.md). The text written is only what you typed in the box; Asana's page cannot pass a text in. It is written only when the task of the tab's URL and the task the section showed are the same.
 - **All it puts in Asana's page is an empty frame.** What is local (names, texts, who wrote them, times) shows only in pages of the extension (in the frame and in the panel). The frame is a page of the extension that runs in another process: the scripts of Asana's page cannot read into it. The extension's own script in the page is given nothing of it either, only "where a frame may be", "whether there is something to show" and "how high". What is shown is decided by the extension from the tab's URL, not by what the page says.
   - What Asana's page can see: **that the frame is there, where, and how high** (which tells whether there is something local, and roughly how much; the height stops at 640px and the counts and lines are cut, so nothing finer), and that you pressed in it. Turn it off in the [settings](#settings) if you mind.
   - The frame can only be put in pages of `app.asana.com`; no other site can load it.
@@ -186,8 +225,10 @@ When `XDG_DATA_HOME` is not what it was for the install, the earlier folder is n
 What it cannot guard against:
 
 - **A program that runs as you on this computer can start what the extension calls (`asagao chrome host`) directly.** It can read the local contents, and **it can run "Get this task" without you pressing the button.** By changing the gid it can bring any number of the tasks your login can see onto this computer. A keychain window may appear when you do not expect it, and your Asana API limit may be used up. asagao has no way to check that the button was really pressed.
-  - Still, it cannot write or delete in Asana, send the changes that are not sent yet, change the local data, or get the token.
-  - Such a program could already run `asagao task show <gid>`, and read the data file. The extension gives it nothing new.
+  - In the same way, **it can write in a local conversation as a comment from Chrome (writer `chrome`).** An agent reads that as your reply.
+  - Still, it cannot write or delete in Asana, send the changes that are not sent yet, change the local data other than by adding a comment, or get the token.
+  - Such a program could already run `asagao task show <gid>`, write a comment with `asagao local comment`, and read the data file. The extension gives it nothing new.
+- **An agent that drives Chrome from outside (an extension that operates the browser, the debugging port, operating the screen) can press "Write locally" and write.** It cannot be told from you pressing. From a Chrome the agent started itself, it is refused with "A Chrome started by an agent cannot write", but that is to prevent mix-ups, not a guard (it passes when Chrome is started without the mark). When you leave something important to an agent, do not rely on a reply from Chrome alone: use [approving before sending](agents.md#approve-the-writes-before-they-are-sent-write-approval).
 - **Other extensions with a strong permission such as `<all_urls>`, and programs that drive the browser from outside, can read into the frame too.** What it guards against is a script that got into Asana's page.
 - The description and comments of a task you get are what other people wrote. Once on this computer, agents that use MCP or the CLI can read them too (as with a task got by `task show`).
 

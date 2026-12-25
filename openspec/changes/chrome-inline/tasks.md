@@ -37,14 +37,14 @@
 
 ## 3. その場で書く (design-write.md、design.md 7・10 章)
 
-- [ ] 3.1 **先に実機で確かめる**: design-check.mdの「段 3」の行 (`trackVisibility`、入力中の作り直し)
-- [ ] 3.2 `internal/domain/desk/desk.go`: `ByChrome`、文字数と回数の上限。`internal/ui/format/desk.go` の `DeskActor`、`internal/tui/desk.go` の `deskWho` と知らせの書き手、`internal/app/agentwait.go` の `wakes`
-- [ ] 3.3 `internal/store/desk_comments.go` の `DeskAddCommentExpect`: `chrome` の回数を同じトランザクションで数える。`comment_changed` のときに `mine.last` より新しい `chrome` の最後の発言の文を読む口。「返事は要らない」の印を `chrome` では外さない。`chrome` の発言の数と最後の gid を読む口 (`deskCommentsMine` を使う)。`internal/app/desk.go`: `AddCommentExpect`、`Query` の読み取り
-- [ ] 3.4 `internal/chromehost/comment.go` (新規): `add_comment`。`host.go` の `commands`・`Options.AddComment`・版 3、`frame.go` の `maxRequest`、`errors.go`、`reader.go` と `page.go` の `mine`
-- [ ] 3.5 `internal/cli/chrome_comment.go` (新規。文が同じなら成功にする比べ方も) と `chrome.go` の `chromeHostCmd`
-- [ ] 3.6 `extension/views.js` の `composer`、`inline-page.js`、`inline-worker.js` の `add`、`lib.js` (`mine` の検査)、`panel.js` (専用の接続)、書きかけ (`sw.js` の隠す・片付け)、`host.js` の版
-- [ ] 3.7 `inlineEmpty` の設定と、何も無いときの 1 行
-- [ ] 3.8 テスト (design-write.md 6 章)。ADR 0013 の「結果」、`docs/chrome.md`・`docs/local.md`・`docs/agents.md`。実機でカンプの in-write・in-empty と照合
+- [x] 3.1 **先に実機で確かめる**: design-check.mdの「段 3」の行 (`trackVisibility`、入力中の作り直し)
+- [x] 3.2 `internal/domain/desk/desk.go`: `ByChrome`、文字数と回数の上限。`internal/ui/format/desk.go` の `DeskActor`、`internal/tui/desk.go` の `deskWho` と知らせの書き手、`internal/app/agentwait.go` の `wakes`
+- [x] 3.3 `internal/store/desk_comments.go` の `DeskAddCommentExpect`: `chrome` の回数を同じトランザクションで数える。`comment_changed` のときに `mine.last` より新しい `chrome` の最後の発言の文を読む口。「返事は要らない」の印を `chrome` では外さない。`chrome` の発言の数と最後の gid を読む口 (`deskCommentsMine` を使う)。`internal/app/desk.go`: `AddCommentExpect`、`Query` の読み取り
+- [x] 3.4 `internal/chromehost/comment.go` (新規): `add_comment`。`host.go` の `commands`・`Options.AddComment`・版 3、`frame.go` の `maxRequest`、`errors.go`、`reader.go` と `page.go` の `mine`
+- [x] 3.5 `internal/cli/chrome_comment.go` (新規。文が同じなら成功にする比べ方も) と `chrome.go` の `chromeHostCmd`
+- [x] 3.6 `extension/views.js` の `composer`、`inline-page.js`、`inline-worker.js` の `add`、`lib.js` (`mine` の検査)、`panel.js` (専用の接続)、書きかけ (`sw.js` の隠す・片付け)、`host.js` の版
+- [x] 3.7 `inlineEmpty` の設定と、何も無いときの 1 行
+- [x] 3.8 テスト (design-write.md 6 章)。ADR 0013 の「結果」、`docs/chrome.md`・`docs/local.md`・`docs/agents.md`。実機でカンプの in-write・in-empty と照合
 
 ## 4. 一覧の印 (design-view.md 3 章)
 
