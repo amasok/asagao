@@ -35,7 +35,9 @@ export const sendable = (text) => typeof text === "string" && clean(text) === te
 // drafts are the texts being written, one for a task, in storage.session: { text, at, mine }
 // with mine only once it was sent (what add_comment was given, so that sending it again
 // cannot write it twice). They are the one text the extension keeps: in memory only, not
-// where the content script or the page reads, and not while hidden.
+// where the content script or the page reads, and not while hidden. One that was written
+// is marked so (sent) for a moment before it goes: the other boxes that show the same text
+// hear of it (heard) and let it go, and it reads as none.
 export function drafts(chrome, now = Date.now) {
   const area = chrome.storage.session;
   const key = (gid) => DRAFT + gid;
@@ -51,6 +53,7 @@ export function drafts(chrome, now = Date.now) {
       try {
         const d = (await area.get(key(gid)))[key(gid)];
         if (d === undefined) return null;
+        if (fresh(d) && d.sent === true) return null; // (written; it is going)
         if (fresh(d)) return { text: d.text, mine: checkMine(d.mine) };
         await area.remove(key(gid));
       } catch {
@@ -81,6 +84,24 @@ export function drafts(chrome, now = Date.now) {
     async remove(gid) {
       await area.remove(key(gid)).catch(() => {});
     },
+    // written takes the draft of task gid away as one that was written with text: the boxes
+    // that listen (heard) are told first.
+    async written(gid, text) {
+      await area.set({ [key(gid)]: { text: text.slice(0, KEEP_CHARS), at: now(), sent: true } }).catch(() => {});
+      await kept.remove(gid);
+    },
+    // heard calls fn(gid, text) when a draft was written (written), in whichever page of the
+    // extension. A draft that is only taken away (the oldest of more than five, hidden) is
+    // not told of: what is seen in a box is not to go for that.
+    heard(fn) {
+      chrome.storage.onChanged?.addListener((changes, where) => {
+        if (where !== "session") return;
+        for (const [k, change] of Object.entries(changes ?? {})) {
+          const d = change?.newValue;
+          if (k.startsWith(DRAFT) && d !== null && typeof d === "object" && d.sent === true && typeof d.text === "string") fn(k.slice(DRAFT.length), d.text);
+        }
+      });
+    },
     // clear takes all of them away.
     async clear() {
       const keys = (await all()).map(([k]) => k);
@@ -93,6 +114,11 @@ export function drafts(chrome, now = Date.now) {
 // What the host says when it surely wrote nothing. After anything else (no answer in time,
 // asagao ended, the store was busy) it is not known whether the comment is there.
 const NOT_WRITTEN = ["bad_request", "moved", "limit", "full", "comment_changed", "agent", "not_found", "no_store", "old_store", "new_store", "bad_config", "protocol", "unknown_command"];
+
+// Of those, what the host says only after it compared mine with the conversation: then no
+// earlier message with that mine was written either. The others come before it looks, and
+// tell nothing of an earlier message.
+const COMPARED = ["comment_changed", "limit", "full"];
 
 async function attempt(ask, args) {
   try {
@@ -107,7 +133,8 @@ async function attempt(ask, args) {
 // own. When it is not known whether it was written, the same is sent once more, with the
 // same mine: the host then says that it is there (and writes no second), or writes it. It
 // gives { ok: true }, { error } when nothing was written, or { unknown: true } when it is
-// still not known (with moved, when the page went on meanwhile).
+// still not known (with moved, when the page went on meanwhile): the second time, only an
+// answer of the host that compared mine tells that the first was not written.
 export async function place(ask, args) {
   const first = await attempt(ask, args);
   if (first === null) return { ok: true };
@@ -115,7 +142,7 @@ export async function place(ask, args) {
   const second = await attempt(ask, args);
   if (second === null) return { ok: true };
   if (second === "moved") return { unknown: true, moved: true };
-  return NOT_WRITTEN.includes(second) ? { error: second } : { unknown: true };
+  return COMPARED.includes(second) ? { error: second } : { unknown: true };
 }
 
 // sender gives send({ url, gid, text, mine }), which writes a comment and keeps its draft in
@@ -124,13 +151,18 @@ export async function place(ask, args) {
 // Of the draft: before it is sent the draft has what it is sent with, and one sent before and not
 // known to be written is sent with what that had. Nothing is sent when the draft cannot be
 // kept. Written, the draft goes; surely not written, it stays without mine, so that the next
-// goes with what the conversation is then. Two of the same task at a time are one.
+// goes with what the conversation is then. But the mine of one sent before and not known to
+// be written stays until the host compared it (COMPARED): an answer from before it looked
+// (the page went on, no store) tells nothing of that one. What was written on meanwhile
+// (in another frame, or the panel) is not touched: the draft is read again when it ends, and
+// of another text only its mine is seen to. Two of the same task at a time are one.
 export function sender(chrome, ask, now = Date.now) {
   const kept = drafts(chrome, now);
   const flights = new Map(); // gid → { text, result }
 
   async function run({ url, gid, text, mine }) {
-    const use = (await kept.read(gid))?.mine ?? mine;
+    const had = (await kept.read(gid))?.mine ?? null; // of one not known to be written
+    const use = had ?? mine;
     if (!(await kept.save(gid, text, use))) return { error: "unsaved" };
     const result = await place(
       async (args) => {
@@ -140,8 +172,16 @@ export function sender(chrome, ask, now = Date.now) {
       },
       { gid, text, mine: use },
     );
-    if (result.ok) await kept.remove(gid);
-    else if (result.error) await kept.save(gid, text, null);
+    // mine is of no use any more: written, or surely not written and no older one in doubt
+    const spent = result.ok === true || (result.error !== undefined && (had === null || COMPARED.includes(result.error)));
+    const later = await kept.read(gid);
+    if (later !== null && clean(later.text) !== text) {
+      if (spent) await kept.save(gid, later.text, null); // (written on meanwhile: the text stays)
+    } else if (result.ok) {
+      await kept.written(gid, text);
+    } else if (spent || later === null) {
+      await kept.save(gid, text, spent ? null : use);
+    }
     return result;
   }
 
@@ -297,6 +337,18 @@ export function makeComposer(ui, { t, kept, send, guard = null, changed = () => 
     ui.text.value = "";
     saving = saving.then(() => kept.remove(gid));
     render();
+  });
+  // Written from another place (the frame that came back, the panel) with the same text:
+  // what is here is that comment, and pressed again it would be a second.
+  kept.heard?.((gid, text) => {
+    if (!task || task.gid !== gid || sending || clean(ui.text.value) !== text) return;
+    clearTimeout(timer);
+    timer = undefined;
+    opened = false;
+    error = null;
+    ui.text.value = "";
+    render();
+    changed();
   });
   ui.text.addEventListener("compositionstart", () => (composing = true));
   ui.text.addEventListener("compositionend", () => (composing = false));
