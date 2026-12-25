@@ -176,10 +176,13 @@ export function sender(chrome, ask, now = Date.now) {
     const spent = result.ok === true || (result.error !== undefined && (had === null || COMPARED.includes(result.error)));
     const later = await kept.read(gid);
     if (later !== null && clean(later.text) !== text) {
-      if (spent) await kept.save(gid, later.text, null); // (written on meanwhile: the text stays)
+      // written on meanwhile: the text stays. The boxes that still show the older text are
+      // told when that was written, and one in doubt keeps what it went with.
+      if (result.ok) await kept.written(gid, text);
+      await kept.save(gid, later.text, spent ? null : use);
     } else if (result.ok) {
       await kept.written(gid, text);
-    } else if (spent || later === null) {
+    } else {
       await kept.save(gid, text, spent ? null : use);
     }
     return result;

@@ -240,6 +240,61 @@ test("written on while the older text is on its way, and the older was written: 
   assert.equal(browser.session.data[DRAFT].text, "はい、ただし来週から");
 });
 
+// The frame was made anew while "はい" was on its way: the new frame and the panel both came
+// back with it, and it was written on in the frame only. The panel still shows the older text.
+test("written on in one box while the older text is on its way: another box that still shows the older lets it go", async () => {
+  const browser = fakeBrowser();
+  const talk = fakeTalk();
+  const before = talk.mine();
+  const { send, end } = held(browser.open(), talk);
+  const h = host(talk);
+  const frame = box(browser, h.ask);
+  const panel = box(browser, h.ask);
+  const result = send({ url: URL, gid: GID, text: "はい", mine: before });
+  await calm();
+  for (const b of [frame, panel]) b.composer.show({ gid: GID, name: "一つ目", mine: before });
+  await calm();
+  assert.deepEqual([frame.ui.text.value, panel.ui.text.value], ["はい", "はい"]);
+  await frame.type("はい、ただし来週から");
+  await end("ok");
+  assert.deepEqual(await result, { ok: true });
+  await calm();
+  assert.equal(panel.ui.text.value, "");
+  assert.equal(panel.ui.box.hidden, true);
+  assert.equal(frame.ui.text.value, "はい、ただし来週から");
+  assert.equal(frame.ui.box.hidden, false);
+  assert.equal(browser.session.data[DRAFT].text, "はい、ただし来週から");
+  assert.equal(browser.session.data[DRAFT].mine, undefined);
+  panel.composer.show({ gid: GID, name: "一つ目", mine: talk.mine() }); // (the conversation was read again)
+  panel.ui.put.fire("click");
+  await calm();
+  assert.deepEqual(talk.comments.map((c) => c.text), ["はい"]);
+});
+
+// The draft lost what it went with while the text was on the way (taken away and typed
+// again in a frame made anew): in doubt, it has it again.
+test("the draft lost what it went with while the text was on the way, and it is not known whether it was written: it has it again", async () => {
+  for (const again of ["はい", "はい、どうぞ"]) {
+    const browser = fakeBrowser();
+    const chrome = browser.open();
+    const talk = fakeTalk();
+    const before = talk.mine();
+    const { send, end } = held(chrome, talk, "busy");
+    const result = send({ url: URL, gid: GID, text: "はい", mine: before });
+    await calm();
+    await drafts(chrome).remove(GID);
+    await drafts(chrome).save(GID, again);
+    await end("lost");
+    assert.deepEqual(await result, { unknown: true });
+    assert.deepEqual(browser.session.data[DRAFT], { text: again, at: now, mine: before });
+    // pressed again, with what the conversation is by then: no second of the same text
+    const h = host(talk);
+    const next = await sender(chrome, h.ask)({ url: URL, gid: GID, text: again, mine: talk.mine() });
+    assert.deepEqual(next, again === "はい" ? { ok: true } : { error: "comment_changed" });
+    assert.equal(talk.comments.length, 1, again);
+  }
+});
+
 test("the draft went while its text was on the way, and it is not known whether it was written: it is back with what it was sent with", async () => {
   const browser = fakeBrowser();
   const chrome = browser.open();
