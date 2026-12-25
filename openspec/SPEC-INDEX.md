@@ -11,7 +11,7 @@
 | [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスク・木・プロジェクト (TUI では印を付けた 20 件までのタスクも) の中身と質問を 1 つの文章にまとめて、設定 `[a… | 17 |
 | [audit-log](specs/audit-log/spec.md) | Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi… | 8 |
 | [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 14 |
-| [chrome-extension](specs/chrome-extension/spec.md) | Asana を開いている Chrome の横のサイドパネルに、この PC にだけあるもの (ローカルのサブタスク・会話、結び付けた PR) と、利用者を待ってい… | 14 |
+| [chrome-extension](specs/chrome-extension/spec.md) | Asana を開いている Chrome の横のサイドパネルに、この PC にだけあるもの (ローカルのサブタスク・会話、結び付けた PR) と、利用者を待ってい… | 20 |
 | [docs-and-help](specs/docs-and-help/spec.md) | How asagao's help and documents are written and kept true: the CLI help, the fir… | 3 |
 | [git-link](specs/git-link/spec.md) | コミットメッセージに書いたタスクの参照 (`#<gid>`、`asana#<gid か custom ID>`) を読み、そのタスクにコミットを記録するコメント… | 8 |
 | [github-pr-review](specs/github-pr-review/spec.md) | Asana のタスクとローカルのタスク (`desk:`、Issue #263) に結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビュー… | 27 |
@@ -173,7 +173,7 @@ Asana にログインし、トークンを保存して使う振る舞いの基�
 
 ## chrome-extension — chrome-extension (Chrome の拡張)
 
-Asana を開いている Chrome の横のサイドパネルに、この PC にだけあるもの (ローカルのサブタスク・会話、結び付けた PR) と、利用者を待っているもの (返事待ち・答え・承認待ち) を見せる流れを決める (Issue #367)。拡張が同じ PC の asagao を呼ぶ受け口、呼べるようにする `asagao chrome install`・`uninstall`・`status`、「隠す」と件数を含む。 見るだけで、ローカルのデータにも Asana にも書かない。例外は、利用者が押したときに Asana から 1 件取ってキャッシュに入れることだけ。返事を書く・承認する・送ることは扱わず、TUI と asagao web に案内する (write-approval・web-approval が持つ)。store を読むだけで開く決まりは store-lifecycle が持つ。 主な実装は `internal/chromehost`・`internal/chromesetup` (拡張は `extension/`)・`internal/cli` (chrome*.go)。
+Asana を開いている Chrome の横のサイドパネルに、この PC にだけあるもの (ローカルのサブタスク・会話、結び付けた PR) と、利用者を待っているもの (返事待ち・答え・承認待ち) を見せる流れを決める (Issue #367)。同じものを、Asana のページの中 (タスクの詳細・プロジェクトの一覧の上・サイドバー) に置く拡張の枠にも出し、設定で選べば一覧の行に件数の印を出す (Issue #436)。拡張が同じ PC の asagao を呼ぶ受け口、呼べるようにする `asagao chrome install`・`uninstall`・`status`、「隠す」と件数を含む。 Asana には書かない。ローカルに書けるのは、開いているタスクのローカルの会話に発言を 1 つ足すこと (書き手 `chrome`) と、利用者が押したときに Asana から 1 件取ってキャッシュに入れることだけ。直す・消す・済みにする・承認する・Asana に送ることは扱わず、TUI と asagao web に案内する (write-approval・web-approval が持つ)。書き手と直す権利は local-tasks、Chrome からの発言で待ちが終わることは agent-watch が持つ。store を読むだけで開く決まりは store-lifecycle が持つ。 主な実装は `internal/chromehost`・`internal/chromesetup` (拡張は `extension/`)・`internal/cli` (chrome*.go)。
 
 - 受け口は決まった拡張の、決まった命令にだけ答える
 - 手元にないタスクを、押したときだけ 1 件取る
@@ -182,13 +182,19 @@ Asana を開いている Chrome の横のサイドパネルに、この PC に�
 - 版の食い違いを伝える
 - つなぐコマンド
 - 外すコマンドと、調べるコマンド
-- ローカルの中身はサイドパネルにだけ出す
+- ローカルの中身は拡張のページの中にだけ出す
 - 信用できない文字を HTML にしない
 - このページの中身を出す
 - ローカルのプロジェクトをどのページからでも見る
 - あなたの番を古い順に出し、承認は案内だけにする
 - パネルで読んだ答えは消える
 - 隠している間は何も出さない
+- 名前や文を拡張に残さない
+- Asana のページの決まった場所にだけ枠を置く
+- 枠に出すものはタブの URL だけで決める
+- ページの中の欄は控えめに出し、続きはパネルに任せる
+- ローカルのコメントをその場で足す
+- 一覧の印は設定で選んだときだけ出す
 
 詳細: [specs/chrome-extension/spec.md](specs/chrome-extension/spec.md)
 

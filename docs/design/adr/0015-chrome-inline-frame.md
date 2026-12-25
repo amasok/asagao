@@ -2,7 +2,7 @@
 
 - 状態: 採用 (Issue #436)
 - 日付: 2026-12-25
-- 設計: `openspec/changes/chrome-inline/design.md` (3・4・8 章)、`design-check.md`
+- 設計: `openspec/changes/archive/2026-12-25-chrome-inline/design.md` (3・4・8 章)、`design-check.md`
 - 関係: ADR 0013 (受け口は読むだけの口だけを受け取る)
 
 ## 背景
