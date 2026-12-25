@@ -16,7 +16,7 @@ var (
 	tApvBuildChip   = i18n.New("組み立てに失敗", "build failed")
 	tApvBuildHelp   = i18n.New("このまとめは組み立ての途中で断られ、承認できません。d で捨ててください", "This batch was refused while it was built and cannot be approved: discard it with d")
 	tApvOutsideHead = i18n.New("捨てると、次のものも消えるか、指していたセクションや選択肢が外れます:", "Discarding it removes these too, or the section or option they name from them:")
-	tApvOutTask     = i18n.New("手元のサブタスク「%s」(%s)  ― あなたが足したもの", "local subtask \"%s\" (%s)  ― one you added")
+	tApvOutTask     = i18n.New("ローカルのサブタスク「%s」(%s)  ― あなたが足したもの", "local subtask \"%s\" (%s)  ― one you added")
 	tApvOutEntry    = i18n.New("%s「%s」(%s)  ― あなたが書いたもの", "%s \"%s\" (%s)  ― one you wrote")
 	tApvOutOther    = i18n.New("%s「%s」(%s)  ― 承認待ち %s のもの", "%s \"%s\" (%s)  ― of approval %s")
 	tApvGroup       = i18n.New("組 %s", "group %s")
