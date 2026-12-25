@@ -518,8 +518,8 @@ send_to_asana
   is: write remote(task) dry_run desk
   listed: default pull-only approval out-dir
   annotations: {"destructiveHint":false,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}
-  args: dry_run gid! include_comments include_links include_subtasks lane my_tasks parent project section team with_subtask_fields
-  answer: task_gid? project_gid? sent note? moved kept_local progress? dry_run? dropped_fields? subtask_projects? links_added? links_dropped? awaiting_approval? approval_id? fingerprint? lane?
+  args: confirm dry_run gid! include_comments include_links include_subtasks lane my_tasks parent project section team with_subtask_fields
+  answer: task_gid? project_gid? sent note? moved kept_local progress? dry_run? confirm? dropped_fields? subtask_projects? links_added? links_dropped? awaiting_approval? approval_id? fingerprint? lane?
 
 send_to_github
   group: github

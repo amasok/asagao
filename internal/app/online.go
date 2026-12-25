@@ -62,6 +62,25 @@ func (o *Online) writer() (OnlineWriter, error) {
 	return o.W, nil
 }
 
+// ProjectNotMade reports whether err, NewProject's of an Asana project named name, tells
+// that the project was surely not made, so that asking for it again makes no second one:
+// it was not asked for (offline, a name too long), or Asana itself refused it (a 4xx, the
+// error as it came). Anything else may have made it (a 5xx, a connection lost, one made
+// and not saved here): false.
+func ProjectNotMade(name string, err error) bool {
+	if err == nil {
+		return false
+	}
+	if err == error(errOffline) || task.CheckNameLen(name) != nil {
+		return true
+	}
+	if pe, ok := err.(*readmodel.PlaceError); ok && pe != nil { // (the place a Remote says it with)
+		err = pe.Err
+	}
+	apiErr, ok := err.(*model.Error) // (not errors.As: an error that wraps one may tell of another request)
+	return ok && apiErr != nil && apiErr.Status >= 400 && apiErr.Status < 500
+}
+
 // NewProject creates a project named name: a local-only one when localOnly (on this
 // computer, with one section; teamGID is not looked at), else one in Asana in team
 // teamGID ("" the default) at once. The project returned has the gid and the name (and,

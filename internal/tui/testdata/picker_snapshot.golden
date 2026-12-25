@@ -2462,18 +2462,38 @@ item "開発" ""
 ╰──────────────────────────────────────────────────────────────────────────╯
 -> "営業"
     status: asana: 404 not in the fake: POST /projects
+    prompt: "新しいプロジェクト: プロジェクト名（すぐ Asana に作られます）" "新規" notice "asana: 404 not in the fake: POST /projects"
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
     list: 6 rows, filter 0, tags []
     pulls: ["gh:PR_7"], removed 0
     projects: ["新居プロジェクト"]
     posted: POST /projects {"data":{"name":"新規","team":"tm1","workspace":"w1"}}
+-> typed "8"
+    status: asana: 404 not in the fake: POST /projects
+    prompt: "新しいプロジェクト: プロジェクト名（すぐ Asana に作られます）" "8" notice "asana: 404 not in the fake: POST /projects"
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    posted: POST /projects {"data":{"name":"新規","team":"tm1","workspace":"w1"}}
+    posted: POST /projects {"data":{"name":"8","workspace":"w1"}}
 -> "開発"
     status: asana: 404 not in the fake: POST /projects
+    prompt: "新しいプロジェクト: プロジェクト名（すぐ Asana に作られます）" "新規" notice "asana: 404 not in the fake: POST /projects"
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
     list: 6 rows, filter 0, tags []
     pulls: ["gh:PR_7"], removed 0
     projects: ["新居プロジェクト"]
     posted: POST /projects {"data":{"name":"新規","team":"tm2","workspace":"w1"}}
+-> typed "8"
+    status: asana: 404 not in the fake: POST /projects
+    prompt: "新しいプロジェクト: プロジェクト名（すぐ Asana に作られます）" "8" notice "asana: 404 not in the fake: POST /projects"
+    at: "p1" overlay false pane 1 zoom false detail "t1" stack []
+    list: 6 rows, filter 0, tags []
+    pulls: ["gh:PR_7"], removed 0
+    projects: ["新居プロジェクト"]
+    posted: POST /projects {"data":{"name":"新規","team":"tm2","workspace":"w1"}}
+    posted: POST /projects {"data":{"name":"8","workspace":"w1"}}
 == a task template (ja)
 cursor 0 confirm false
 keys [["enter" "選ぶ"] ["/" "名前で探す"] ["esc" "閉じる"]]

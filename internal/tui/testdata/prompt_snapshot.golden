@@ -3192,6 +3192,7 @@
 |New project: Project name (made in Asana at once)
 -> "引っ越し"
     status: asana: 404 not in the fake: POST /projects
+    prompt: "新しいプロジェクト: プロジェクト名（すぐ Asana に作られます）" "引っ越し" notice "asana: 404 not in the fake: POST /projects"
     at: "p1" overlay false pane 1 zoom false detail "t1" stack []
     list: 6 rows, filter 0, tags []
     pulls: ["gh:PR_7"], removed 0

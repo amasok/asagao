@@ -99,8 +99,8 @@ var baseParts = []instructionPart{
   it off the task waiting on it; you are refused, as you are for a task waiting on it.
 - Put a task in Asana only when other people should see it, or the user asks`),
 	{`. send_to_asana
-  moves a local-only task to Asana; show the user its dry_run first, and never send drafts
-  on your own. Comments stay local unless include_comments is true.`, `; never send drafts
+  moves a local-only task to Asana; show the user its dry_run first, send with its confirm,
+  and never send drafts on your own. Comments stay local unless include_comments is true.`, `; never send drafts
   on your own.`},
 	{`
 - Custom fields: to add a pull request URL (or any text) to a text field, use update_task's

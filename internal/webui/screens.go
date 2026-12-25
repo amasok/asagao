@@ -703,7 +703,7 @@ func (p painter) changedSinceQueued(e readmodel.ApprovalEntry) []string {
 			c, _ := outbox.BestEffortPayload[outbox.SetCustomField](e.Op)
 			label = c.FieldName
 		}
-		out = append(out, tChangedSince.F(p.lang, one(label), oneLine(p.value(e.Op.Base[k])), oneLine(p.value(before))))
+		out = append(out, tChangedSince.F(p.lang, one(label), oneLine(p.payloadValue(k, e.Op.Base[k])), oneLine(p.payloadValue(k, before))))
 	}
 	return out
 }

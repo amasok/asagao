@@ -86,7 +86,10 @@ type DeskSendPlan struct {
 // DeskProjectSendPlan is DeskSendPlan of a local project: its top-level tasks still to go,
 // each with its subtasks, and the Asana tasks listed in it by reference.
 type DeskProjectSendPlan struct {
-	Name     string
+	Name string
+	// SentTo is the Asana project it was made as by an earlier send ("" not made yet):
+	// what is left of it then is only a part of what that send was shown.
+	SentTo   string
 	Sections []DeskSectionRow
 	Tasks    []DeskSendPlan
 	Links    []DeskLinkRow

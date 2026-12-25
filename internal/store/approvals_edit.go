@@ -510,8 +510,9 @@ func (s *Store) ApprovalExcludeRange(ctx context.Context, id string, seqs []int)
 
 // excludeRangeTx gathers what taking entries seqs of approval a (id) out takes with them
 // (design-edit.md 3.2): the entries that name what one of them makes, and the local
-// subtasks of those (entryClosureTx), and the entries of the same groups (Edits.Groups),
-// again for what that adds, until nothing more is added. inside are the entries gathered.
+// subtasks of those (entryClosureTx), the values of a field one of them adds to the
+// project (losesFieldTx), and the entries of the same groups (Edits.Groups), again for
+// what that adds, until nothing more is added. inside are the entries gathered.
 func excludeRangeTx(ctx context.Context, tx *sql.Tx, id string, a editedApproval, seqs []int) (readmodel.ExcludeRange, []Op, error) {
 	rng := readmodel.ExcludeRange{Seqs: sortedSeqs(seqs)}
 	if len(rng.Seqs) == 0 {
@@ -536,6 +537,26 @@ func excludeRangeTx(ctx context.Context, tx *sql.Tx, id string, a editedApproval
 		for _, op := range in {
 			if !cur[op.ApprovalSeq] {
 				cur[op.ApprovalSeq], why[op.ApprovalSeq], grew = true, "dep", true
+			}
+		}
+		// the values of a field that an entry taken out adds to the project (Issue #442):
+		// without it Asana refuses them
+		var adds []Op // the entries taken out that add a field to a project
+		for _, e := range a.ops {
+			if cur[e.ApprovalSeq] && e.Kind == OpAddFieldSetting {
+				adds = append(adds, e)
+			}
+		}
+		for _, x := range a.ops {
+			if cur[x.ApprovalSeq] || len(adds) == 0 {
+				continue
+			}
+			lost, err := losesFieldTx(ctx, tx, adds, x)
+			if err != nil {
+				return rng, nil, err
+			}
+			if lost {
+				cur[x.ApprovalSeq], why[x.ApprovalSeq], grew = true, "dep", true
 			}
 		}
 		for _, seq := range slices.Sorted(maps.Keys(cur)) {
@@ -575,6 +596,45 @@ func excludeRangeTx(ctx context.Context, tx *sql.Tx, id string, a editedApproval
 		}
 	}
 	return rng, inside, nil
+}
+
+// losesFieldTx reports whether x sets a value of a field that adds (entries taken out
+// together) add to projects, on a task that has the field by those projects only: taking
+// them out leaves x a value Asana refuses. A task in another project with the field keeps
+// it (the cache has the field in the projects of adds too, until they are taken out).
+func losesFieldTx(ctx context.Context, tx *sql.Tx, adds []Op, x Op) (bool, error) {
+	if x.TaskGID == "" {
+		return false, nil
+	}
+	gone := map[string]map[string]bool{} // field → the projects it is taken off
+	for _, e := range adds {
+		if f := outbox.SetsAddedField(e, x); f != "" {
+			if gone[f] == nil {
+				gone[f] = map[string]bool{}
+			}
+			gone[f][e.TaskGID] = true
+		}
+	}
+	for f, projects := range gone {
+		with, err := queryStrings(ctx, tx, `SELECT m.project_gid FROM task_memberships m
+			JOIN project_custom_fields f ON f.project_gid = m.project_gid
+			WHERE m.task_gid = ? AND f.field_gid = ? ORDER BY m.project_gid`, x.TaskGID, f)
+		if err != nil {
+			return false, err
+		}
+		in, others := false, false
+		for _, p := range with {
+			if projects[p] {
+				in = true
+			} else {
+				others = true
+			}
+		}
+		if in && !others {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // sortedSeqs is seqs sorted, each once.

@@ -171,7 +171,7 @@ None of these is available with `--read-only`.
 | `create_section` / `move_section` / `delete_section` | Creates / reorders / deletes a section (local projects too; the delete can be checked with `dry_run`) |
 | `create_project` / `update_project` | Creates a project (`team`; `local_only: true` for a local project, offline too) / changes its description, owner, dates, color (queued offline too; the start date `start_on` is a paid-plan feature: for 24 hours after a 402 it is refused, and a 402 when sending drops only the start date and sends the rest), archives it or changes members (online only). For a local project, `name`, `notes`, `color`, `archived` |
 | `update_tag` / `delete_tag` | Changes a tag's name or color / deletes a tag (it comes off every task; show how many tasks have it with `dry_run` and ask the user first). Not shown when the plan lacks them |
-| `send_to_asana` | Sends a local-only task (with its subtasks) or a local project to Asana. Only when the user asks, and show `dry_run` first ([below](#send_to_asana)) |
+| `send_to_asana` | Sends a local-only task (with its subtasks) or a local project to Asana. Only when the user asks: show `dry_run` first, then send with the `confirm` it returned ([below](#send_to_asana)) |
 | `send_to_github` | Makes a local-only task a draft in a GitHub Project, or an issue in a repository in the `repos` setting. Only when the user asks: show `dry_run` first, then send with the `confirm` it returned ([below](#send_to_github)) |
 | `copy_to_local` | Copies an Asana task to local (Asana is not changed; [below](#copy_to_local)) |
 | `delete_local_project` | Deletes a local project with everything in it (does not look in Asana; [below](#delete_local_project)) |
@@ -398,7 +398,7 @@ Sends **your own message** in a local thread to its Asana task, as a comment by 
 
 ### `send_to_asana`
 
-Sends a local-only task (with its subtasks) or a local project to Asana. Other people will see it, so use it **only when the user asks**, and first show the user what would be sent with `dry_run: true`.
+Sends a local-only task (with its subtasks) or a local project to Asana. Other people will see it, so use it **only when the user asks**, and first show the user what would be sent with `dry_run: true`, then call it with the same arguments and the `confirm` it returned.
 
 | Argument | Type | Meaning |
 |---|---|---|
@@ -412,7 +412,9 @@ Sends a local-only task (with its subtasks) or a local project to Asana. Other p
 | `include_links` | bool | Default false. When sending a local project, also put the Asana tasks listed in it by reference in the new project's sections of the same names (sent to Asana); false only takes them off. Those not in the cache are taken off without it |
 | `with_subtask_fields` | bool | Default false. Also sends the local custom field values of tasks that become Asana subtasks (adding them to those fields' projects). When false, the values stay in the memo task |
 | `dry_run` | bool | Returns the tasks to be sent (`gid`, `name`, and the type in `resource_subtype`), and the number of comments with the start of each. Also what becomes of the assignee and prerequisites (`assignee`, `dependencies_sent`, `dependencies_kept`) |
+| `confirm` | string | The confirm `dry_run` returned (good for 10 minutes). Sends only with the same arguments, while what would be sent is what `dry_run` told |
 
+- **Flow**: call it with `dry_run: true` → show the user what came back → call it with the same arguments and `confirm`. If what would be sent changed after the `dry_run` (the tasks, subtasks, values and prerequisites; the comments with `include_comments`; for a project its name, sections and references too), nothing is sent and it is refused: start again from `dry_run`. Other arguments, a `confirm` older than 10 minutes or one of another task are refused too. A `confirm` is good only while this server runs. A call without `confirm` sends as before, but then what was shown and what is sent are not sure to be the same, so pass `confirm`. A `confirm` is not the user's consent.
 - To send a task, give exactly one of `project`, `parent` or `my_tasks`. It is not guessed from `.asana.json` or anything else. Only a local-only task put in an Asana project or on an Asana task goes, without them, where it was put (the project and section, or the task it is on); such a task always goes with its subtasks.
 - Local custom field values are sent along where the destination can use them. Those not sent come back in `dropped_fields` (in `dry_run` too) with a `reason` (`not_in_destination`, `option_not_usable`, `read_only`, `detached`, `subtask`, `other_project`), and once sent they are kept in the memo task. The projects added by `with_subtask_fields` come back in `subtask_projects`. If Asana refuses because of a value, the task goes back to local.
 - Returns `{"task_gid": "<gid it was sent as>", "sent": true, "moved": [{"from": "desk:…", "to": "120…"}], "kept_local": [...]}`. Offline, `task_gid` is `local:…` and `sent: false`, and it is sent on the next sync. `moved` gives each local gid's destination (subtasks too); `kept_local` what stayed local (the subtasks and comments not sent). The comments kept are moved, once sending is done, into a local memo named after the task.
@@ -721,8 +723,8 @@ Asana tasks from a local cache that asagao keeps in sync.
   add_dependencies. Only the user completes, deletes, sends or reassigns such a task, or takes
   it off the task waiting on it; you are refused, as you are for a task waiting on it.
 - Put a task in Asana only when other people should see it, or the user asks. send_to_asana
-  moves a local-only task to Asana; show the user its dry_run first, and never send drafts
-  on your own. Comments stay local unless include_comments is true.
+  moves a local-only task to Asana; show the user its dry_run first, send with its confirm,
+  and never send drafts on your own. Comments stay local unless include_comments is true.
 - Custom fields: to add a pull request URL (or any text) to a text field, use update_task's
   append_custom_fields; it does not overwrite what others added. update_task's confirm is a
   hash of the change, not the user's approval: never pass it as if they agreed.
@@ -789,8 +791,8 @@ Asana tasks from a local cache that asagao keeps in sync.
   add_dependencies. Only the user completes, deletes, sends or reassigns such a task, or takes
   it off the task waiting on it; you are refused, as you are for a task waiting on it.
 - Put a task in Asana only when other people should see it, or the user asks. send_to_asana
-  moves a local-only task to Asana; show the user its dry_run first, and never send drafts
-  on your own. Comments stay local unless include_comments is true.
+  moves a local-only task to Asana; show the user its dry_run first, send with its confirm,
+  and never send drafts on your own. Comments stay local unless include_comments is true.
 - Custom fields: to add a pull request URL (or any text) to a text field, use update_task's
   append_custom_fields; it does not overwrite what others added. update_task's confirm is a
   hash of the change, not the user's approval: never pass it as if they agreed.

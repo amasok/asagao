@@ -241,18 +241,34 @@ func printLink(l readmodel.DeskLinkRow) string {
 }
 
 // check is the check of DeskClaimProjectSendShown: the whole project is as it was shown
-// (nil for a send without a confirmation).
+// (nil for a send without a confirmation). A project made already by an earlier send
+// (the same call again, or one for the tasks it could not send) has only a part of what
+// was shown left: that is let through while all that is left is as it was shown (Issue
+// #442), so that sending it again is the first send, not a refusal.
 func (s *DeskProjectSendShown) check(comments, links bool) func(readmodel.DeskProjectSendPlan) error {
 	if s == nil {
 		return nil
 	}
+	sameTask := func(a, b shownTask) bool {
+		return a.gid == b.gid && a.tasks == b.tasks && (!comments || a.comments == b.comments)
+	}
 	return func(p readmodel.DeskProjectSendPlan) error {
 		now := showProjectSend(p)
-		same := now.head == s.head && now.sections == s.sections && slices.Equal(now.deps, s.deps) &&
-			(!links || slices.Equal(now.links, s.links)) &&
-			slices.EqualFunc(now.tasks, s.tasks, func(a, b shownTask) bool {
-				return a.gid == b.gid && a.tasks == b.tasks && (!comments || a.comments == b.comments)
-			})
+		same := now.head == s.head && now.sections == s.sections
+		if p.SentTo == "" {
+			same = same && slices.Equal(now.deps, s.deps) && (!links || slices.Equal(now.links, s.links)) &&
+				slices.EqualFunc(now.tasks, s.tasks, sameTask)
+		} else {
+			for _, d := range now.deps {
+				same = same && slices.Contains(s.deps, d)
+			}
+			for _, l := range now.links {
+				same = same && (!links || slices.Contains(s.links, l))
+			}
+			for _, t := range now.tasks {
+				same = same && slices.ContainsFunc(s.tasks, func(shown shownTask) bool { return sameTask(t, shown) })
+			}
+		}
 		if !same {
 			return ErrDeskSendChanged
 		}

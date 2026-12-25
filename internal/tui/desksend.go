@@ -1211,11 +1211,18 @@ func (m *Model) chooseNewProjectPlace() tea.Cmd {
 
 // startNewProjectAt asks the name of a new project on the desk (local), or in Asana.
 func (m *Model) startNewProjectAt(local bool) tea.Cmd {
+	return m.startNewProjectNamed(local, "", "")
+}
+
+// startNewProjectNamed is startNewProjectAt with name typed already, under why: what was
+// typed for a project that could not be made, and why not (Issue #442).
+func (m *Model) startNewProjectNamed(local bool, name, why string) tea.Cmd {
 	hint, create := tPromptProjectHint, (*Model).createProject
 	if local {
 		hint, create = tDeskProjectName, (*Model).createLocalProject
 	}
 	return m.openPrompt(promptState{mode: promptNewProject, title: tPromptNewProject.In(m.lang), hint: hint.In(m.lang),
+		value: name, notice: why,
 		submit: func(m *Model, _ *promptState, name string) tea.Cmd { return create(m, name) }})
 }
 
@@ -1224,7 +1231,7 @@ func (m *Model) createLocalProject(name string) tea.Cmd {
 	return func() tea.Msg {
 		r, _, err := online.NewProject(m.ctx, name, "", true)
 		if err != nil {
-			return projectDoneMsg{err: err}
+			return projectDoneMsg{err: err, typed: name, local: true, notMade: true} // (nothing of it is kept)
 		}
 		g := r.GID()
 		return projectDoneMsg{status: tDeskProjectMade.F(l, termsafe.String(name)), selectProject: g}
