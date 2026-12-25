@@ -46,6 +46,25 @@ func TestApprovalSentNamesPeople(t *testing.T) {
 	}
 }
 
+// The names read for the screen of an approval sent include the one read back, which may
+// be another than any the entries name (Asana, or someone, changed it after it was sent).
+func TestApprovalSentNamesReadBackPerson(t *testing.T) {
+	st := fixtureStore(t)
+	ctx := context.Background()
+	if err := st.UpsertUsers(ctx, []model.User{{GID: "u2", Name: "Partner"}, {GID: "u3", Name: "Carol"}}); err != nil {
+		t.Fatal(err)
+	}
+	h := storeHarness(t, st, 140, 40)
+	sc := readmodel.ApprovalScreen{Entries: []readmodel.ApprovalEntry{{
+		Op: outbox.Op{Kind: outbox.KindUpdateTask, ApprovalSeq: 1, TaskGID: "t1", Payload: map[string]any{"assignee": "u2"}}}}}
+	results := []readmodel.ApprovalResult{{Seq: 1, After: map[string]any{"assignee": "u2"}, Readback: map[string]any{"assignee": "u3"}, Mismatch: true}}
+	v := &approvalView{kind: apvDone, sc: sc, results: results, people: h.m.approvals().SentNames(ctx, sc, results)}
+	s := ansi.Strip(strings.Join(h.m.sentLines(v, 100), "\n"))
+	if want := "  後: Partner (u2)\n  読み直した値: Carol (u3)"; !strings.Contains(s, want) {
+		t.Errorf("the screen lacks %q:\n%s", want, s)
+	}
+}
+
 // A name with control characters or line breaks stays on one line and visible on the
 // screen of an approval sent.
 func TestApprovalSentPeopleNamesStayOneLine(t *testing.T) {

@@ -141,10 +141,26 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 // them by name (a gid not cached is left out; nil when they cannot be read). The names
 // went through termsafe; the screen shows them as it shows the rest.
 func (a *Approvals) Names(ctx context.Context, sc readmodel.ApprovalScreen) map[string]string {
+	return a.SentNames(ctx, sc, nil)
+}
+
+// SentNames are Names of an approval sent, with the people and the workspaces its results
+// name too: the value approved and the one read back from Asana after it was sent, which
+// may be another than any the entries name (#443).
+func (a *Approvals) SentNames(ctx context.Context, sc readmodel.ApprovalScreen, results []readmodel.ApprovalResult) map[string]string {
 	if a.Store == nil {
 		return nil
 	}
 	gids := []string{sc.Approval.Scope}
+	for _, r := range results {
+		for _, vals := range []map[string]any{r.After, r.Readback} {
+			for _, k := range []string{"assignee", "user", "workspace"} {
+				if s, ok := vals[k].(string); ok {
+					gids = append(gids, s)
+				}
+			}
+		}
+	}
 	for _, e := range sc.Entries {
 		_, named := approvalOpView(e.Op, nil, nil)
 		gids = append(gids, named...)

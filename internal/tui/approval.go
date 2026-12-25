@@ -718,7 +718,7 @@ func (m *Model) prepareCmd(msg approvalPreparedMsg) tea.Cmd {
 		}
 		if msg.kind == apvDone {
 			msg.sc, msg.results, msg.err = apv.Sent(m.ctx, msg.id)
-			msg.people = apv.Names(m.ctx, msg.sc)
+			msg.people = apv.SentNames(m.ctx, msg.sc, msg.results)
 			return msg
 		}
 		msg.sc, msg.err = apv.Prepare(m.ctx, msg.id)
