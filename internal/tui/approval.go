@@ -718,7 +718,7 @@ func (m *Model) prepareCmd(msg approvalPreparedMsg) tea.Cmd {
 		}
 		if msg.kind == apvDone {
 			msg.sc, msg.results, msg.err = apv.Sent(m.ctx, msg.id)
-			msg.people = apv.Names(m.ctx, msg.sc)
+			msg.people = apv.SentNames(m.ctx, msg.sc, msg.results)
 			return msg
 		}
 		msg.sc, msg.err = apv.Prepare(m.ctx, msg.id)
@@ -1084,12 +1084,12 @@ func (m *Model) sentLines(v *approvalView, inner int) []string {
 			style := m.st.dim
 			back := tApvNone.In(l)
 			if r.Readback != nil {
-				back = m.valueText(r.Readback[k])
+				back = m.payloadValue(v, k, r.Readback[k])
 				if !sameJSON(r.Readback[k], r.After[k]) {
 					style = m.st.errorText
 				}
 			}
-			out = append(out, label, "  "+tApvAfter.In(l)+" "+m.valueText(r.After[k]), style.Render("  "+tApvReadBack.In(l)+" "+back))
+			out = append(out, label, "  "+tApvAfter.In(l)+" "+m.payloadValue(v, k, r.After[k]), style.Render("  "+tApvReadBack.In(l)+" "+back))
 		}
 	}
 	var lines []string
@@ -1140,7 +1140,7 @@ func (m *Model) approvalScreenLines(v *approvalView, inner int) []string {
 		add(m.st.today.Render(tApvOffline.In(l)))
 	}
 	for _, e := range sc.Entries {
-		for _, c := range m.changedSinceQueued(e) {
+		for _, c := range m.changedSinceQueued(v, e) {
 			add(m.st.today.Render(c))
 		}
 	}
@@ -1364,7 +1364,7 @@ func (m *Model) bodyChange(e readmodel.ApprovalEntry) (fieldChange, bool) {
 
 // changedSinceQueued are the warnings that Asana's value of a field changed after the
 // entry was queued (its base) and before it was shown (read again).
-func (m *Model) changedSinceQueued(e readmodel.ApprovalEntry) []string {
+func (m *Model) changedSinceQueued(v *approvalView, e readmodel.ApprovalEntry) []string {
 	if !e.BeforeRead || formOf(e.Op.Kind) != formFields {
 		return nil
 	}
@@ -1390,7 +1390,7 @@ func (m *Model) changedSinceQueued(e readmodel.ApprovalEntry) []string {
 			p, _ := outbox.BestEffortPayload[outbox.SetCustomField](e.Op)
 			label = p.FieldName
 		}
-		out = append(out, tApvChanged.F(m.lang, one(label), oneLine(m.valueText(e.Op.Base[k])), oneLine(m.valueText(before))))
+		out = append(out, tApvChanged.F(m.lang, one(label), oneLine(m.payloadValue(v, k, e.Op.Base[k])), oneLine(m.payloadValue(v, k, before))))
 	}
 	return out
 }
@@ -1577,8 +1577,8 @@ func (m *Model) personValue(v *approvalView, val any) string {
 	return m.valueText(val)
 }
 
-// payloadValue is the item k of an entry's payload as its screen lists it (a person or a
-// workspace by name).
+// payloadValue is the value of item k of an entry (of its payload, its base, what was read
+// from Asana) as its screen lists it (a person or a workspace by name).
 func (m *Model) payloadValue(v *approvalView, k string, val any) string {
 	switch k {
 	case "assignee", "user", "workspace":
