@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/chromehost"
 	"github.com/amasok/asagao/internal/chromesetup"
 	"github.com/amasok/asagao/internal/domain/agentwatch"
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -341,13 +342,14 @@ func (a *app) chromeHostCmd() *cobra.Command {
 		Args:               cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return chromehost.Serve(cmd.Context(), cmd.InOrStdin(), a.jsonOut, chromehost.Options{
-				Open:      a.openChromeStore,
-				Busy:      a.wiring.StoreBusy,
-				PullTask:  a.pullTask,
-				Version:   currentBuild().Version,
-				Extension: chromesetup.Hash(),
-				Log:       cmd.ErrOrStderr(),
-				Now:       time.Now,
+				Open:       a.openChromeStore,
+				Busy:       a.wiring.StoreBusy,
+				PullTask:   a.pullTask,
+				AddComment: a.chromeAddComment,
+				Version:    currentBuild().Version,
+				Extension:  chromesetup.Hash(),
+				Log:        cmd.ErrOrStderr(),
+				Now:        time.Now,
 			})
 		},
 	}
@@ -448,6 +450,10 @@ func (r chromeReader) Tasks(ctx context.Context, in usecase.TaskList) ([]readmod
 
 func (r chromeReader) Anchored(ctx context.Context, gid string, newest int) (readmodel.DeskAnchored, error) {
 	return r.st.App.Query().Anchored(ctx, gid, newest)
+}
+
+func (r chromeReader) CommentsMine(ctx context.Context, gid string) (readmodel.CommentsMine, error) {
+	return r.st.App.Query().CommentsMine(ctx, gid, desk.ByChrome)
 }
 
 func (r chromeReader) AnchorSummaries(ctx context.Context) ([]readmodel.DeskAnchorSummary, error) {

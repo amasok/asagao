@@ -96,7 +96,7 @@ func TestAttackOddJSON(t *testing.T) {
 		"deep unclosed":   {frame(strings.Repeat("[", maxRequest)), unread(0, "bad_request")},
 		"args a string":   {msg(`"{}"`), fails(7, "bad_request")},
 		"args a number":   {msg(`0`), fails(7, "bad_request")},
-		"v twice":         {frame(`{"v":1,"id":7,"lang":"ja","cmd":"poll","v":3}`), `{"v":2,"id":7,"ok":false,"error":{"code":"protocol","supported":2}}`},
+		"v twice":         {frame(`{"v":1,"id":7,"lang":"ja","cmd":"poll","v":4}`), `{"v":3,"id":7,"ok":false,"error":{"code":"protocol","supported":3}}`},
 		"cmd twice":       {frame(`{"v":1,"id":7,"lang":"ja","cmd":"poll","cmd":"/etc/passwd"}`), fails(7, "unknown_command")},
 		"a byte order":    {frame("\ufeff" + pollMsg), unread(0, "bad_request")},
 		"a NUL after":     {frame(pollMsg + "\x00"), unread(0, "bad_request")},

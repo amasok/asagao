@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 
+	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -33,6 +34,14 @@ const (
 	CodeTimeout         Code = "timeout"
 	CodePendingDelete   Code = "pending_delete" // a delete of the task waits to be sent
 	CodePullFailed      Code = "pull_failed"    // anything else
+
+	// Of add_comment only (Issue #436, chrome-inline design-write.md 2 章). Nothing was
+	// written with any of them.
+	CodeMoved          Code = "moved"           // the tab's URL is not of the task the frame showed
+	CodeLimit          Code = "limit"           // too many comments from Chrome in a minute, or an hour
+	CodeFull           Code = "full"            // the conversation, or all of them, is full
+	CodeCommentChanged Code = "comment_changed" // the user's comments are not as they were, and the newest is another text
+	CodeAgent          Code = "agent"           // the host runs in an agent's environment
 )
 
 // Error makes a Code the error of a command.
@@ -50,6 +59,12 @@ func codeOf(err error, busy func(error) bool) Code {
 		return CodeOldStore
 	case errors.Is(err, readmodel.ErrNotFound):
 		return CodeNotFound
+	case errors.Is(err, desk.ErrChromeRate):
+		return CodeLimit
+	case errors.Is(err, readmodel.ErrDeskFull):
+		return CodeFull
+	case errors.Is(err, readmodel.ErrCommentChanged):
+		return CodeCommentChanged
 	case errors.Is(err, fs.ErrNotExist): // (only opening the store touches a file)
 		return CodeNoStore
 	case errors.Is(err, context.DeadlineExceeded), busy != nil && busy(err):

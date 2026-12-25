@@ -102,7 +102,7 @@ func TestReadsFail(t *testing.T) {
 		f := sampleStore()
 		f.err = errors.New("SELECT /Users/someone")
 		want := fails(1, "internal")
-		if name == "page-none" { // (it reads nothing)
+		if name == "page-none" || name == "add-comment" { // (they read nothing)
 			continue
 		}
 		// (a command that may write answers nothing once the input ended)
@@ -195,7 +195,7 @@ func TestPageOfProject(t *testing.T) {
 	}
 	for _, args := range []string{`{"of":"project"}`, `{"url":"https://app.asana.com/0/1/2","of":"task"}`, `{"url":"https://app.asana.com/0/1/2","of":""}`,
 		`{"url":"https://app.asana.com/0/1/2","of":null,"x":1}`, `{"url":"https://app.asana.com/0/1/2","of":["project"]}`, `{"url":"https://app.asana.com/0/1/2","of":"Project"}`} {
-		if got := ask(args); len(got) != 1 || got[0] != unread(7, "bad_request") {
+		if got := ask(args); len(got) != 1 || got[0] != fails2(7, "bad_request") {
 			t.Errorf("%s: %s", args, got)
 		}
 	}

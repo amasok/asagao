@@ -613,6 +613,14 @@ func (d *Desk) AddComment(ctx context.Context, task, md string) (string, error) 
 	return d.addComment(ctx, task, md, nil)
 }
 
+// AddCommentExpect is AddComment written only while d.By's comments on task are still
+// expect (Query.CommentsMine): else readmodel.ErrCommentChanged, and nothing is written.
+// The Chrome extension's host adds with it, so that a message sent twice adds one comment
+// (Issue #436).
+func (d *Desk) AddCommentExpect(ctx context.Context, task, md string, expect readmodel.CommentsMine) (string, error) {
+	return d.addComment(ctx, task, md, &expect)
+}
+
 // addComment is AddComment, written only while d.By's comments on task are expect's (nil:
 // whatever they are), for a write with a confirm token (Issue #191).
 func (d *Desk) addComment(ctx context.Context, task, md string, expect *readmodel.CommentsMine) (string, error) {

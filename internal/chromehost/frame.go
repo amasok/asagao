@@ -12,8 +12,9 @@ import (
 // computer, then that many bytes of JSON in UTF-8.
 
 const (
-	// maxRequest is the longest message taken from the extension.
-	maxRequest = 8 << 10
+	// maxRequest is the longest message taken from the extension: a comment of 2,000
+	// characters of 4 bytes and a URL of 2,048 bytes fit in it (add_comment, Issue #436).
+	maxRequest = 16 << 10
 	// maxResponse is the longest message sent: Chrome cuts the connection at 1 MiB.
 	maxResponse = 1_000_000
 )

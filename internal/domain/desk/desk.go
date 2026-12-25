@@ -5,6 +5,7 @@
 package desk
 
 import (
+	"errors"
 	"strings"
 	"time"
 
@@ -32,9 +33,29 @@ const (
 	ByCLIAgent = "cli:agent"
 	ByMCP      = "mcp"
 	// ByWeb is asagao web, as who approved an approval (its activity row, Issue #292).
-	ByWeb     = "web"
+	ByWeb = "web"
+	// ByChrome is the Chrome extension, with which the user adds a comment to the local
+	// conversation of the Asana task they look at (Issue #436): a person, as ByTUI.
+	ByChrome  = "chrome"
 	mcpPrefix = "mcp:"
 )
+
+// What the Chrome extension (ByChrome) may add (Issue #436, chrome-inline design-write.md
+// 2 章): a comment of ChromeCommentMax characters, and so many of them in a minute and in an
+// hour, over all tasks.
+const (
+	ChromeCommentMax        = 2000
+	ChromeCommentsPerMinute = 10
+	ChromeCommentsPerHour   = 60
+)
+
+// ErrChromeRate refuses a comment of the Chrome extension past ChromeCommentsPerMinute or
+// ChromeCommentsPerHour.
+var ErrChromeRate = errors.New("too many comments from the Chrome extension in a short time")
+
+// IsPerson reports whether by is the user at a screen of asagao's own: the TUI, asagao
+// web, or the Chrome extension. What they write ends an agent's wait.
+func IsPerson(by string) bool { return by == ByTUI || by == ByWeb || by == ByChrome }
 
 // ByMCPClient is who an MCP client is, by the name it gave (ByMCP for none). The name is
 // put on one line (OneLine): the screens show who wrote a thread comment on a heading line

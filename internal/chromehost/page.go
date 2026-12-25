@@ -35,6 +35,8 @@ type asanaTask struct {
 	// Project is the name of its first project, Parent its parent task's.
 	Project string `json:"project,omitempty"`
 	Parent  string `json:"parent,omitempty"`
+	// Mine is what add_comment is to be given back (Issue #436).
+	Mine mine `json:"mine"`
 	attached
 }
 
@@ -114,6 +116,11 @@ func (h *host) asanaTask(ctx context.Context, r request, g string) (*asanaTask, 
 	if err != nil {
 		return nil, err
 	}
+	wrote, err := rd.CommentsMine(ctx, g)
+	if err != nil {
+		return nil, err
+	}
+	out.Mine = mine{Count: wrote.Count, Last: gidOut(wrote.Last)}
 	name, awaiting := on.Name, false
 	if t := read.Task; t != nil {
 		out.Kept, name, awaiting = true, t.Name, t.AwaitingReply

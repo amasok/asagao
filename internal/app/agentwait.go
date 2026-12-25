@@ -422,7 +422,7 @@ func (w *activityWait) wakes(it LocalActivityItem) bool {
 	switch {
 	case w.in.Lane != "" && it.Lane != w.in.Lane:
 		return false
-	case isApprovalOutcome(it.Op), it.By == desk.ByTUI, it.By == desk.ByWeb:
+	case isApprovalOutcome(it.Op), desk.IsPerson(it.By): // (the Chrome extension too: Issue #436)
 		return true
 	case it.By == desk.BySystem:
 		return false

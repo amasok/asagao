@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // ExtensionID is the only extension the host answers: what Chrome makes of the public key in
@@ -30,8 +31,9 @@ const Origin = "chrome-extension://" + ExtensionID + "/"
 
 // protocolVersion is the version of the messages. It goes up when what is there changes
 // its meaning or goes, and when a command or an argument is added; not for a new item of an
-// answer, which the extension ignores. 2 added the argument "of" of page (Issue #436).
-const protocolVersion = 2
+// answer, which the extension ignores. 2 added the argument "of" of page, 3 the command
+// add_comment (Issue #436).
+const protocolVersion = 3
 
 // oldestProtocol is the oldest version still taken: since it, commands and arguments were
 // only added. An extension of an earlier asagao goes on working, and is answered in the
@@ -51,6 +53,11 @@ type Options struct {
 	// PullTask gets the Asana task gid into the store. It limits its own time, and returns
 	// soon once ctx is done, whatever still goes on. Its error is a Code, or one of the store.
 	PullTask func(ctx context.Context, gid string) error
+	// AddComment adds text to the local conversation of the Asana task gid, as the Chrome
+	// extension's user, while the comments they wrote there from Chrome are still mine; when
+	// they are not, it has worked if the newest of them since is the same text, and is
+	// CodeCommentChanged otherwise. Its error is a Code, or one of the store.
+	AddComment func(ctx context.Context, gid, text string, mine readmodel.CommentsMine) error
 	// Version is asagao's; Extension the hash of the extension's files in it.
 	Version, Extension string
 	// Log gets the command and the Code of each failure, and nothing else: no name, text or
@@ -65,7 +72,10 @@ type command struct {
 	// writes: it may write to the store. It is then taken only as the first message, and the
 	// host ends after it: what may write does not stay, nor keeps other commands waiting.
 	writes bool
-	run    func(ctx context.Context, h *host, r request) (any, error)
+	// since is the version of the messages it came with (0: the first): asked in an older
+	// one, it is not known.
+	since int
+	run   func(ctx context.Context, h *host, r request) (any, error)
 }
 
 // commands are all there are: a name not here is CodeUnknownCommand.
@@ -79,6 +89,7 @@ var commands = []command{
 	{name: "queue", run: queue},
 	{name: "answer", run: answer},
 	{name: "pull_task", run: pullTask, writes: true},
+	{name: "add_comment", run: addComment, writes: true, since: 3},
 }
 
 // request is a message of the extension, checked.
@@ -177,7 +188,7 @@ func (h *host) answer(ctx context.Context, body []byte) (string, response) {
 		return "", failure(r, code)
 	}
 	for _, c := range commands {
-		if c.name != r.cmd {
+		if c.name != r.cmd || r.v < c.since {
 			continue
 		}
 		if c.writes {

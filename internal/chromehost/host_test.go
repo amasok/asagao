@@ -51,6 +51,11 @@ type fakeStore struct {
 	activity  []readmodel.DeskActivity
 	asked     []app.TaskList
 	deleting  string // the task whose delete is queued
+	mine      map[string]readmodel.CommentsMine
+}
+
+func (f *fakeStore) CommentsMine(_ context.Context, g string) (readmodel.CommentsMine, error) {
+	return f.mine[g], f.err
 }
 
 func (f *fakeStore) DeleteQueued(_ context.Context, g string) (bool, error) {
@@ -203,6 +208,11 @@ func fails(id int, code string) string {
 // unread is the failure that answers a message whose version could not be read, or is none
 // the host takes: it is in the host's own.
 func unread(id int, code string) string {
+	return fmt.Sprintf(`{"v":3,"id":%d,"ok":false,"error":{"code":"%s"}}`, id, code)
+}
+
+// fails2 is the failure that answers a message of version 2.
+func fails2(id int, code string) string {
 	return fmt.Sprintf(`{"v":2,"id":%d,"ok":false,"error":{"code":"%s"}}`, id, code)
 }
 
@@ -214,7 +224,7 @@ func TestServeRefuses(t *testing.T) {
 		return s + strings.Repeat(" ", n-len(s)-1) + "}"
 	}
 	protocol := func(id int) string {
-		return fmt.Sprintf(`{"v":2,"id":%d,"ok":false,"error":{"code":"protocol","supported":2}}`, id)
+		return fmt.Sprintf(`{"v":3,"id":%d,"ok":false,"error":{"code":"protocol","supported":3}}`, id)
 	}
 	for name, tc := range map[string]struct {
 		in   string
@@ -246,10 +256,10 @@ func TestServeRefuses(t *testing.T) {
 		"id text":          {frame(`{"v":1,"id":"7","lang":"ja","cmd":"poll"}`), []string{fails(0, "bad_request")}},
 		"no v":             {frame(`{"id":7,"lang":"ja","cmd":"poll"}`), []string{unread(7, "bad_request")}},
 		"v text":           {frame(`{"v":"1","id":7,"lang":"ja","cmd":"poll"}`), []string{unread(7, "bad_request")}},
-		"v 3 first":        {frame(`{"v":3,"id":7,"new":[1]}`), []string{protocol(7)}},
+		"v 4 first":        {frame(`{"v":4,"id":7,"new":[1]}`), []string{protocol(7)}},
 		"v 0":              {frame(`{"v":0,"id":7,"lang":"ja","cmd":"poll"}`), []string{protocol(7)}},
 		"v 1.0":            {frame(`{"v":1.0,"id":7,"lang":"ja","cmd":"poll"}`), []string{unread(7, "bad_request")}},
-		"v 2 unknown item": {frame(`{"v":2,"id":7,"lang":"ja","cmd":"poll","x":1}`), []string{unread(7, "bad_request")}},
+		"v 2 unknown item": {frame(`{"v":2,"id":7,"lang":"ja","cmd":"poll","x":1}`), []string{fails2(7, "bad_request")}},
 		"v huge":           {frame(`{"v":99999999999999999999999,"id":7}`), []string{protocol(7)}},
 		"unknown command":  {frame(`{"v":1,"id":7,"lang":"ja","cmd":"Poll"}`), []string{fails(7, "unknown_command")}},
 		"empty command":    {frame(`{"v":1,"id":7,"lang":"ja","cmd":""}`), []string{fails(7, "unknown_command")}},
@@ -301,7 +311,7 @@ func TestCommands(t *testing.T) {
 	for _, c := range commands {
 		got = append(got, fmt.Sprint(c.name, " ", c.writes))
 	}
-	want := []string{"hello false", "poll false", "page false", "local false", "project false", "task false", "queue false", "answer false", "pull_task true"}
+	want := []string{"hello false", "poll false", "page false", "local false", "project false", "task false", "queue false", "answer false", "pull_task true", "add_comment true"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("commands = %v, want %v", got, want)
 	}
@@ -320,7 +330,7 @@ func TestAnswersInTheVersionAsked(t *testing.T) {
 	}
 	of := `{"url":"` + list + `","of":"project"}`
 	got := serve(t, sampleStore().options(), ask(1, 1, "hello", "")+ask(2, 2, "hello", "")+ask(1, 3, "nope", "")+ask(2, 4, "nope", "")+
-		ask(1, 5, "page", urlArgs(list))+ask(2, 6, "page", urlArgs(list))+ask(1, 7, "page", of)+ask(2, 8, "page", of)+ask(3, 9, "hello", "")+ask(1, 10, "poll", ""))
+		ask(1, 5, "page", urlArgs(list))+ask(2, 6, "page", urlArgs(list))+ask(1, 7, "page", of)+ask(2, 8, "page", of)+ask(4, 9, "hello", "")+ask(1, 10, "poll", ""))
 	if len(got) != 10 {
 		t.Fatalf("%d answers: %s", len(got), got)
 	}
@@ -329,7 +339,7 @@ func TestAnswersInTheVersionAsked(t *testing.T) {
 		`{"v":1,"id":3,"ok":false,"error":{"code":"unknown_command"}}`, `{"v":2,"id":4,"ok":false,"error":{"code":"unknown_command"}}`,
 		`{"v":1,"id":5,"ok":true,"data":{"kind":"project"`, `{"v":2,"id":6,"ok":true,"data":{"kind":"project"`,
 		`{"v":1,"id":7,"ok":false,"error":{"code":"bad_request"}}`, `{"v":2,"id":8,"ok":true,"data":{"kind":"project"`,
-		`{"v":2,"id":9,"ok":false,"error":{"code":"protocol","supported":2}}`, `{"v":1,"id":10,"ok":true,`,
+		`{"v":3,"id":9,"ok":false,"error":{"code":"protocol","supported":3}}`, `{"v":1,"id":10,"ok":true,`,
 	} {
 		if !strings.HasPrefix(got[i], want) {
 			t.Errorf("answer %d: %s\nwant %s…", i+1, got[i], want)

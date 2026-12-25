@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/testsupport/storefile"
+	"github.com/amasok/asagao/internal/ui/format"
 	"github.com/amasok/asagao/internal/wire"
 )
 
@@ -658,6 +659,17 @@ func TestDeskNoticeCountsByFrontEnd(t *testing.T) {
 	}
 	if got := deskNotice(i18n.Ja, acts[:1], 0); got != "" {
 		t.Errorf("the TUI's own change only: %q", got)
+	}
+	// what the user wrote from Chrome is Chrome's, not the sync's (Issue #436)
+	chrome := []readmodel.DeskActivity{{ID: 2, By: desk.ByChrome, Action: string(desk.ActionAddComment), TargetGID: "a"}}
+	if got := deskNotice(i18n.Ja, chrome, 0); got != "Chrome がローカルのタスクを 1 件変えました" {
+		t.Errorf("chrome: %q", got)
+	}
+	if who, recent := deskWho(i18n.Ja, &readmodel.TaskSummary{ChangedBy: desk.ByChrome, ChangedAt: testNow.Add(-2 * time.Minute).Format(time.RFC3339Nano)}, testNow); who != "Chrome·2分" || recent {
+		t.Errorf("deskWho: %q %v", who, recent)
+	}
+	if got := format.DeskActor(i18n.Ja, desk.ByChrome); got != "Chrome" || desk.IsAI(desk.ByChrome) || desk.AwaitsReply(desk.ByChrome) {
+		t.Errorf("the name of chrome: %q", got)
 	}
 }
 
