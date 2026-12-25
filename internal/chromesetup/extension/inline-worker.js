@@ -63,7 +63,7 @@ export function serve(chrome, ask) {
 
   function allowed(at) {
     const now = Date.now();
-    const times = (starts.get(at) ?? []).filter((t) => now - t < 60_000);
+    const times = (starts.get(at) ?? []).filter((t) => Math.abs(now - t) < 60_000); // (a clock set back does not keep it shut)
     const ok = times.length < PER_MINUTE;
     if (ok) times.push(now);
     starts.set(at, times);
@@ -145,7 +145,7 @@ export function serve(chrome, ask) {
       // ready: whether there is something to show at the place, on the page of the tab.
       async ready(m, sender) {
         const url = pageURL(sender.tab.url);
-        if (!Object.hasOwn(PLACES, m.at) || url === null || !(await shown()).includes(m.at)) return { put: false };
+        if (typeof m.at !== "string" || !Object.hasOwn(PLACES, m.at) || url === null || !(await shown()).includes(m.at)) return { put: false };
         const got = await pageOf(sender.tab.id, m.at, url);
         if (got === MOVED || got.data === undefined || (await still(sender.tab.id, m.at, url)) !== "same") return { put: false };
         const put = has(m.at, checkPage(got.data));
@@ -162,7 +162,7 @@ export function serve(chrome, ask) {
       // read: what there is for the frame's place, on the page of its tab. The frame names no
       // address, and one it names is not read.
       async read(m, sender) {
-        if (!Object.hasOwn(PLACES, m.at)) return undefined;
+        if (typeof m.at !== "string" || !Object.hasOwn(PLACES, m.at)) return undefined;
         const { id: tabId, windowId } = sender.tab;
         const where = { tabId, windowId };
         const url = pageURL(sender.tab.url);
@@ -178,7 +178,7 @@ export function serve(chrome, ask) {
       },
       // size: how high the frame is, for the content script to make it so.
       async size(m, sender) {
-        if (!Object.hasOwn(PLACES, m.at) || !Number.isInteger(m.height) || m.height < 0 || m.height > MAX_HEIGHT) return;
+        if (typeof m.at !== "string" || !Object.hasOwn(PLACES, m.at) || !Number.isInteger(m.height) || m.height < 0 || m.height > MAX_HEIGHT) return;
         await chrome.tabs.sendMessage(sender.tab.id, { type: "size", at: m.at, height: m.height }, { frameId: 0 });
       },
     },

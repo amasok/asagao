@@ -356,3 +356,17 @@ test("names and texts of any kind stay texts", async () => {
     }
   }
 });
+
+test("the tab moved on before the first answer came: the answer of the page before is not shown", async () => {
+  const answers = [];
+  const p = await open({ say: () => new Promise((resolve) => answers.push(resolve)) });
+  assert.equal(answers.length, 1);
+  await p.go(OTHER); // (the frame does not know its tab yet)
+  answers[0]({ page: sample("page-task"), tabId: 7, windowId: 3 });
+  await calm();
+  assert.equal(p.text, "", "the page before is not shown");
+  assert.equal(answers.length, 2, "it reads again");
+  answers[1]({ page: sample("page-task-other"), tabId: 7, windowId: 3 });
+  await calm();
+  assert.ok(p.text.includes("手元で調べる") && !p.text.includes("文言の一覧を作る"));
+});

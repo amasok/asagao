@@ -146,7 +146,11 @@ export function start(document, chrome, window = document.defaultView) {
   // (Asana makes the detail anew for another task, but whether that or the address comes
   // first is not known.) A change of the query or the fragment only is none.
   chrome.tabs.onUpdated.addListener((id, change) => {
-    if (id !== tabId || typeof change?.url !== "string") return;
+    if (typeof change?.url !== "string") return;
+    // Before the first answer the frame does not know its tab: an answer on its way may be
+    // of the page before, so it is dropped and asked for again (whichever tab moved).
+    if (tabId === undefined) return void epoch++;
+    if (id !== tabId) return;
     const next = pageURL(change.url);
     if (next === url) return;
     url = next;

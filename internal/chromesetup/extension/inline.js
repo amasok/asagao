@@ -38,6 +38,7 @@
   const MAX_HEIGHT = 640;
 
   let show = []; // the places that may have a frame
+  let said = false; // the service worker said which, by itself
   const frames = new Map(); // place → { frame, before, marks, dark }
   const asked = new Map(); // place → { page, state: "pending" | "yes" | "no" }
   let fights = { page: "", puts: new Map(), times: [], total: 0, gaveUp: false };
@@ -207,7 +208,11 @@
   chrome.runtime.onMessage.addListener((m, sender) => {
     if (dead || !alive() || sender?.id !== chrome.runtime.id) return;
     if (m?.type === "inline") {
-      show = places(m.show);
+      const next = places(m.show);
+      // (frames taken out for "hide" or a setting are not Asana taking them away)
+      if (JSON.stringify(next) !== JSON.stringify(show)) fights = { ...fights, puts: new Map() };
+      show = next;
+      said = true;
       asked.clear(); // (what there is to show may have changed)
       schedule();
     } else if (m?.type === "size" && frames.has(m.at) && Number.isInteger(m.height) && m.height >= 0 && m.height <= MAX_HEIGHT) {
@@ -225,7 +230,7 @@
   async function begin() {
     const got = await send({ type: "inline" });
     if (dead) return;
-    show = places(got?.show);
+    if (!said) show = places(got?.show); // (what was said meanwhile is newer than this answer)
     const changed = new MutationObserver(schedule);
     changed.observe(document.body, { childList: true, subtree: true });
     // (the class of body changes with Asana's theme: the frames are made anew in its colors)
