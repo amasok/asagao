@@ -515,6 +515,11 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput, shown *as
 	res, err := s.usecases(ctx).Desk(s.Now).SendProject(ctx, app.DeskSendProjectInput{GID: in.GID, Team: team.GID, IncludeComments: in.IncludeComments,
 		IncludeLinks: in.IncludeLinks, Shown: projectShown}, syncer)
 	if err != nil && res.ProjectGID == "" {
+		if errors.Is(err, app.ErrDeskSendChanged) {
+			// Found made in another team, the project is one made already from now on, whose
+			// team is not compared: only a dry run from now on may let the rest go there.
+			s.asanaConfirms.forget(in.GID)
+		}
 		return nil, SendToAsanaOutput{}, sendChangedErr(err)
 	}
 	out := SendToAsanaOutput{ProjectGID: res.ProjectGID, Moved: res.Moved, Kept: res.Kept(), Progress: res.Progress, Sent: true,

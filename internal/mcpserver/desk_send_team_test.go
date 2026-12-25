@@ -186,9 +186,13 @@ func TestSendProjectFoundInOtherTeam(t *testing.T) {
 			if err := r.st.DeskProjectSendFailed(ctx, r.project, since, true, desk.ByTUI, since); err != nil {
 				t.Fatal(err)
 			}
+			older := r.dryRun(t, "team", tc.team).Confirm
 			args := r.args("team", tc.team, "confirm", r.dryRun(t, "team", tc.team).Confirm)
 			if tc.refused {
 				wantError(t, r.cs, "send_to_asana", args, "start again from dry_run")
+				// nor with the same confirm again, or an older one that told the other team
+				wantError(t, r.cs, "send_to_asana", args, "this confirm does not let the send through")
+				wantError(t, r.cs, "send_to_asana", r.args("team", tc.team, "confirm", older), "this confirm does not let the send through")
 				if ops, err := r.st.PendingOps(ctx); err != nil || len(ops) != 0 {
 					t.Fatalf("refused, but queued %+v (%v)", ops, err)
 				}
