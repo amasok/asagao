@@ -40,9 +40,10 @@ type deskChoice struct {
 	section, sectionName string
 	myTasks              bool
 	// local is a local project (sent, deleted) and localName its name; team the team it
-	// goes to.
+	// goes to, or madeAs the Asana project an earlier send made of it.
 	local, localName string
 	team, teamName   string
+	madeAs           string
 	act              readmodel.DeskActivity // the delete, or the change, put back
 	fields           []string               // the fields of the change put back, as asked
 	isProject        bool                   // deleting a project (not a task)
@@ -903,8 +904,11 @@ func (m *Model) readProjectSend(c deskChoice) tea.Cmd {
 		c.localName, c.projectShown = p.Name, p.Shown
 		c.sendDeps, c.links, c.linksFound = p.Deps, p.Links, p.LinksFound // (Issue #296, #313)
 		c.warn, c.warnComments = p.WarnWords, p.CommentWarnWords          // (Issue #328)
+		if c.madeAs = p.SentTo; c.madeAs != "" {                          // (it may be in another team than was chosen, Issue #453)
+			c.team, c.teamName = "", ""
+		}
 		msg := deskTeamsMsg{c: c, tasks: p.Tasks, comments: p.Comments}
-		if c.changed {
+		if c.changed || c.madeAs != "" {
 			return msg
 		}
 		msg.team, _, msg.err = d.ProjectSendTeam(m.ctx, c.local, "")
@@ -945,7 +949,10 @@ func (m *Model) showProjectTeams(msg deskTeamsMsg) {
 func (m *Model) showProjectSendConfirm(c deskChoice) {
 	l := m.lang
 	dest := tDeskNewProject.In(l)
-	if c.teamName != "" {
+	switch {
+	case c.madeAs != "":
+		dest = tDeskMadeProject.F(l, c.madeAs)
+	case c.teamName != "":
 		dest = tDeskInTeam.F(l, dest, c.teamName)
 	}
 	what := tDeskSendTasks.N(l, c.task.NumSubtasks, c.task.NumSubtasks)

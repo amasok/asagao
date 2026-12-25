@@ -23,6 +23,9 @@ func (noSuchName) Is(target error) bool        { return target == ErrNotFound }
 // ErrAmbiguous is returned when a project name matches more than one project.
 var ErrAmbiguous = errors.New("ambiguous name")
 
+// ErrNoWorkspace is returned for the default workspace before the first sync.
+var ErrNoWorkspace = i18n.Errorf(tNoWorkspaceYet)
+
 // ErrPushBusy is returned by TryLockPush when another process (or goroutine) is sending
 // the outbox.
 var ErrPushBusy = i18n.Errorf(tPushBusy)

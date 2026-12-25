@@ -435,7 +435,8 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput, shown *as
 		}
 		// the team it is made in, refused here when the send would refuse it (Issue #453)
 		team, sentTo, err := s.usecases(ctx).Desk(s.Now).ProjectSendTeam(ctx, in.GID, in.Team)
-		if err != nil {
+		unsynced := errors.Is(err, readmodel.ErrNoWorkspace)
+		if err != nil && !unsynced {
 			return nil, SendToAsanaOutput{}, fmt.Errorf("team: %w", err)
 		}
 		// The fingerprint is read before what is told: a change made between the two reads
@@ -463,6 +464,8 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput, shown *as
 		switch {
 		case sentTo != "":
 			note += tNoteProjectMade.F(s.Lang, sentTo)
+		case unsynced: // (a confirm of no team: one known by then refuses it)
+			note += tNoteProjectTeamUnknown.In(s.Lang)
 		case team.GID != "":
 			p.Team = &team
 			note += tNoteProjectTeam.F(s.Lang, team.Name, team.GID)

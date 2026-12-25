@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -49,6 +50,9 @@ func newTeamRig(t *testing.T, online bool, teams ...asana.Team) *teamRig {
 		switch {
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/sections"):
 			fakeasana.WriteData(w, `{"gid":"770","name":"x"}`)
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/projects"): // (what a lost create made)
+			fakeasana.WriteData(w, fmt.Sprintf(`[{"gid":"77","name":"引っ越しの下書き","created_at":%q,"owner":{"gid":"me"},`+
+				`"workspace":{"gid":"w1"},"team":{"gid":"901","name":"Sales"}}]`, time.Now().UTC().Format(time.RFC3339)))
 		case r.Method == http.MethodGet:
 			fakeasana.WriteData(w, `[]`)
 		default:
@@ -162,6 +166,59 @@ func TestSendProjectMadeAlreadyNeedsNoTeam(t *testing.T) {
 	mustCall(t, r.cs, "send_to_asana", r.args("confirm", out.Confirm), &sent)
 	if sent.ProjectGID != "77" || len(sent.Moved) != 1 || len(r.made()) != 0 {
 		t.Errorf("send = %+v", sent)
+	}
+}
+
+// A project whose earlier create had no answer is found in Asana: nothing is sent to it
+// when it is in another team than the dry run told, until a dry run tells that it is made.
+func TestSendProjectFoundInOtherTeam(t *testing.T) {
+	for _, tc := range []struct {
+		team    string
+		refused bool
+	}{{"Dev", true}, {"Sales", false}} {
+		t.Run(tc.team, func(t *testing.T) {
+			ctx := context.Background()
+			r := newTeamRig(t, true, asana.Team{GID: "901", Name: "Sales"}, asana.Team{GID: "902", Name: "Dev"})
+			since := time.Now().Add(-time.Minute)
+			if _, err := r.st.DeskClaimProjectSend(ctx, r.project, desk.ByTUI, since); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.st.DeskProjectSendFailed(ctx, r.project, since, true, desk.ByTUI, since); err != nil {
+				t.Fatal(err)
+			}
+			args := r.args("team", tc.team, "confirm", r.dryRun(t, "team", tc.team).Confirm)
+			if tc.refused {
+				wantError(t, r.cs, "send_to_asana", args, "start again from dry_run")
+				if ops, err := r.st.PendingOps(ctx); err != nil || len(ops) != 0 {
+					t.Fatalf("refused, but queued %+v (%v)", ops, err)
+				}
+				out := r.dryRun(t, "team", tc.team)
+				if out.DryRun.Team != nil || !strings.Contains(out.Note, "made before (77)") {
+					t.Fatalf("dry run = %+v, note %q", out.DryRun, out.Note)
+				}
+				args["confirm"] = out.Confirm
+			}
+			var sent SendToAsanaOutput
+			mustCall(t, r.cs, "send_to_asana", args, &sent)
+			if sent.ProjectGID != "77" || len(sent.Moved) != 1 || len(r.made()) != 0 {
+				t.Errorf("send = %+v", sent)
+			}
+		})
+	}
+}
+
+// Before the first sync the dry run works too, telling that the team is not known; its
+// confirm does not send to a team known by then.
+func TestSendProjectDryRunBeforeSync(t *testing.T) {
+	cs := connectAsEn(t, deskServer(t, openNewStore(t, filepath.Join(t.TempDir(), "store.db"))), "test")
+	var p ProjectWriteOutput
+	mustCall(t, cs, "create_project", map[string]any{"name": "下書き", "local_only": true}, &p)
+	for _, team := range []string{"", "Dev"} {
+		var out SendToAsanaOutput
+		mustCall(t, cs, "send_to_asana", map[string]any{"gid": p.ProjectGID, "team": team, "dry_run": true}, &out)
+		if out.DryRun == nil || out.DryRun.Team != nil || !strings.Contains(out.Note, "not known before the first sync") {
+			t.Errorf("team %q: %+v, note %q", team, out.DryRun, out.Note)
+		}
 	}
 }
 

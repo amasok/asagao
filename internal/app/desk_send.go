@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // Sending local-only tasks and projects to Asana, and copying Asana tasks to the desk
@@ -181,7 +182,8 @@ type DeskSendPreview struct {
 // team (a gid or name), else the only one there is (TeamForNewProject; its error for a
 // team not found or not told apart). It is empty in a workspace without teams, and for a
 // project an earlier send made already (sentTo, the Asana project): what is left goes
-// there, so that no team is asked for (Issue #453).
+// there, so that no team is asked for (Issue #453). Before the first sync nothing is known
+// of the teams: readmodel.ErrNoWorkspace, which a dry run tells rather than fails with.
 func (d *Desk) ProjectSendTeam(ctx context.Context, g, team string) (t readmodel.TeamView, sentTo string, err error) {
 	st, err := d.sendStore()
 	if err != nil {
@@ -190,6 +192,9 @@ func (d *Desk) ProjectSendTeam(ctx context.Context, g, team string) (t readmodel
 	plan, err := st.DeskPlanProjectSend(ctx, g)
 	if err != nil || plan.SentTo != "" {
 		return t, plan.SentTo, err
+	}
+	if _, err := st.DefaultWorkspace(ctx); err != nil {
+		return t, "", err
 	}
 	t, err = st.TeamForNewProject(ctx, team)
 	return t, "", err
@@ -749,8 +754,15 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 			return out, fmt.Errorf("%w (%v)", ErrDeskProjectPending, err)
 		}
 		if p != nil {
-			if err := st.DeskProjectSentWith(ctx, in.GID, p.GID, in.IncludeLinks, d.By, d.Clock()); err != nil {
+			// An earlier send made it, maybe in another team than this one tells (Issue
+			// #453): it is kept as the project's, but nothing goes there until that is told.
+			// (The references stay: whether they go too is the next send's to say.)
+			other := p.Team != nil && p.Team.GID != in.Team
+			if err := st.DeskProjectSentWith(ctx, in.GID, p.GID, in.IncludeLinks || other, d.By, d.Clock()); err != nil {
 				return out, err
+			}
+			if other {
+				return out, i18n.Errorf(tDeskPrjOtherTeam, p.GID, termsafe.String(p.Team.Name), ErrDeskSendChanged)
 			}
 			real = p.GID
 			break

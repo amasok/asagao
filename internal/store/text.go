@@ -61,7 +61,6 @@ var (
 	tProjectAmbiguous = i18n.New("プロジェクト %q という名前のものが複数あります (%s)。gid で指定してください: %w", "more than one project is named %q (%s); give its gid: %w")
 	tTaskNoProject    = i18n.New("タスク %s はどのプロジェクトにも入っていません", "task %s is in no project")
 	tTaskManyProjects = i18n.New("タスク %s は複数のプロジェクトに入っています。project を指定してください", "task %s is in more than one project; give the project")
-	tNoWorkspaceYet   = i18n.New("ワークスペースがありません。先に `asagao sync` を実行してください", "there is no workspace; run `asagao sync` first")
 	tNoMe             = i18n.New("自分のユーザー情報がキャッシュにありません。`asagao sync` を実行してください", "your user is not in the local store; run `asagao sync`")
 
 	tUnsentCount       = i18n.New("%d 件: %w", "%d unsent: %w")

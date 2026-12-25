@@ -148,8 +148,9 @@ func depPair(d readmodel.DeskDepRow) readmodel.DeskDepRow {
 // moment: Tasks how many top-level tasks go, Comments how many comments they have, Links
 // how many Asana tasks are listed in it by reference (LinksFound: those in the cache), and
 // the words of [local] send_warn_words in it (CommentWarnWords: only in the comments).
+// SentTo is the Asana project an earlier send made ("" none), where what is left goes.
 type DeskProjectSendPreview struct {
-	Name              string
+	Name, SentTo      string
 	Tasks, Comments   int
 	Links, LinksFound int
 	Deps              DeskSendDeps
@@ -172,7 +173,7 @@ func (d *Desk) PreviewProjectSend(ctx context.Context, g string) (DeskProjectSen
 	if err != nil {
 		return out, err
 	}
-	out = DeskProjectSendPreview{Name: plan.Name, Tasks: len(plan.Tasks), Links: len(plan.Links), Shown: showProjectSend(plan)}
+	out = DeskProjectSendPreview{Name: plan.Name, SentTo: plan.SentTo, Tasks: len(plan.Tasks), Links: len(plan.Links), Shown: showProjectSend(plan)}
 	for _, t := range plan.Tasks {
 		out.Comments += len(t.Comments)
 	}
