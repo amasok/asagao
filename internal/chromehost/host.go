@@ -1,9 +1,10 @@
 // Package chromehost is the host of asagao's Chrome extension (Issue #367, openspec/changes/
 // chrome-extension-view design.md): Chrome starts `asagao chrome host`, which answers the
-// extension's messages on its standard input and output from the local store. It only reads
-// (Reader): it sends nothing anywhere, reads no token and starts no program. The one thing
-// more, getting a task the user asked for from Asana, is a function the cli gives it
-// (Options.PullTask).
+// extension's messages on its standard input and output from the local store. It reads
+// through Reader, and by itself sends nothing anywhere, reads no token and starts no
+// program. The two things more are functions the cli gives it: getting a task the user asked
+// for from Asana (Options.PullTask), and writing a comment in the local conversation of the
+// task in front, as chrome (Options.AddComment; Issue #436). Nothing it writes goes to Asana.
 package chromehost
 
 import (
