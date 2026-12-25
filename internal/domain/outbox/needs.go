@@ -293,6 +293,17 @@ func attaches(e, x *Op) bool {
 	return f != "" && sets
 }
 
+// SetsAddedField returns the field e adds to a project when x sets a value of it ("" else):
+// without e, x cannot be sent to a task that has the field only by that project (Issue
+// #442).
+func SetsAddedField(e, x Op) string {
+	if e.Kind != KindAddFieldSetting || e.ID == x.ID || !attaches(&e, &x) {
+		return ""
+	}
+	f, _ := e.Payload["field"].(string)
+	return f
+}
+
 // attachesLater reports whether e adds to a project a field that x, a create, sets: the
 // values given to a task made here are kept in its create, however late the field came.
 func attachesLater(e, x *Op) bool {

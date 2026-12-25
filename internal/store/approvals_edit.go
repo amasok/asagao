@@ -510,8 +510,8 @@ func (s *Store) ApprovalExcludeRange(ctx context.Context, id string, seqs []int)
 
 // excludeRangeTx gathers what taking entries seqs of approval a (id) out takes with them
 // (design-edit.md 3.2): the entries that name what one of them makes, and the local
-// subtasks of those (entryClosureTx), and the entries of the same groups (Edits.Groups),
-// again for what that adds, until nothing more is added. inside are the entries gathered.
+// subtasks of those (entryClosureTx), the values of a field one of them adds to the
+// project (losesFieldTx), and the entries of the same groups (Edits.Groups), again for what that adds, until nothing more is added. inside are the entries gathered.
 func excludeRangeTx(ctx context.Context, tx *sql.Tx, id string, a editedApproval, seqs []int) (readmodel.ExcludeRange, []Op, error) {
 	rng := readmodel.ExcludeRange{Seqs: sortedSeqs(seqs)}
 	if len(rng.Seqs) == 0 {
@@ -536,6 +536,25 @@ func excludeRangeTx(ctx context.Context, tx *sql.Tx, id string, a editedApproval
 		for _, op := range in {
 			if !cur[op.ApprovalSeq] {
 				cur[op.ApprovalSeq], why[op.ApprovalSeq], grew = true, "dep", true
+			}
+		}
+		// the values of a field that an entry taken out adds to the project (Issue #442):
+		// without it Asana refuses them
+		for _, e := range a.ops {
+			if !cur[e.ApprovalSeq] || e.Kind != OpAddFieldSetting {
+				continue
+			}
+			for _, x := range a.ops {
+				if cur[x.ApprovalSeq] {
+					continue
+				}
+				lost, err := losesFieldTx(ctx, tx, e, x)
+				if err != nil {
+					return rng, nil, err
+				}
+				if lost {
+					cur[x.ApprovalSeq], why[x.ApprovalSeq], grew = true, "dep", true
+				}
 			}
 		}
 		for _, seq := range slices.Sorted(maps.Keys(cur)) {
@@ -575,6 +594,22 @@ func excludeRangeTx(ctx context.Context, tx *sql.Tx, id string, a editedApproval
 		}
 	}
 	return rng, inside, nil
+}
+
+// losesFieldTx reports whether x sets a value of the field that e adds to its project, on
+// a task that has the field by that project only: taking e out leaves x a value Asana
+// refuses. A task in another project with the field keeps it.
+func losesFieldTx(ctx context.Context, tx *sql.Tx, e, x Op) (bool, error) {
+	f := outbox.SetsAddedField(e, x)
+	if f == "" || x.TaskGID == "" {
+		return false, nil
+	}
+	var in, others int
+	err := tx.QueryRowContext(ctx, `SELECT
+		(SELECT count(*) FROM task_memberships WHERE task_gid = ?1 AND project_gid = ?2),
+		(SELECT count(*) FROM task_memberships m JOIN project_custom_fields f ON f.project_gid = m.project_gid
+		  WHERE m.task_gid = ?1 AND m.project_gid <> ?2 AND f.field_gid = ?3)`, x.TaskGID, e.TaskGID, f).Scan(&in, &others)
+	return in > 0 && others == 0, err
 }
 
 // sortedSeqs is seqs sorted, each once.
