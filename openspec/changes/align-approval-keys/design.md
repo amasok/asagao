@@ -10,8 +10,10 @@
 
 | 選択肢 | 押し方 | よい点・悪い点 |
 |---|---|---|
-| **A (おすすめ)** | `y` で送る。競合だけ、上書きすることを出してからもう一度 `y` | 「外に送るのは必ず `y`」がそのまま守れる。押す回数は今と同じ。競合は同じキー 2 回になるので、4 章の「1 秒あける」で守る |
+| **A (おすすめ)** | `y` で送る。競合だけ、上書きすることを出してから `enter` | 「外に送るのは必ず `y`」がそのまま守れる。押す回数は今と同じ。競合の確かめは `y` でなく `enter` で答える (`y` を押したままで上書きまで進まないため) |
 | B | どれも `a` のあと、確かめの窓で `y` | 今の競合と同じ形にそろい、送る前に必ず 1 回止まる。失敗・送る前の 1 件は、押す回数が 1 回増える。`a` の意味が残るので、承認待ち (`y` だけ) とは違う |
+
+どちらでも、全部を送る `r` は同期として残す (2.2 節)。
 
 **おすすめは A。** 承認待ちと同じ `y` で済み、`a` を押しても何も起きないので、2 つのタブで `a` の意味が分かれない。B にすると、変わるのは 2.2 節の `y` の行と、`handleUnsentKey` の `cmdGoOn` だけ。
 
@@ -50,14 +52,14 @@ Issue の表には `A` とあり、直す場所に `verbHomes` (どの画面で�
 |---|---|---|---|
 | 送る前の 1 件・印の件を送る (`cmdGoOn`) | `a` | **`y`** | `a` は案内 |
 | 失敗を送り直す | `a` | **`y`** | 同上 |
-| 競合をこちらの値で送る | `a` → `y` | **`y` → (確かめ) → `y`** | 同上 |
+| 競合をこちらの値で送る | `a` → `y` | **`y` → (確かめ) → `enter`** | 同上 |
 | 取り消す・競合で Asana の値を残す (`cmdDiscard`) | `d` → `y` | **`x` → `y`** | `d` は案内 |
 | 全部送る (`cmdSendAll`) | `r` | 同じ | |
 | 直す・印・タブ・閉じる | `e`・`V`・`*`・`tab`・`shift+tab`・`!` | 同じ | |
 | 会話の一覧 | なし | **`A`** | |
 
-- 印の件は今と同じ: 上書きがなければ確かめずに送り、競合や送れないものが混ざれば並べて確かめる (`askPicked`)。
-- `r` は変えない。どの画面でも「同期」で、同期は溜まった変更をいつも送る。ここだけ外すと、かえって例外になる。
+- 印の件は今と同じ: 上書きがなければ確かめずに送り、競合や送れないものが混ざれば並べて確かめる (`askPicked`。この確かめも `enter` で答える)。
+- `r` は変えない。どの画面でも「同期」で、同期は溜まった変更をいつも送る。ここだけ外すと、かえって例外になる。返事のつもりで押しても、次の同期で送るものが早く送られるだけで、競合は上書きしない。
 - v0.20.0 より前のキーの行き先も直す: `l`・`R` → `y`、`s` → `x`。
 
 ### 2.3 返事待ち (`screenReplies`) と AI が待っている (`screenAgents`)
@@ -110,6 +112,7 @@ Issue の表には `A` とあり、直す場所に `verbHomes` (どの画面で�
 - 会話の画面に `r` は足さない。続けて聞くのは Issue の表の「頼む・聞く」= `@` で、変わらない。
 - 会話の一覧と待つ画面の `d` は残す。Issue の `x` は「案・承認待ちを捨てる」で、こちらは自分の会話・頼みを消すもの。会話は消すと戻せないので、確かめのあるふつうの `d` に合わせる。
 - `verbHomes` は `keySet{direct: {"A"}, group: groupGo, menu: "c"}` にする。`[keys]` で `A` をほかの操作に当てていれば、今の `yieldDefaults` のとおり利用者が勝ち、起動のときに知らせる。
+- `[keys]` の `agent_chats` で変わるのは、一覧・詳細・サイドバーのキーだけ。待っているものと会話の画面では `A` に固定する (利用者のキーが `y`・`x` などとぶつかるのを調べずに済む。`complete = "A"` の人も、この 2 つの画面では `A` で会話の一覧)。
 - 「答えが来ました (space g c)」の文は `chatsKeys` (`actionKey`) から作るので、`(A)` に変わる。
 
 ### 2.7 変わらない画面と、`r`・`y`・`x`・`A` のぶつかり
@@ -118,7 +121,7 @@ Issue の表には `A` とあり、直す場所に `verbHomes` (どの画面で�
 
 | キー | 今の使い道 | ぶつかるか |
 |---|---|---|
-| `y` | ふつうの画面の `copy_link` (写すものを選ぶ窓)、確かめの「はい」 | 待っているものは一番上の層で受けるので (`layers.go`)、`copy_link` には届かない。承認待ち・未送信・表で、今 `y` は使っていない |
+| `y` | 確かめの「はい」、届いた先へ移る問い (`arrive.go` `arriveBefore`)。ふつうの画面では前のキーの案内 (`o u`) | 承認待ち・未送信・表で、今 `y` は使っていない。移る問いは 4 章 |
 | `x` | ふつうの画面の `complete`・`inbox_read`、返事待ちの不要、AI が待っているの済み、ローカルの動きの見た | 承認待ちだけ前のキーの案内がある (2.1 節)。未送信・表・案では使っていない |
 | `r` | ふつうの画面の `sync`、未送信の全部送る、表の読み直し (読めなかったとき) | 返事待ちでは使っていない |
 | `A` | 案を選ぶ画面の前のキーの案内だけ。`attach` の `A` は前の `space` メニューの字で、直接のキーではない | どの画面でも空いている |
@@ -142,16 +145,19 @@ passkey の画面 (`webkeys.go`。`a` 登録・`x` 消す) は、送る・捨て
 
 ## 4. `y` を続けて押したとき・押したままのとき
 
-今の守りは 0.4 秒だけなので、押したままにすると足りない。0.4 秒を過ぎた最初のくり返しが、次の件を承認できる。新しく困るのは競合で、前は `a` → `y` とキーが違ったが、`y` → `y` になると、押したままで確かめまで通り、Asana の新しい値を上書きする。
+今の守りは 0.4 秒だけなので、押したままにすると足りない。0.4 秒を過ぎた最初のくり返しが、次の件を承認できる。守りは 2 つ足す。
 
-**同じ送るキーは、前に押してから 1 秒たつまで受けない。捨てた分も「押した」に数える。** 押している間はくり返しが来つづけるので、離して 1 秒あけるまで次は通らない。1 秒は、yugao が遅れて開いた確認の画面で `y` を待たせる長さと同じ。
+**(1) 上書きの確かめは、開いたのと同じキーでは答えない。** 競合は、前は `a` → `y` とキーが違った。`y` → `y` にすると、押したままで Asana の新しい値を上書きしうる。`waitAsk` に `not string` (開いたキー) を足し、`askResolve` (`KeepLocal`) と `askPicked` (送る側) で入れる。`handleWaitAsk` は、`not` が `y` なら `enter` だけを受け、`waitAskFooter` も `enter` を出す。`waiting_send = "a"` の人は今までどおり `y` で答えられる。
+
+**(2) 同じ送るキーは、前に押してから 1 秒たつまで受けない。捨てた分も「押した」に数える。** 押している間はくり返しが来つづけるので、離して 1 秒あけるまで次は通らない。1 秒は、yugao が遅れて開いた確認の画面で `y` を待たせる長さと同じ。
 
 - 置き場所: `waitingScreen` に `lastSend struct{ key string; at time.Time }`。`waiting.go` に `sendHeld(key string) bool` を足し、`model.go` の `handleKey` で **`tooSoon` より前**に呼ぶ (`tooSoon` が捨てた分も数えるため)。
 - 見るとき: 一番上の層が `layerWaiting` か、待っているものの上の `layerWaitAsk` のとき。値を打っている間 (`typingApproval`・`waiting.edit`) と passkey の画面 (`wk`) は見ない (入力の `y` を捨てない)。案・会話の画面の確かめも見ない (`a` → `y` のまま)。
-- 見るキー: 今の画面の送るキー (`waiting_send` で替えたものも) と、確かめが出ているときの `y`・`Y`。前と同じキーのときだけ捨てるので、`x` → `y` は今までどおり 0.4 秒だけ待てばよい。`[keys]` で `a` に戻した人の `a` → `y` も同じ。
+- 見るキー: 今の画面の送るキー (`waiting_send` で替えたものも) と、確かめが出ているときの `y`・`Y`。間にほかのキーを押したら `lastSend` を消す (離したと分かる)。だから `x` → `y` や `y` → `j` → `y` は、今までの守りだけになる。
+- 届いた先へ移る問いの `y` も、`lastSend` から 1 秒は答えにしない (`arriveBefore`)。続けて承認するつもりの `y` で画面が移り、残りの件が消えるため。今の `a` では起きなかった。
 - `resetWaiting` で消さない (`m.waiting` を作り直すときに写す)。閉じて開き直しても 1 秒は数える。
-- 前に押してから 0.4〜1 秒のものを捨てたときは、下の行に `続けて押した y は受けません。1 秒あけて押してください` を出す。黙って捨てると、効かないと思って押し続け、いつまでも 1 秒が始まらないため。0.4 秒までのもの (OS のくり返し) は、承認の結果やエラーの文を消さないよう、黙って捨てる。
-- 守れない場合: OS のくり返しが始まるまでの長さを 1 秒より長くしていると、押したままの最初のくり返しだけは、離して押し直したのと見分けられない (その次からは捨てる)。端末にくり返しを報告させる (`ReportEventTypes`) 方法は、使えない端末が多いのと、ほかのキーの届き方も変わるので使わない。
+- 前に押してから 0.4〜1 秒のものを捨てたときは、下の行に `続けて押した y は受けません。1 秒あけて押してください` を出す (ほかの文が出ていれば、その後ろに足す)。黙って捨てると、効かないと思って押し続け、いつまでも 1 秒が始まらないため。0.4 秒までのものは、ほとんどが OS のくり返しなので黙って捨てる。
+- 守れない場合: OS のくり返しが始まるまでの長さを 1 秒より長くしていると、押したままの最初のくり返しだけは、離して押し直したのと見分けられない (その次からは捨てる)。起きるのは中身を描いた次の 1 件の承認までで、競合の上書きは (1) で必ず止まる。端末にくり返しを報告させる (`ReportEventTypes`) 方法は、使えない端末が多いのと、ほかのキーの届き方も変わるので使わない。
 
 印を付けた件を 1 件ずつ全画面で見せるとき (`m.apv.queue`) と、表から全画面に移るときは、今 0.4 秒の守りも無い。この決まりはそこにも効く。
 
@@ -160,7 +166,7 @@ passkey の画面 (`webkeys.go`。`a` 登録・`x` 消す) は、送る・捨て
 - `screenKey` の `before`・`moved` をそのまま使う。`cmdApprove`・`cmdGoOn` の行に `before: {"a"}`、`cmdDiscard` の行に `before: {"d"}` を足す。`before` の注釈の「v0.20.0 より前」は「前の版」に直す。
 - `moved` に字を書くと、`[keys]` で戻した人に違うキーを出す。**`:` で始まる `moved` は命令とみなし、その画面の今のキーに直して出す** (`movedScreenKey` の中)。`l`・`s`・`R` の行き先もこれにする。`u` (全画面) の行き先は `e` と表の捨てるキーから作る。
 - `movedScreenKey` を呼ぶ所を足す: `handleTableKey`、`handleApprovalScreenKey` (`a`・`d` だけ。全画面で効かない `n` → `f` などを出さないため)。ほかの画面は今も呼んでいる。
-- 案内を出すのは、その画面でそのキーが空いているときだけ (`movedScreenKey` の今の条件)。何も実行せず、選んだ件・印・送るキーの 1 秒も変えない。
+- 案内を出すのは、その画面でそのキーが空いているときだけ。今の `movedScreenKey` は同じ行の `keys` しか見ないので、画面の全部の行を見るように直す。何も実行せず、選んだ件・印・送るキーの 1 秒も変えない。
 - 起動のときの「キーが変わりました」の窓は、もう一度は出さない。前のキーは何も実行せず、押せばその場で分かるため。
 
 ## 6. `[keys]` で前のキーに戻す
@@ -176,7 +182,7 @@ waiting_discard = "d"    # 承認待ち・未送信・案を捨てる、この�
 - 使える値は、`waiting_send` が `y`・`a`、`waiting_discard` が `x`・`d` だけ (`["y", "a"]` のように両方も書ける)。この 4 つの字は、効く画面のほかのキーとぶつからないので、ぶつかりを調べる仕組みが要らない。ほかの字は使わずに既定のままにし、起動のときの下の行と `asagao keys` で使える字を出す (起動は断らない)。
 - 効く画面: `waiting_send` は承認待ち・未送信・書き換えの表。`waiting_discard` はそれと案を選ぶ画面。確かめの窓の答えは `y` のまま。
 - `r` と `A` は足すだけで、前のキー (`c`・`space g c`) が残るので、戻す設定は要らない。`A` は `agent_chats` で変えられる。
-- 作り: `screenKey` に `setting string` を足し、`func (m *Model) screenKeysOf(k screenKey) []string` が `m.deps.KeyBindings[k.setting]` のうち使える字を、無ければ `k.keys` を返す。`commandFor`・`screenKeyOf`・`movedScreenKey`・`helpScreenLines`・`helpRowKeys` が `k.keys` の代わりにこれを使う。
+- 作り: `screenKey` に `setting string` を足し、`func (m *Model) screenKeysOf(k screenKey) []string` が `m.deps.KeyBindings[k.setting]` のうち使える字を、無ければ `k.keys` を返す。`commandFor`・`screenKeyOf`・`movedScreenKey`・`helpScreenLines`・`helpRowKeys`・`helpAllLines` が `k.keys` の代わりにこれを使う。
 - 名前の一覧は `ScreenSettings()` (名前・既定・使える字) に持ち、`runTUI` の検査、`DefaultKeys` (`asagao keys` の表)、使えない字の知らせ (`ScreenKeyNotices`。`KeyConflicts` と並べて呼ぶ) が使う。`ActionIDs` には入れない (`space` の窓の検索に出る操作ではないため)。
 - 前の版の asagao は、この 2 つの名前を知らないので起動を断る。版を戻すときは行を消す、と文書に書く。
 
@@ -196,9 +202,9 @@ waiting_discard = "d"    # 承認待ち・未送信・案を捨てる、この�
 |---|---|
 | 下の案内 | `approvalFooter` (表から作るので自動)、`unsentFooter`・`proposalsFooter`・`waitingFooter` は字を直に書いている。未送信の `進める` は `送る` にする |
 | 未送信の件の中の札 | `unsent.go` `unsentKeys` の `add("a", …)`・`add("d", …)` |
-| ヘルプ | 「この画面」は `screenKeys` から出るので自動。ふつうの画面のヘルプの「頼む・決める」の列は `helpRowKeys` (`y` / `e` / `x` になる)。`tVerbGoAhead` は「承認して送る」にする |
-| 文の中のキー (`%s` にする) | `arrive.go`: `tArriveApproval`・`tArriveApprovalBy`・`tArriveApprovalLook`。`text_approval_batch.go`: `tApvBuildHelp`。`text_approval_edit.go`: `tApvEditSaved`・`tApvExcluded`・`tApvEditedBanner`・`tApvRestored`・`tApvRowAdded`。`text_apvtable.go`: `tApvTakenOut`・`tApvTableNote`・`tApvTableDone`。`text_unsent.go`: `tUnsentAsks`・`tUnsentWaitCheck`・`tUnsentNoFix` |
-| `app` の文 | `approvals_edit.go` `tEditNeedValue` の「送らないなら消す d」。ユースケース層はキーを知らないので、字を外して「送らないなら、この欄を外してください」にする |
+| ヘルプ | 「すべてのキー」(`helpAllLines`) は `screenKeys` から出る。`before` のうち、今のキーに入っている字は出さない。「この画面」で画面のキーが出るのは会話・案・会話の一覧だけ (`helpScreens`)。待っているものの上の `?` は後ろの一覧のヘルプで、`y` / `e` / `x` の 3 行 (`helpRowKeys`) が出る。これは今と同じ形のままにし、`r`・`A` は下の案内 (`r`) と「すべてのキー」で見せる。`tVerbGoAhead` は「承認して送る」にする |
+| 文の中のキー (`%s` にする) | `arrive.go`: `tArriveApproval`・`tArriveApprovalBy`・`tArriveApprovalLook`。`text_approval_batch.go`: `tApvBuildHelp`。`text_approval_edit.go`: `tApvEditSaved`・`tApvExcluded`・`tApvEditedBanner`・`tApvRestored`・`tApvRowAdded`。`text_apvtable.go`: `tApvAgain`・`tApvTakenOut`・`tApvTableNote`・`tApvTableDone`。`text_unsent.go`: `tUnsentAsks`・`tUnsentWaitCheck`・`tUnsentNoFix`。`tUnsentAskGoAll` は「送りますか」にする |
+| `app`・`domain` の文 | `internal/app/approvals_edit.go` `tEditNeedValue` の `d`、`internal/domain/approval` の `tNotEditable` (`edit.go`)・`tNothingLeft` (`fields.go`) の `(x)`。この層はキーを知らないので、字を外す |
 
 ## 8. Web 版と Chrome 拡張
 
@@ -207,24 +213,6 @@ waiting_discard = "d"    # 承認待ち・未送信・案を捨てる、この�
 - Web 版 (`internal/webui`) は、承認・外す・捨てるがどれもボタンで、キーの処理 (`keydown`) が無い。TUI のキーを書いた文も無い。
 - Chrome 拡張 (`internal/chromesetup/extension`) のキーは、入力欄の `Escape` と `Cmd/Ctrl+Enter` (`compose.js`) だけ。承認はできない。
 
-## 9. 直す文書・テスト・カンプ
+## 9・10. 直す文書・テスト・カンプ
 
-- 文書 (日英を同じコミットで): `docs/tui.md` = 「承認待ちを開いたとき」「する」(`d` の行)・「頼む・決める」・「ほかの操作」・「前のキーとの対応」(行き先を直し、この版で変わったキーの小さな表を足す)・「待っているもの」・「返事待ち」・「承認待ち」・「書き換える・外す」・「未送信の変更・競合」・「見張り中のエージェントに頼む」(`(space g c)` の文)・「会話の画面」・「案を選ぶ」・「会話の一覧」・「GitHub の Project」(未送信の `d`)・「見た目とキーの設定」。`docs/sync.md` (未送信の `a`)、`docs/github.md` (未送信の `d`)、`docs/local.md` (返事待ちの `c`)、`docs/web.md` (passkey を消すキー)。それぞれ `docs/en/`。サイトの `site/content/howto.md` (67・68・87・89・90 行)。`site/content/keys.md` の表は `docs/tui.md` から作るので、頭の文だけ見る。
-- 画像: `docs/images/tui-help.png` と `docs/images/en/tui-help.png` (ヘルプの `a / e / d`)。`scripts/demodata/screenshot.sh` で撮り直す。
-- 仕様の差分では、シナリオの題の `a`・`d` (「続けて a を押す」など) は前のまま。題を変えると、openspec が古いシナリオを落としたとみなして archive を断るため。中身は `y`・`x` に直してある。
-- スナップショット (`internal/tui/testdata/*.golden` の 4 つ): 承認待ち・未送信・案の画面は入っていないので、変わらない見込み。変わったら、その差を PR に書く。
-- 今のテスト: `approval*_test.go`・`unsent*_test.go`・`waiting*_test.go`・`outboxitem*_test.go`・`proposals*_test.go`・`arrive*_test.go`・`verbs*_test.go`・`ghwrite*_test.go`・`ghcomment*_test.go` などが `h.key("a")`・`h.key("d")` を押している。待っているものと案の上のものだけを直し、ふつうの一覧の `a`・`d` は触らない。**期待する結果は変えない** (変えないと通らないテストがあれば、守りが変わった印)。続けて押すテストは、4 章の 1 秒のぶん時計を進める。
-- カンプ (artifact 569fb470、リーダー): 0-1 ユースケースの一覧、0-2 キーの整理、0-3 全体の画面遷移 (`A`)、1-2 返事待ち、6 の「画面遷移とキー」、6-1 承認待ち、6-2 書き換える、6-3 未送信、7 の「画面遷移とキー」、7-2 会話、7-3 案を選ぶ、7-5 会話の一覧、9-3 ヘルプ。
-
-## 10. テスト
-
-1. 承認待ち・全画面・表・未送信で `a`・`d`、案で `d` を押す → 案内が出て、承認・送信・捨てるが 1 回も呼ばれず、確かめも開かない。
-2. `y` で承認でき、`x` で確かめが開く (4 つの画面)。3 章の守りのテストは、キーだけを替えて通る。
-3. `y` を 90 ミリ秒ごとに 30 回 (偽の時計) → 承認待ち 3 件のうち 1 件だけが承認される。離して 1 秒あけて `y` → 次の 1 件だけ。最初のくり返しが 0.9 秒後でも同じ。
-4. 競合で `y` を押したまま → 確かめが出たままで、何も送らない。1 秒あけて `y` → 1 回だけ送る。
-5. 印の 2 件、書き換えたあとの表 → `y` を続けて押しても、2 件目・全画面では承認しない。
-6. `x` → 0.4 秒 → `y` は通る。値を打つ欄に `yy` と打てる。
-7. `[keys] waiting_send = "a"`・`waiting_discard = "d"` → 前のキーで動き、案内・下の案内・ヘルプ・文に `a`・`d` が出て、`y`・`x` では何も起きない。押したままの守りも `a` に効く。`waiting_send = "e"` → 既定の `y` のまま、知らせが出る。
-8. `A` → ふつうの一覧・待っているものの 4 つのタブ・会話の画面で会話の一覧が開く。1 件の全画面・表・案では開かない。`complete = "A"` なら利用者が勝つ。
-9. 返事待ちの `r` と `c` で同じ入力欄が開き、同期は動かない。ふつうの一覧の `r` は同期のまま。
-10. `TestVerbKeysUnique` を、`waiting_send`・`waiting_discard` の使える字の全部でも確かめる形に広げる。
+[design-checks.md](design-checks.md) にある。
