@@ -298,9 +298,9 @@ export function serve(chrome, ask, wrote = () => {}) {
   });
 
   // tell says to the content scripts of the open pages of Asana where a frame may be: they
-    // take away the others, and ask anew whether there is something to show; and whether the
-  // rows of a list may have marks. Only to the page
-  // itself (frame 0): else the frames in it would hear it too.
+  // take away the others, and ask anew whether there is something to show; and whether the
+  // rows of a list may have marks. Only to the page itself (frame 0): else the frames in it
+  // would hear it too.
   async function tell(hidden = false) {
     try {
       const say = { type: "inline", show: hidden ? [] : await shown(), marks: hidden ? false : await marking() };
