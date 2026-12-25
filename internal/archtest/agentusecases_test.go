@@ -24,7 +24,8 @@ var personUseCases = map[string][]string{
 	"ForTUI":    {"internal/cli/tui.go"},
 	"ForDryRun": {"internal/cli/dryrun.go"},
 	"WithDesk": {"internal/cli/root.go", "internal/cli/desk_github.go",
-		"scripts/demodata/main.go"}, // (the made-up data of the documentation: the user's and an agent's)
+		"internal/cli/chrome_comment.go", // (the Chrome extension's user, who adds a local comment: Issue #436)
+		"scripts/demodata/main.go"},      // (the made-up data of the documentation: the user's and an agent's)
 }
 
 // agentsEntryPoint is the package whose types may hold no app.UseCases.

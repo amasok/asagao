@@ -348,3 +348,88 @@ button.row:hover {
   align-self: flex-start;
   padding: 2px 10px;
 }
+
+/* The box to write a local comment in (views.js composer; design-write.md 1). */
+.compose {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.compose .box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-self: stretch;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+textarea {
+  width: 100%;
+  min-height: 2lh;
+  max-height: 8lh;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: Canvas;
+  color: var(--ink);
+  font: inherit;
+  resize: none;
+  field-sizing: content;
+}
+
+textarea:focus-visible {
+  outline: 2px solid var(--band);
+  outline-offset: 1px;
+}
+
+button.little,
+button.primary {
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+button.little {
+  color: var(--accent);
+}
+
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--box);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.note {
+  color: var(--warn);
+}
+
+/* A task with nothing local: one line, the box below it once it is opened. */
+.inline.bare {
+  flex-flow: row wrap;
+  align-items: center;
+}
+
+.bare .compose:not(.opened) {
+  margin-left: auto;
+}
+
+.bare .compose.opened {
+  flex: 1 0 100%;
+}

@@ -28,7 +28,7 @@ async function open({ browser = fakeBrowser() } = {}) {
       return document.getElementById("main").textContent;
     },
     get button() {
-      return document.querySelectorAll("button").find((b) => b.className === "primary");
+      return document.querySelectorAll("button").find((b) => b.className === "primary" && b.shown);
     },
     async after(ms) {
       for (let left = ms; left > 0; left -= 100) {
@@ -50,7 +50,7 @@ async function open({ browser = fakeBrowser() } = {}) {
       p.pulls[n].port.onMessage.fire(what);
       await calm();
     },
-    ok: (n) => ({ v: 2, id: p.pulls[n].id, ok: true, data: {} }),
+    ok: (n) => ({ v: 3, id: p.pulls[n].id, ok: true, data: {} }),
     open: () => chrome.ports.filter((x) => !x.disconnected).length,
   };
   const chrome = browser.open({
@@ -84,7 +84,7 @@ test("an answer or an end of a pull that was stopped says nothing of the next on
   assert.equal(p.pulls.length, 2);
   const [old] = p.pulls;
   await p.fire(0, p.ok(0));
-  await p.fire(0, { v: 2, id: old.id, ok: false, error: { code: "offline" } });
+  await p.fire(0, { v: 3, id: old.id, ok: false, error: { code: "offline" } });
   old.port.onDisconnect.fire(old.port);
   await calm();
   assert.equal(p.button.disabled, true);
@@ -117,14 +117,14 @@ test("broken answers: said or waited out, never a button that stays off", async 
   for (const [name, what] of [
     ["null", () => null],
     ["a string", () => "ok"],
-    ["no id", () => ({ v: 2, ok: false })],
-    ["id 0", () => ({ v: 2, id: 0, ok: false, error: { code: "bad_request" } })],
-    ["another id", (p) => ({ v: 2, id: p.pulls[0].id + 5, ok: true, data: {} })],
-    ["no error", (p) => ({ v: 2, id: p.pulls[0].id, ok: false })],
+    ["no id", () => ({ v: 3, ok: false })],
+    ["id 0", () => ({ v: 3, id: 0, ok: false, error: { code: "bad_request" } })],
+    ["another id", (p) => ({ v: 3, id: p.pulls[0].id + 5, ok: true, data: {} })],
+    ["no error", (p) => ({ v: 3, id: p.pulls[0].id, ok: false })],
     ["no version", (p) => ({ id: p.pulls[0].id, ok: true })],
-    ["ok as text", (p) => ({ v: 2, id: p.pulls[0].id, ok: "true" })],
-    ["a code that is no text", (p) => ({ v: 2, id: p.pulls[0].id, ok: false, error: { code: 5 } })],
-    ["a code of the prototype", (p) => ({ v: 2, id: p.pulls[0].id, ok: false, error: { code: "__proto__" } })],
+    ["ok as text", (p) => ({ v: 3, id: p.pulls[0].id, ok: "true" })],
+    ["a code that is no text", (p) => ({ v: 3, id: p.pulls[0].id, ok: false, error: { code: 5 } })],
+    ["a code of the prototype", (p) => ({ v: 3, id: p.pulls[0].id, ok: false, error: { code: "__proto__" } })],
   ]) {
     mock.timers.reset();
     mock.timers.enable({ apis: ["setTimeout", "Date"] });
@@ -207,7 +207,7 @@ test("hidden or moved while the got task is being read", async () => {
 test("shown again, moving, coming back to the window and messages send nothing", async () => {
   const p = await open();
   await p.press();
-  await p.fire(0, { v: 2, id: p.pulls[0].id, ok: false, error: { code: "offline" } });
+  await p.fire(0, { v: 3, id: p.pulls[0].id, ok: false, error: { code: "offline" } });
   for (let i = 0; i < 3; i++) {
     await p.go(url(ABSENT2));
     await p.go(url(ABSENT));

@@ -48,7 +48,7 @@ function newHost({ replies = 1, approvals = 2, answers = sample("poll").turn.ans
     release() {
       const held = host.held.splice(0);
       for (const cmd of held.map((h) => h.cmd)) delete host.say[cmd];
-      for (const h of held) h.port.onMessage.fire({ v: 2, id: h.id, ok: true, data: host.data(h.cmd, h.args) });
+      for (const h of held) h.port.onMessage.fire({ v: 3, id: h.id, ok: true, data: host.data(h.cmd, h.args) });
     },
     data(cmd, args) {
       const { turn } = host;
@@ -147,7 +147,7 @@ async function worker({ browser = fakeBrowser(), say = sample("poll"), prepare }
     async native() {
       w.asked++;
       const said = typeof w.say === "function" ? await w.say() : w.say;
-      return typeof said === "string" ? { v: 2, id: 1, ok: false, error: { code: said } } : { v: 2, id: 1, ok: true, data: said };
+      return typeof said === "string" ? { v: 3, id: 1, ok: false, error: { code: said } } : { v: 3, id: 1, ok: true, data: said };
     },
   });
   Object.assign(w, fakeWorker(chrome), { chrome });

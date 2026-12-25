@@ -42,6 +42,9 @@ type Reader interface {
 	// Anchored is what is on an Asana task here, with the newest comments of its
 	// conversation (app.Query.Anchored), whether or not the task is in the cache.
 	Anchored(ctx context.Context, gid string, newest int) (readmodel.DeskAnchored, error)
+	// CommentsMine is how many comments of an Asana task's local conversation the Chrome
+	// extension's user wrote from Chrome, and the last one's gid (app.Query.CommentsMine).
+	CommentsMine(ctx context.Context, gid string) (readmodel.CommentsMine, error)
 	// AnchorSummaries are all the Asana tasks something is on here, the last changed first
 	// (app.Query.AnchorSummaries).
 	AnchorSummaries(ctx context.Context) ([]readmodel.DeskAnchorSummary, error)

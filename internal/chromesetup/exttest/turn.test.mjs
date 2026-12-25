@@ -218,7 +218,7 @@ test("what awaits the user: the oldest first, with the commands to approve", asy
   await p.press("開く"); // the reply: the page in front moves, and the panel shows it
   assert.deepEqual(p.chrome.moved, [[7, { url: TASK }]]);
   assert.equal(p.front, "このページ");
-  p.has("ログイン画面の文言を直す", "返事は TUI で書けます");
+  p.has("ログイン画面の文言を直す", "ローカルに書く");
 
   const host = newHost({ answers: [] });
   host.approval = "tui";
@@ -309,7 +309,7 @@ test("not read: not there yet, failed, hidden before it came, covered, or the ma
   const port = hidden.chrome.ports[0];
   const { id } = port.sent.at(-1);
   await hidden.press("隠す");
-  port.onMessage.fire({ v: 2, id, ok: true, data: sample("answer-answered") });
+  port.onMessage.fire({ v: 3, id, ok: true, data: sample("answer-answered") });
   await calm();
   assert.deepEqual(marks(hidden.browser), []);
 
@@ -470,7 +470,7 @@ test("a late answer of a screen left is not shown", async () => {
   const port = p.chrome.ports[0];
   const { id } = port.sent.at(-1);
   await p.tab("あなたの番");
-  port.onMessage.fire({ v: 2, id, ok: true, data: sample("local") });
+  port.onMessage.fire({ v: 3, id, ok: true, data: sample("local") });
   await calm();
   p.has("古い順");
   assert.ok(!p.main.includes("ローカルの動き"));

@@ -203,7 +203,7 @@ func (a *app) agentWaitCmd() *cobra.Command {
 			"--parent <pid> names the process instead ($PPID in the command an agent runs in its shell; some agents, as Claude Code, ask the user each time a command has a variable).\n" +
 			"If you still run and get parent_gone, or the error that the process does not run, wait again without --parent: no request is lost. " +
 			"Where the process cannot be found or watched (in some containers) it says so on standard error, and waits as without --parent.\n" +
-			"The user's changes are those made in the TUI and asagao web; --include-agents adds other agents' and the CLI's (not your own). An agent whose ASAGAO_ACTOR is not set writes as the CLI. " +
+			"The user's changes are those made in the TUI and asagao web, and the replies written in the Chrome extension (by chrome); --include-agents adds other agents' and the CLI's (not your own). An agent whose ASAGAO_ACTOR is not set writes as the CLI. " +
 			"It does not sync: Asana's changes come when the TUI or a sync finds them.",
 		Example: "  asagao agent wait --json --parent auto\n  asagao agent wait --json --wait 1h --source requests --source local",
 		Args:    cobra.NoArgs,

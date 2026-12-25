@@ -39,6 +39,10 @@ type DeskQueryStore interface {
 	// What hangs on an Asana task on this computer (Issue #151).
 	DeskAnchored(ctx context.Context, g string, newest int) (readmodel.DeskAnchored, error)
 	DeskThread(ctx context.Context, g string, offset, limit int) ([]readmodel.DeskCommentRow, int, error)
+	// The comments one writer wrote on a task, for an add that is not to be made twice
+	// (Issue #436).
+	DeskCommentsMine(ctx context.Context, task, by string) (readmodel.CommentsMine, error)
+	DeskCommentAfter(ctx context.Context, task, by, last string) (string, bool, error)
 	DeskAnchorSummaries(ctx context.Context) ([]readmodel.DeskAnchorSummary, error)
 	DeskPlacedAnchors(ctx context.Context) (map[string]string, error)
 	// The incomplete local-only tasks placed in each Asana project (Issue #151 段 2).

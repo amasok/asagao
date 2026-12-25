@@ -146,6 +146,8 @@ var samples = map[string]string{
 	"answer-proposals": `"cmd":"answer","args":{"id":"` + sampleProposed + `"}`,
 	"answer-gone":      `"cmd":"answer","args":{"id":"` + sampleAnswerGone + `"}`,
 	"pull-task":        `"cmd":"pull_task","args":{"gid":"` + sampleAbsent + `"}`,
+	"add-comment": `"cmd":"add_comment","args":{"url":"https://app.asana.com/1/1/project/` + sampleProject + `/task/` + sampleTask +
+		`","gid":"` + sampleTask + `","text":"はい、そろえてください。","mine":{"count":0,"last":""}}`,
 }
 
 func TestSamples(t *testing.T) {
@@ -161,7 +163,12 @@ func TestSamples(t *testing.T) {
 		if m.Cmd == "pull_task" { // (the end of the input would stop it)
 			opt.PullTask, ask = func(context.Context, string) error { return nil }, serveOpen
 		}
-		got := ask(t, opt, frame(`{"v":1,"id":1,"lang":"ja",`+msg+`}`))
+		v := "1"
+		if m.Cmd == "add_comment" { // (it came with version 3)
+			v = "3"
+			opt.AddComment = func(context.Context, string, string, readmodel.CommentsMine) error { return nil }
+		}
+		got := ask(t, opt, frame(`{"v":`+v+`,"id":1,"lang":"ja",`+msg+`}`))
 		if len(got) != 1 {
 			t.Fatalf("%s: %s", name, got)
 		}

@@ -84,6 +84,8 @@ export function localize(document, chrome) {
 // go(tab), inlineOff(place). The frames inside Asana's page (inline, inlineProject,
 // inlineSide) have only panel(to), which opens the panel at to: { kind: "page" }, { kind:
 // "desk", gid } or { kind: "local", gid } (a local project, or none), and fold.
+// Where a comment can be written (compose), the views leave a slot (data-slot) for the box to
+// write in, which is made once (composer) and put there by who shows them (compose.js).
 export function makeViews(document, { t, lang, act }) {
   const dot = lang === "ja" ? " ・ " : " · ";
 
@@ -249,10 +251,10 @@ export function makeViews(document, { t, lang, act }) {
     return GUIDES.includes(state) ? GUIDE[state] : { title: "fetchFailed" };
   }
 
-  function task(d, pull) {
+  function task(d, pull, compose) {
     const out = [heading(d.name, [d.project, d.parent, t("onThisComputer")])];
     if (!d.kept) out.push(unkept(...fetcher(d.gid, pull)));
-    return [...out, ...attached(d)];
+    return [...out, ...attached(d, compose && canCompose(d))];
   }
 
   // desk is a task that is only local.
@@ -267,7 +269,7 @@ export function makeViews(document, { t, lang, act }) {
   }
 
   // attached is what is on a task: subtasks, conversation and pull requests.
-  function attached(d) {
+  function attached(d, compose = false) {
     const out = [];
     if (d.subtasksTotal > 0) {
       out.push(
@@ -285,10 +287,11 @@ export function makeViews(document, { t, lang, act }) {
           [localChip(), el("h3", { textContent: t("comments") }), d.awaiting ? awaitingChip() : null],
           before > 0 ? el("p", { className: "small rest", textContent: t("earlier", before) }) : null,
           rows(d.comments.map(commentItem)),
-          d.awaiting ? el("p", { className: "small rest", textContent: t("replyInTUI") }) : null,
+          d.awaiting && !compose ? el("p", { className: "small rest", textContent: t("replyInTUI") }) : null,
         ),
       );
     }
+    if (compose) out.push(slot());
     if (d.pullsTotal > 0) {
       out.push(el("ul", { className: "pulls" }, ...d.pulls.map(pullItem)), others(d.pullsTotal - d.pulls.length));
     }
@@ -488,11 +491,39 @@ export function makeViews(document, { t, lang, act }) {
     );
   }
 
+  // canCompose tells whether a comment can be written on Asana task d: it is on this
+  // computer, and asagao said what to send it with.
+  const canCompose = (d) => d.kept && d.mine !== null && d.mine !== undefined;
+  const slot = () => el("div", { data: { slot: "" } });
+
+  // composer is the box to write a local comment in, closed: its elements, for makeComposer
+  // (compose.js) to bring to life. The block that is to be seen whole before it sends is box.
+  function composer() {
+    const open = el("button", { type: "button", className: "little", textContent: `＋ ${t("composeOpen")}` });
+    const target = el("p", { className: "small", dir: "auto" });
+    const text = el("textarea", { rows: 2, dir: "auto", attrs: { "aria-label": t("composeLabel") } });
+    const put = el("button", { type: "button", className: "primary" });
+    const cancel = el("button", { type: "button", className: "little", textContent: t("composeCancel") });
+    const count = el("span", { className: "small", hidden: true });
+    const note = el("p", { className: "small note", hidden: true, attrs: { role: "status" } });
+    const panel = act.panel ? toPanel(t("composeInPanel")) : null;
+    if (panel) panel.hidden = true;
+    const box = el("div", { className: "box", hidden: true }, target, text, el("div", { className: "line" }, put, cancel, count, el("span", { className: "grow" }), small(t("composeNotSent"))));
+    const node = el("div", { className: "compose", hidden: true }, open, box, note, panel);
+    return { node, open, box, target, text, put, cancel, count, note, panel };
+  }
+
   // inline is what the frame in the detail of a task shows of d: the subtasks not done
   // first, the last of the conversation with the oldest first, and how much more the panel
-  // has. Nothing when there is nothing local.
-  function inline(d) {
-    if (!(d.subtasksTotal > 0 || d.commentsTotal > 0 || d.pullsTotal > 0)) return [];
+  // has. With compose, a slot for the box to write in comes below the conversation. Nothing
+  // when there is nothing local, but one line with the slot when empty is set.
+  function inline(d, { compose = false, empty = false } = {}) {
+    const can = compose && canCompose(d);
+    const label = { className: "inline", attrs: { "aria-label": t("inlineLabel") } };
+    if (!(d.subtasksTotal > 0 || d.commentsTotal > 0 || d.pullsTotal > 0)) {
+      if (!can || !empty) return [];
+      return [el("section", { ...label, className: "inline bare" }, el("div", { className: "head" }, icon("local"), h2(t("local")), el("span", { className: "muted", textContent: t("inlineNothing") })), slot())];
+    }
     const subtasks = [...d.subtasks.filter((s) => !s.completed), ...d.subtasks.filter((s) => s.completed)].slice(0, INLINE.subtasks);
     const comments = d.comments.slice(-INLINE.comments);
     const rest = d.subtasksTotal - subtasks.length + (d.commentsTotal - comments.length);
@@ -500,11 +531,12 @@ export function makeViews(document, { t, lang, act }) {
     return [
       el(
         "section",
-        { className: "inline", attrs: { "aria-label": t("inlineLabel") } },
+        label,
         el("div", { className: "head" }, icon("local"), h2(t("local")), chip("accent", t("inlineOnlyYou")), el("span", { className: "grow" }), toPanel(t("inlineAll"))),
         subtasks.length > 0 ? rows(subtasks.map(inlineSubtask)) : null,
         comments.length > 0 ? el("ul", { className: "talk" }, ...comments.map((c, i) => inlineComment(c, d.awaiting && i === comments.length - 1))) : null,
-        d.awaiting ? p(t("replyInTUI"), "small more") : null,
+        d.awaiting && !can ? p(t("replyInTUI"), "small more") : null,
+        can ? slot() : null,
         rest > 0 ? line(t("inlineRest", rest)) : null,
         d.pullsTotal > 0 ? line(t("inlinePulls", d.pullsTotal)) : null,
       ),
@@ -600,9 +632,10 @@ export function makeViews(document, { t, lang, act }) {
     return center(h2(t(g.title)), ...steps(g), button(t("again"), act.again));
   }
 
-  function nothing(page) {
+  function nothing(page, compose) {
     const { name } = page[page.kind];
-    return center(name ? said("p", "muted", name) : null, h2(t("nothingTitle")), p(t(page.kind === "project" ? "nothingProject" : "nothingTask")));
+    const out = center(name ? said("p", "muted", name) : null, h2(t("nothingTitle")), p(t(page.kind === "project" ? "nothingProject" : "nothingTask")));
+    return compose && page.kind === "task" && canCompose(page.task) ? [...out, slot()] : out;
   }
 
   function absentTask(gid, pull) {
@@ -612,14 +645,15 @@ export function makeViews(document, { t, lang, act }) {
 
   // view is the elements of the state screenOf gave. pull is how getting the task goes
   // (fetcher); back, it was opened over another; list is what awaits the user (turnList), of
-  // which the read ones are unfolded or not; where, where the user approves.
+  // which the read ones are unfolded or not; where, where the user approves; compose, a
+  // comment can be written on the task of the page.
   function view(state, about = {}) {
     const inside = screen(state, about).filter(Boolean);
     if (!about.back || state === "hidden" || GUIDES.includes(state)) return inside;
     return [button(t("back"), act.back, "back"), ...inside];
   }
 
-  function screen(state, { page, unsaved, showFailed, pull, back, list, unfolded, where }) {
+  function screen(state, { page, unsaved, showFailed, pull, back, list, unfolded, where, compose }) {
     switch (state) {
       case "hidden":
         return center(
@@ -652,9 +686,9 @@ export function makeViews(document, { t, lang, act }) {
       case "absent_project":
         return center(h2(t("absentProjectTitle")), p(t("absentProjectText")), copyable("asagao"));
       case "nothing":
-        return nothing(page);
+        return nothing(page, compose);
       case "task":
-        return task(page.task, pull);
+        return task(page.task, pull, compose);
       case "project":
         return project(page.project);
       default:
@@ -665,6 +699,7 @@ export function makeViews(document, { t, lang, act }) {
   return {
     view,
     inline,
+    composer,
     inlineProject,
     inlineSide,
     icon,

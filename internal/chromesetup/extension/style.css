@@ -702,3 +702,50 @@ kbd {
   border-radius: 4px;
   font: 500 14px/26px "IBM Plex Mono", Menlo, monospace;
 }
+
+/* The setting below another, which it belongs to. */
+.option.sub {
+  padding-left: 28px;
+}
+
+/* The box to write a local comment in (views.js composer). */
+.compose {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.compose .box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-self: stretch;
+}
+
+.compose textarea {
+  width: 100%;
+  min-height: 2lh;
+  max-height: 8lh;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  resize: none;
+  field-sizing: content;
+}
+
+.compose textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.compose .line {
+  flex-wrap: wrap;
+}
+
+.compose .note {
+  color: var(--warn);
+}

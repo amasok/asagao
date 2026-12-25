@@ -8,6 +8,10 @@
       "gid": "1200000000000002",
       "kept": false,
       "name": "前に見たときの名前",
+      "mine": {
+        "count": 0,
+        "last": ""
+      },
       "subtasks": [
         {
           "gid": "desk:00000000000000e4",

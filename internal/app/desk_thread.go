@@ -26,6 +26,26 @@ func (q Query) Anchored(ctx context.Context, g string, newest int) (readmodel.De
 	return q.Desk.DeskAnchored(ctx, g, newest)
 }
 
+// CommentsMine is how many comments by wrote in the conversation of Asana task g, and the
+// last one's gid (none for a gid that is not an Asana task's, or without the desk): what
+// Desk.AddCommentExpect compares.
+func (q Query) CommentsMine(ctx context.Context, g, by string) (readmodel.CommentsMine, error) {
+	if q.Desk == nil || !desk.IsAnchor(g) {
+		return readmodel.CommentsMine{}, nil
+	}
+	return q.Desk.DeskCommentsMine(ctx, g, by)
+}
+
+// CommentAfter is the text of the newest comment by wrote in the conversation of Asana
+// task g, when it is newer than by's comment last ("" for none). ok is false when there is
+// none newer, and when last is gone.
+func (q Query) CommentAfter(ctx context.Context, g, by, last string) (text string, ok bool, err error) {
+	if q.Desk == nil || !desk.IsAnchor(g) {
+		return "", false, nil
+	}
+	return q.Desk.DeskCommentAfter(ctx, g, by, last)
+}
+
 // AnchorSummaries returns what hangs on each Asana task in brief, the newest change
 // first (none without the desk): the TUI's list rows, ⌂ 進み具合 and ⌂ 置き場所が見つからない.
 func (q Query) AnchorSummaries(ctx context.Context) ([]readmodel.DeskAnchorSummary, error) {

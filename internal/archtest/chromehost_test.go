@@ -31,6 +31,9 @@ var chromehostImports = []string{
 	modulePath + "internal/domain/pullreq",
 	modulePath + "internal/i18n",
 	modulePath + "internal/readmodel",
+	// (termsafe.Safe: add_comment refuses a text the store's reads would change, Issue #436;
+	// the package only looks at characters)
+	modulePath + "internal/termsafe",
 	modulePath + "internal/ui/format",
 }
 

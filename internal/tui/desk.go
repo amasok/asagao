@@ -293,6 +293,8 @@ func deskNotice(l i18n.Lang, acts []readmodel.DeskActivity, after int64) string 
 			who = "AI"
 		case a.By == desk.ByCLI:
 			who = "CLI"
+		case a.By == desk.ByChrome: // (not the sync's: Issue #436)
+			who = format.DeskActorChrome
 		default:
 			who = deskWhoSync
 		}
@@ -305,7 +307,7 @@ func deskNotice(l i18n.Lang, acts []readmodel.DeskActivity, after int64) string 
 		}
 	}
 	var parts, sentences []string
-	for _, who := range []string{"AI", "CLI"} {
+	for _, who := range []string{"AI", "CLI", format.DeskActorChrome} {
 		if n := len(targets[who]); n > 0 {
 			switch {
 			case len(parts) > 0:
@@ -397,6 +399,8 @@ func deskWho(l i18n.Lang, t *readmodel.TaskSummary, now time.Time) (string, bool
 		who = "AI"
 	case t.ChangedBy == desk.ByCLI:
 		who = "CLI"
+	case t.ChangedBy == desk.ByChrome:
+		who = format.DeskActorChrome
 	default:
 		return "", false
 	}

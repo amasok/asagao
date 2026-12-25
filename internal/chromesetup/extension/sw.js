@@ -2,6 +2,7 @@
 // variable, and every listener is set here, as the file is read.
 
 import { BUILD } from "./build.js";
+import { drafts } from "./compose.js";
 import { onHidden, readHidden } from "./hidden.js";
 import { once } from "./host.js";
 import { serve } from "./inline-worker.js";
@@ -20,8 +21,9 @@ chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" }).catch((
 
 const lang = () => language(chrome.i18n.getUILanguage());
 
-// What is shown inside Asana's pages.
-serve(chrome, (cmd, args) => once(chrome, { lang: lang() }, cmd, args));
+// What is shown inside Asana's pages. A comment written there may be the reply that was
+// awaited: it is counted anew at once.
+serve(chrome, (cmd, args) => once(chrome, { lang: lang() }, cmd, args), () => look());
 
 // The icon opens the panel.
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
@@ -45,7 +47,8 @@ onHidden(chrome, (hidden) => {
     return;
   }
   clearIcon();
-  for (const clear of [() => chrome.alarms.clearAll(), () => chrome.storage.session.remove("turn")]) {
+  // (the drafts are texts of the user: none stays while hidden)
+  for (const clear of [() => chrome.alarms.clearAll(), () => chrome.storage.session.remove("turn"), () => drafts(chrome).clear()]) {
     // (one that fails does not keep the others from being cleared)
     Promise.resolve().then(clear).catch(() => {});
   }

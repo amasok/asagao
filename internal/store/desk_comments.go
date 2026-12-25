@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -52,6 +53,12 @@ func (s *Store) DeskAddCommentExpect(ctx context.Context, task, textMD string, b
 				return err
 			}
 		}
+		// (after the comparison: what was written already is not refused for the limits)
+		if w.by == desk.ByChrome {
+			if err := w.checkChromeRate(now); err != nil {
+				return err
+			}
+		}
 		if desk.IsAnchor(task) {
 			if err := w.checkThread(task, 1); err != nil {
 				return err
@@ -61,7 +68,7 @@ func (s *Store) DeskAddCommentExpect(ctx context.Context, task, textMD string, b
 			VALUES(?, ?, ?, ?, ?, ?)`, g, task, textMD, w.at, w.by, w.at); err != nil {
 			return err
 		}
-		if w.by != desk.ByTUI {
+		if w.by != desk.ByTUI && w.by != desk.ByChrome { // (the extension's user is a person: Issue #436)
 			// An agent writes again: the task awaits a reply though its clock is behind the
 			// comment that needed none, which awaitingQuery would still take as the last.
 			if _, err := w.exec("UPDATE desk_comments SET reply_waived_at = '' WHERE task_gid = ? AND reply_waived_at <> ''", task); err != nil {
@@ -74,6 +81,86 @@ func (s *Store) DeskAddCommentExpect(ctx context.Context, task, textMD string, b
 		return "", err
 	}
 	return g, nil
+}
+
+// checkChromeRate refuses one more comment of the Chrome extension at now when it wrote
+// desk.ChromeCommentsPerMinute in the last minute or desk.ChromeCommentsPerHour in the last
+// hour (desk.ErrChromeRate), over all tasks: counted in the write's transaction, so that two
+// hosts at once do not both pass (Issue #436). The comments still there are counted, in the
+// order they were written; a time that cannot be read counts as now.
+func (w *deskWrite) checkChromeRate(now time.Time) error {
+	rows, err := w.tx.QueryContext(w.ctx, `SELECT created_at FROM desk_comments WHERE created_by = ?
+		ORDER BY rowid DESC LIMIT ?`, desk.ByChrome, desk.ChromeCommentsPerHour)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	minute, hour := 0, 0
+	for rows.Next() {
+		var at string
+		if err := rows.Scan(&at); err != nil {
+			return err
+		}
+		t, err := time.Parse(time.RFC3339Nano, at)
+		if err != nil {
+			t = now
+		}
+		if t.After(now.Add(-time.Hour)) {
+			hour++
+		}
+		if t.After(now.Add(-time.Minute)) {
+			minute++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if minute >= desk.ChromeCommentsPerMinute || hour >= desk.ChromeCommentsPerHour {
+		return desk.ErrChromeRate
+	}
+	return nil
+}
+
+// DeskCommentsMine is how many comments of task (a local-only task, or the conversation of
+// an Asana task) by wrote, and the last one's gid: what DeskAddCommentExpect compares.
+func (s *Store) DeskCommentsMine(ctx context.Context, task, by string) (readmodel.CommentsMine, error) {
+	return deskCommentsMine(ctx, s.db, task, by)
+}
+
+// DeskCommentAfter is the text of the newest comment by wrote on task, when it is newer
+// than by's comment last ("" for none): ok is false when there is none newer, and when last
+// is no longer there (which came first cannot be told then). After an add refused with
+// readmodel.ErrCommentChanged, it tells whether the same text was written already (Issue
+// #436, chrome-inline design-write.md 2 章).
+func (s *Store) DeskCommentAfter(ctx context.Context, task, by, last string) (text string, ok bool, err error) {
+	err = s.deskRead(ctx, func(tx *sql.Tx) error {
+		var newest string
+		switch err := tx.QueryRowContext(ctx, `SELECT gid, text_md FROM desk_comments
+			WHERE task_gid = ? AND created_by = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`, task, by).Scan(&newest, &text); {
+		case errors.Is(err, sql.ErrNoRows):
+			return nil
+		case err != nil:
+			return err
+		}
+		if last == "" {
+			ok = true
+			return nil
+		}
+		if newest == last {
+			return nil
+		}
+		var n int
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM desk_comments WHERE gid = ? AND task_gid = ? AND created_by = ?",
+			last, task, by).Scan(&n); err != nil {
+			return err
+		}
+		ok = n > 0
+		return nil
+	})
+	if err != nil || !ok {
+		return "", false, err
+	}
+	return text, true, nil
 }
 
 // commentAt is where a comment is, as the activity rows name it: its task (a desk task, or

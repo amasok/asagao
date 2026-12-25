@@ -9,6 +9,10 @@
       "kept": true,
       "name": "ログイン画面の文言を直す",
       "project": "Web サイト改修",
+      "mine": {
+        "count": 0,
+        "last": ""
+      },
       "subtasks": [
         {
           "gid": "desk:00000000000000e1",

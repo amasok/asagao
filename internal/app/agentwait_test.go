@@ -122,6 +122,8 @@ func TestWaitWakes(t *testing.T) {
 		{"tui", "", "add_comment", true, true},
 		{"tui", "app", "add_comment", true, true},
 		{"web", "", "add_comment", true, true},
+		{"chrome", "", "add_comment", true, true}, // (the Chrome extension's user: Issue #436)
+		{"mcp:chrome", "", "add_comment", false, true},
 		{deskBy, "app", "approval_sent", true, true},
 		{"system", "", "approval_failed", true, true},
 		{"cli", "", "approval_held", true, true},

@@ -8,6 +8,10 @@
       "gid": "1200000000000003",
       "kept": false,
       "name": "",
+      "mine": {
+        "count": 0,
+        "last": ""
+      },
       "subtasks": [],
       "subtasks_total": 0,
       "subtasks_done": 0,

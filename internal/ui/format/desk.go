@@ -126,6 +126,9 @@ func DeskActivityVerb(l i18n.Lang, action string) (verb, note string) {
 // deskClientRunes is how much of an MCP client's name DeskActor keeps.
 const deskClientRunes = 10
 
+// DeskActorChrome is how the screens name the Chrome extension (desk.ByChrome).
+const DeskActorChrome = "Chrome"
+
 // DeskActor names who wrote something local-only (created_by, changed_by, the activity's
 // by) on the screen: あなた (the TUI), CLI, AI with the agent's client shortened
 // ("AI claude" for mcp:claude-code, "AI CLI" for the CLI run by an agent), システム.
@@ -141,6 +144,8 @@ func DeskActor(l i18n.Lang, by string) string {
 		return tActorSystem.In(l)
 	case by == desk.ByWeb: // (an approval approved in the web page, Issue #292)
 		return "Web"
+	case by == desk.ByChrome: // (the user, in the Chrome extension: Issue #436)
+		return DeskActorChrome
 	case by == desk.ByMCP:
 		return "AI"
 	case desk.IsAI(by):

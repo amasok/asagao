@@ -1,6 +1,7 @@
 // The side panel: what this computer has about the page the user looks at (design-panel.md).
 
 import { BUILD } from "./build.js";
+import { drafts, keepIn, makeComposer, sender } from "./compose.js";
 import { onHidden, readHidden, writeHidden } from "./hidden.js";
 import { HostError, PROTOCOL, connect } from "./host.js";
 import {
@@ -741,6 +742,42 @@ export function start(document, chrome) {
     if (hidden === false) look();
   }
 
+  // ---- Writing a local comment on the task of the page (design-write.md)
+
+  // The box to write in is made once and stays where it is while the rest is drawn anew. A
+  // comment goes to an asagao of its own, as pull_task does: one add_comment, and it ends.
+  // The address is the one this panel read the task for.
+  const send = sender(chrome, async (args) => {
+    const c = connect(chrome, { lang });
+    try {
+      await c.send("add_comment", args);
+    } finally {
+      c.close();
+    }
+  });
+  const composer = makeComposer(views.composer(), {
+    t,
+    kept: drafts(chrome),
+    send: ({ gid, text, mine }) => send({ url: () => (hidden === false && target ? target : null), gid, text, mine }),
+    changed: wrote,
+    mac: /mac/i.test(document.defaultView?.navigator?.platform ?? ""),
+  });
+
+  // wrote reads the page again, now that its conversation has one more.
+  function wrote() {
+    if (hidden !== false) return;
+    stale = true;
+    if (hello && !trouble) loadNow();
+  }
+
+  // composing is the task a comment can be written on: the Asana task of the page in front,
+  // when it is on this computer and nothing is opened over it.
+  function composing(state) {
+    if (hidden !== false || tab !== "page" || shownOver || shownFor !== `page ${target}` || !["task", "nothing"].includes(state)) return null;
+    const of = answer?.kind === "task" ? answer.task : null;
+    return of && of.kept && of.mine ? of : null;
+  }
+
   // ---- What is shown
 
   function draw() {
@@ -752,6 +789,8 @@ export function start(document, chrome) {
       page: answer,
     });
     const about = { page: answer, unsaved, showFailed };
+    const writable = composing(state);
+    if (writable) about.compose = true;
     if (!hidden) {
       about.back = answer ? shownOver : over.length > 0;
       if (answer?.task) about.pull = pullOf(answer.task.gid);
@@ -763,12 +802,13 @@ export function start(document, chrome) {
       // (the same page, read again, stays in its place)
       const top = of === drawnOf || answer?.kind === "local" ? main.scrollTop : 0;
       const held = focused();
-      main.replaceChildren(...views.view(state, about));
+      keepIn(main, composer.node, views.view(state, about));
       main.scrollTop = top;
       refocus(held);
       drawn = now;
       drawnOf = of;
     }
+    composer.show(writable && composer.node.parentNode === main ? { gid: writable.gid, name: writable.name, mine: writable.mine } : null);
     if (hidden) return;
     if (moved && answer && shownFor === here().key) {
       main.scrollTop = moved.top;

@@ -4,14 +4,19 @@
 // told only where a frame may be, whether there is something to show there, and how high it
 // is: no name, no text, no time, not why something failed, not whether it is hidden.
 
+import { sender, sendable } from "./compose.js";
 import { onHidden, readHidden } from "./hidden.js";
-import { checkLocal, checkPage, pageURL } from "./lib.js";
+import { checkLocal, checkMine, checkPage, pageURL } from "./lib.js";
 
 const ASANA = "https://app.asana.com";
 
 // PLACES are the places a frame may be at, each with the setting (storage.local) that turns
 // it off: it is on unless that is false.
 export const PLACES = { task: "inlineTask", project: "inlineProject", side: "inlineSide" };
+
+// EMPTY is the setting (storage.local) that has the detail of a task with nothing local
+// show one line, with "write here": on unless it is false.
+export const EMPTY = "inlineEmpty";
 
 // ASKED is what asagao is asked for each place, about the address of the tab: the task of
 // the address; the project of the address, also when a task is open before its list (so
@@ -52,21 +57,33 @@ export function from(chrome, sender) {
 }
 
 // has tells whether data, asagao's answer for the place, has something local to show there:
-// something on the task; local tasks placed in the project; local projects.
-export function has(at, data) {
+// something on the task; local tasks placed in the project; local projects. With empty (the
+// setting), a task that is on this computer has the line to write a comment from.
+export function has(at, data, empty = false) {
   if (at === "side") return (checkLocal(data)?.projects.length ?? 0) > 0;
   const page = checkPage(data);
   if (at === "project") return page?.kind === "project" && page.project.tasksTotal > 0;
   if (at !== "task" || page?.kind !== "task") return false;
-  const { subtasksTotal, commentsTotal, pullsTotal } = page.task;
-  return subtasksTotal > 0 || commentsTotal > 0 || pullsTotal > 0;
+  const { subtasksTotal, commentsTotal, pullsTotal, kept, mine } = page.task;
+  return subtasksTotal > 0 || commentsTotal > 0 || pullsTotal > 0 || (empty && kept && mine !== null);
 }
 
 // serve answers the content scripts and the frames. ask(cmd, args) asks asagao once. What it
 // counts is in variables: when Chrome stops the service worker, the counting begins anew.
-export function serve(chrome, ask) {
+// wrote is called when a frame wrote a comment.
+export function serve(chrome, ask, wrote = () => {}) {
   const slots = new Map(); // "tab place" → { url, running, waiting, kept }
   const starts = new Map(); // place → the times asagao was started for it, of the last minute
+  const send = sender(chrome, (args) => ask("add_comment", args));
+
+  // empty is the setting EMPTY. When it cannot be read, it is off.
+  async function empty() {
+    try {
+      return (await chrome.storage.local.get(EMPTY))[EMPTY] !== false;
+    } catch {
+      return false;
+    }
+  }
 
   // shown are the places that may have a frame now. When that cannot be read, none.
   async function shown() {
@@ -167,7 +184,7 @@ export function serve(chrome, ask) {
         if (url === null || !(await shown()).includes(m.at)) return { put: false };
         const got = await pageOf(sender.tab.id, m.at, url);
         if (got === MOVED || got.data === undefined || (await still(sender.tab.id, m.at, url)) !== "same") return { put: false };
-        const put = has(m.at, got.data);
+        const put = has(m.at, got.data, m.at === "task" && (await empty()));
         if (put) slotOf(sender.tab.id, m.at).kept = { url, got, at: Date.now() };
         return { put };
       },
@@ -194,7 +211,20 @@ export function serve(chrome, ask) {
         if (now === "moved") return { moved: true, ...where };
         if (got.busy) return { busy: true, ...where };
         if (got.error) return { error: got.error, ...where };
+        if (m.at === "task") where.empty = await empty();
         return { [m.at === "side" ? "local" : "page"]: got.data, ...where };
+      },
+      // add: writes a local comment on the task the frame showed (gid), which is to be the
+      // one of its tab still: the address is the tab's, and asagao compares the two. The
+      // answer is what sender's send gives: no text, and of a failure only its kind.
+      async add(m, sender) {
+        if (typeof m.gid !== "string" || !/^[0-9]{1,32}$/.test(m.gid) || !sendable(m.text) || checkMine(m.mine) === null) return { error: "bad_request" };
+        if (!(await shown()).includes("task")) return { error: "off" };
+        // (the address is read each time it is sent: what was for the page before is refused)
+        const url = async () => pageURL((await chrome.tabs.get(sender.tab.id)).url);
+        const result = await send({ url, gid: m.gid, text: m.text, mine: checkMine(m.mine) });
+        if (result.ok) wrote();
+        return result;
       },
       // size: how high the frame is, for the content script to make it so.
       async size(m, sender) {
@@ -229,7 +259,7 @@ export function serve(chrome, ask) {
   onHidden(chrome, (hidden) => tell(hidden ? [] : undefined));
   chrome.storage.onChanged.addListener((changes, area) => {
     // a setting changed, or (a panel says) something local did
-    if (area === "local" ? Object.values(PLACES).some((k) => changes[k]) : area === "session" && changes.rev) tell();
+    if (area === "local" ? [...Object.values(PLACES), EMPTY].some((k) => changes[k]) : area === "session" && changes.rev) tell();
   });
   chrome.tabs.onRemoved.addListener((tab) => {
     for (const key of [...slots.keys()]) if (key.startsWith(`${tab} `)) slots.delete(key);

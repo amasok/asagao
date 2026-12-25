@@ -27,7 +27,7 @@ type ListLocalActivityInput struct {
 func (s *Server) addActivityTool(srv *mcp.Server) {
 	addTool(s, srv, specOf("list_local_activity"), &mcp.Tool{
 		Description: fmt.Sprintf("List the changes to the local-only data, newest first: each item has seq, at, "+
-			"by (who wrote: tui is the user in the TUI; mcp:<name> is the name an MCP client gave, not a proof), "+
+			"by (who wrote: tui and chrome are the user; mcp:<name> is the name an MCP client gave, not a proof), "+
 			"lane (the writer's, or an approval's for its outcome; an unchecked label), op, the gid it is about "+
 			"(task_gid, section_gid or project_gid), comment_gid (a comment row's), project_gids (its task's projects) and local_project_gids (the local projects listing its Asana task, "+
 			"or one above it, by reference); lane, comment_gid and local_project_gids are absent for none. "+
