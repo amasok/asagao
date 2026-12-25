@@ -63,6 +63,7 @@ func Load() (Config, error) {
 	}
 	if err := validate(cfg); err != nil {
 		cfg.Agent.Command = nil // not run from settings that were refused
+		cfg.Explain.Command = nil
 		return cfg, err
 	}
 	// Someone else can write config.toml, or could take it away or put another in its place
@@ -72,6 +73,10 @@ func Load() (Config, error) {
 	if len(cfg.Agent.Command) > 0 && others {
 		// why [agent] command is not used (wire says it again in the language shown)
 		cfg.Agent.Command, cfg.AgentRefused = nil, tAgentRefused.In(i18n.Default())
+	}
+	if len(cfg.Explain.Command) > 0 && others {
+		// why [explain] command is not used (Issue #445; wire says it again in the language shown)
+		cfg.Explain.Command, cfg.ExplainRefused = nil, tExplainRefused.In(i18n.Default())
 	}
 	if cfg.Audit.File != "" && others {
 		// another could name any file of the user's to append to (Issue #190)
@@ -149,12 +154,21 @@ func parse(b []byte, cfg *Config) error {
 			g["pr_field"] = strconv.FormatInt(n, 10)
 		}
 	}
+	// [explain] command written as one string (a shell line) is told how to write it; other
+	// wrong types are left to the decoder's error.
+	explain, _ := raw["explain"].(map[string]any)
+	if _, ok := explain["command"].(string); ok {
+		return i18n.Errorf(tExplainNotArray)
+	}
 	normalized, err := toml.Marshal(raw)
 	if err != nil {
 		return err
 	}
 	if err := toml.Unmarshal(normalized, cfg); err != nil {
 		return typeNameError{err}
+	}
+	if _, ok := explain["command"]; ok && cfg.Explain.Command == nil {
+		cfg.Explain.Command = []string{}
 	}
 	// `command = []` is a command written empty (refused), not one left out.
 	if a, ok := raw["agent"].(map[string]any); ok {
@@ -226,6 +240,9 @@ func validate(c Config) error {
 		return fmt.Errorf("auth.redirect_port: invalid port %d", c.Auth.RedirectPort)
 	}
 	if err := validateAgent(c.Agent); err != nil {
+		return err
+	}
+	if err := validateExplain(c.Explain); err != nil {
 		return err
 	}
 	if err := settings.CheckAgentFooter(c.Write.AgentCommentFooter); err != nil {

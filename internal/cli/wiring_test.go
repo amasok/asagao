@@ -27,6 +27,7 @@ func testWiring() Wiring {
 		Actor:             wire.CLIActor,
 		LoginHelp:         wire.LoginHelp,
 		Asker:             wire.Asker,
+		Explainer:         wire.Explainer,
 	}
 }
 

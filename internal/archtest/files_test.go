@@ -31,6 +31,7 @@ var fileWriteAllowed = map[string]string{
 	"internal/cli/git.go: os.CreateTemp":                 "git's post-commit hook (0755, in the repository), not a private file",
 	"internal/cli/git.go: os.Rename":                     "git's post-commit hook (0755, in the repository), not a private file",
 	"internal/config/migrate.go: os.Rename":              "moves a whole folder from its old name",
+	"internal/explain/run_unix.go: os.CreateTemp":        "the command's standard error (0600, in the system's temporary folder), its name removed at once: nothing is replaced",
 	"internal/store/desk_backup.go: os.Rename":           "sets a full backup aside under its older name",
 	"internal/store/migrate_backup.go: os.Rename":        "gives a copy of the database, checked first, its name",
 	"internal/store/reset_backup.go: os.CreateTemp":      "a new file each time, kept under that name: nothing is replaced",

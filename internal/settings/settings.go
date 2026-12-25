@@ -49,6 +49,12 @@ type Config struct {
 	// AgentRefused says why [agent] command is not used ("" when it is): config.toml can be
 	// written by someone else (internal/config sets it, and empties Agent.Command).
 	AgentRefused string `toml:"-"`
+	// Explain is [explain]: the user's own command that opens the explanation of a task
+	// (Issue #445).
+	Explain ExplainConfig `toml:"explain"`
+	// ExplainRefused says why [explain] command is not used ("" when it is): config.toml
+	// can be written by someone else (internal/config sets it, and empties Explain.Command).
+	ExplainRefused string `toml:"-"`
 }
 
 // AgentConfig is [agent] (Issue #173): how a question about a task is handed to an agent,
@@ -80,11 +86,16 @@ func (c AgentConfig) TimeoutDuration() time.Duration {
 
 // ExpandedCommand is [agent] command with a leading "~/" of its first word replaced by the
 // home folder (nil when there is no command, or no home folder to expand it with).
-func (c AgentConfig) ExpandedCommand() []string {
-	if len(c.Command) == 0 {
+func (c AgentConfig) ExpandedCommand() []string { return expandCommand(c.Command) }
+
+// expandCommand is argv with a leading "~/" of its first word replaced by the home folder
+// (nil when argv is empty, or there is no home folder to expand it with). The other words
+// are left as they are: no shell reads them.
+func expandCommand(argv []string) []string {
+	if len(argv) == 0 {
 		return nil
 	}
-	out := slices.Clone(c.Command)
+	out := slices.Clone(argv)
 	if strings.HasPrefix(out[0], "~/") {
 		home, _ := os.UserHomeDir()
 		if home == "" {
@@ -94,6 +105,17 @@ func (c AgentConfig) ExpandedCommand() []string {
 	}
 	return out
 }
+
+// ExplainConfig is [explain] (Issue #445): the user's own command that opens the
+// explanation of a task. Command is argv (no shell); "{gid}" in its arguments (not in its
+// first word) is replaced by the task's gid, and nothing else of the task is handed to it.
+type ExplainConfig struct {
+	Command []string `toml:"command"`
+}
+
+// ExpandedCommand is [explain] command with a leading "~/" of its first word replaced by
+// the home folder (nil when there is no command, or no home folder to expand it with).
+func (c ExplainConfig) ExpandedCommand() []string { return expandCommand(c.Command) }
 
 // ExpandedExchangeDir is [agent] exchange_dir with a leading "~/" replaced by the home
 // folder ("" when it is not set, or there is no home folder to expand it with).

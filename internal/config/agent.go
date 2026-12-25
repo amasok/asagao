@@ -43,24 +43,34 @@ func validateAgent(a settings.AgentConfig) error {
 }
 
 func validateAgentCommand(argv []string) error {
+	if err := validateArgv("agent.command", argv); err != nil {
+		return err
+	}
+	if filepath.Base(argv[0]) == "sbx" {
+		return checkSbx(argv[1:])
+	}
+	return nil
+}
+
+// validateArgv checks a command written as argv in the settings (key says which, at the
+// start of the error: "agent.command", "explain.command"): not empty, no NUL in a word,
+// and the first word a bare name (looked up in PATH), an absolute path or ~/….
+func validateArgv(key string, argv []string) error {
 	if len(argv) == 0 {
-		return i18n.Errorf(tCommandEmpty)
+		return i18n.Errorf(tCommandEmpty, key)
 	}
 	for _, a := range argv {
 		if strings.ContainsRune(a, 0) {
-			return i18n.Errorf(tCommandNUL)
+			return i18n.Errorf(tCommandNUL, key)
 		}
 	}
 	name := argv[0]
 	switch {
 	case strings.TrimSpace(name) == "":
-		return i18n.Errorf(tCommandNameEmpty)
+		return i18n.Errorf(tCommandNameEmpty, key)
 	case strings.HasPrefix(name, "~/") && len(name) > 2, filepath.IsAbs(name):
 	case strings.ContainsRune(name, '/'):
-		return i18n.Errorf(tCommandNamePath, name)
-	}
-	if filepath.Base(name) == "sbx" {
-		return checkSbx(argv[1:])
+		return i18n.Errorf(tCommandNamePath, key, name)
 	}
 	return nil
 }

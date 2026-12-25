@@ -21,6 +21,7 @@ import (
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/auth"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/explain"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/privfile"
 	"github.com/amasok/asagao/internal/readmodel"
@@ -67,6 +68,9 @@ type app struct {
 	// approval, as [write] approval = "required" does (Issue #250, audit.go).
 	requireApproval    bool
 	envRequireApproval bool
+	// explainAfter is the clock asagao explain waits explain.Patience with (nil: time.After;
+	// the tests hand their own).
+	explainAfter func(time.Duration) <-chan time.Time
 	// laneFlag is --lane; lane the lane the call's approvals and local activity rows take
 	// (Issue #315), decided once by decideLane from it and ASAGAO_LANE (Issue #303,
 	// lane.go; "" for none). The TUI takes --lane as its own lane (tuisock.go): asagao open
@@ -178,7 +182,7 @@ func newRoot(a *app) *cobra.Command {
 	root.SetHelpTemplate(root.HelpTemplate() + "\nDocs: " + docsURL + "\n")
 	root.AddCommand(a.contextCmd(), a.agentGuideCmd())
 	root.AddCommand(a.authCmd(), a.syncCmd(), a.taskCmd(), a.searchCmd(), a.projectCmd(), a.commentCmd(), a.timeCmd(), a.outboxCmd(), a.mcpCmd(), a.tagCmd(), a.sectionCmd(), a.imageViewCmd(), a.keysCmd(), a.resetCmd(), a.inboxCmd(), a.searchesCmd(), a.viewsCmd(), a.apiCmd(), a.goalCmd(), a.portfolioCmd(), a.templateCmd())
-	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd(), a.approvalCmd(), a.webCmd(), a.chatCmd(), a.watchCmd(), a.batchCmd(), a.openCmd(), a.quitCmd(), a.agentCmd(), a.chromeCmd())
+	root.AddCommand(a.gitCmd(), a.hookCmd(), a.localCmd(), a.prCmd(), a.approvalCmd(), a.webCmd(), a.chatCmd(), a.watchCmd(), a.batchCmd(), a.openCmd(), a.quitCmd(), a.agentCmd(), a.chromeCmd(), a.explainCmd())
 	// The words typed first (Issue #232): tasks is task list, show is task show.
 	root.AddCommand(alias("tasks", "task list", a.taskListCmd()), alias("show", "task show", a.taskShowCmd()))
 	// A wrong flag says where the help is in the JSON of the error (design 4.3).
@@ -241,6 +245,9 @@ type Wiring struct {
 	// Asker is the agent of [agent] in the settings (wire.Asker), for task ask (Issue #173).
 	// With requireApproval, the agent's command gets ASAGAO_REQUIRE_APPROVAL=1 (Issue #250).
 	Asker func(cfg settings.Config, requireApproval bool) (agentask.Asker, error)
+	// Explainer is the command of [explain] in the settings (wire.Explainer), for asagao
+	// explain and the TUI's o p (Issue #445): nil without an error when there is none.
+	Explainer func(cfg settings.Config) (*explain.Runner, error)
 	// Getenv reads the environment for the display language (ASAGAO_LANG and the
 	// locale) and ASAGAO_REQUIRE_APPROVAL; nil is os.Getenv.
 	Getenv func(string) string

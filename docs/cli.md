@@ -331,6 +331,7 @@ $ asagao task list --where github --project amasok/1
 | `chrome status [--browser <ブラウザ>]` | 拡張から呼べるかを調べ、直し方を出す。何も変えない |
 | `open [--task <T>] [--project <P>] [--view <V>] [--approval <ID>] [--approvals] [--approvals-lane <レーン>] [--lane <レーン> \| --to <pid>] [--folder <F>] [--list]` | 動いている TUI に開く先を渡す（[`asagao open`](#asagao-open)） |
 | `quit [--lane <レーン> \| --to <pid>]` | 動いている TUI を、書きかけが無いときだけ終わらせる（[`asagao quit`](#asagao-quit)） |
+| `explain <gid>` | タスクの説明を、設定の `[explain] command`（自分のコマンド）で開く。渡すのは gid だけ（Asana のタスクの URL も gid に読み替える）。エージェントからは動かせない |
 | `api <パス> [-X メソッド] [-f/-F key=value] [--input]` | Asana の API を直接呼ぶ（[API を直接呼ぶ](#api-を直接呼ぶ)）。キャッシュと outbox を通らない |
 
 ### `asagao open`

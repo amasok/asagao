@@ -1,6 +1,4 @@
-//go:build unix
-
-package agentask
+package childenv
 
 import (
 	"strings"
@@ -133,11 +131,11 @@ func TestAttackURLPasswordLong(t *testing.T) {
 	}
 }
 
-// env keeps the order and the other lines whatever is dropped around them.
-func TestAttackEnvURLLines(t *testing.T) {
-	got := env([]string{"A=1", "DATABASE_URL=postgres://u:p@db/x", "B=2", "MULTI=line1\nhttps://u:p@h\nline3", "C=https://user@h", "SSH_AUTH_SOCK=/s", "D=4"}, "/w")
-	want := []string{"A=1", "B=2", "C=https://user@h", "D=4", "PWD=/w"}
+// Narrow keeps the order and the other lines whatever is dropped around them.
+func TestAttackNarrowURLLines(t *testing.T) {
+	got := Narrow([]string{"A=1", "DATABASE_URL=postgres://u:p@db/x", "B=2", "MULTI=line1\nhttps://u:p@h\nline3", "C=https://user@h", "SSH_AUTH_SOCK=/s", "D=4"})
+	want := []string{"A=1", "B=2", "C=https://user@h", "D=4"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
-		t.Errorf("env = %q, want %q", got, want)
+		t.Errorf("Narrow = %q, want %q", got, want)
 	}
 }

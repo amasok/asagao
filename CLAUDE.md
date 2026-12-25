@@ -36,6 +36,8 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 | `internal/gitrepo` | git のコマンドを動かす (コミットを読む、フックの置き場所)。入り口は `os/exec` で git を直接動かさない (`archtest`) |
 | `internal/procid` | 前に見たプロセスがまだ動いているか (番号の使い回しとゾンビも見分ける)。`agent wait --parent` が使う (#372)。`--parent auto` のために、シェルを飛ばして呼び出し元を探す (`Caller`)。見るだけで、シグナルは送らず、相手の引数は読まず、名前はパッケージの外へ出さない |
 | `internal/agentask` | `[agent]` のエージェントにタスクについて質問する (#173)。設定のコマンドを新しいセッションで動かし、まとめた文章 (`app` の `AskText`) を標準入力に渡す。トークンの環境変数を外し、時間・大きさに上限、止めたらプロセスグループごと止める。入り口は `os/exec` でなくこれを使う (`archtest`) |
+| `internal/explain` | `[explain]` の、利用者が設定した自分のコマンドでタスクの説明を開く (#445)。引数の `{gid}` だけを gid に置き換え (形を確かめる)、シェルを通さず、新しいセッション (端末なし)・標準入力は空・標準出力は捨てて動かす。環境変数は `[agent]` と同じ絞り方 (`childenv.Narrow`)。標準エラーは名前の無い一時ファイルで受け、失敗のときに先頭の 1 行だけを出す。同時に 4 個まで。止めない (待つのをやめるだけ)。使うのは `tui`・`cli` だけで、`mcpserver`・`webui`・`chromehost` は import しない (`archtest`) |
+| `internal/childenv` | asagao が動かすコマンドに渡す環境変数。自分の道具 (git・gh・op・open) には asagao の秘密だけを落とし (`Environ`)、利用者のコマンド (`[agent]`・`[explain]`) にはトークン・鍵・パスワード付きの URL も落とす (`Narrow`) |
 | `internal/archtest` / `internal/testguard` | アーキテクチャ依存・`TestMain` 隔離の自動検証 |
 | `internal/testsupport` (`fakehttp`・`fakeasana`・`fakegithub`・`storefile`・`poll`) | テスト専用の偽のサービス (新しいテストの偽 Asana はここを使う) と、移行済みの store をテストごとにコピーする `storefile` (新しいテストの store はこれで作る)、条件が真になるまで上限つきで見直す `poll`。本番のコードからは import しない (`archtest`) |
 

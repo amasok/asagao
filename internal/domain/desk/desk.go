@@ -173,18 +173,28 @@ var AgentEnvs = []string{"CLAUDECODE", "GEMINI_CLI"}
 // Who wrote is a record for the user to look back on, not a guard: a process run by an
 // agent can still clear the agent's variables, so nothing should rely on it for safety.
 func CLIActor(getenv func(string) string) string {
+	if AgentEnvName(getenv) != "" {
+		return ByCLIAgent
+	}
+	return ByCLI
+}
+
+// AgentEnvName is the name of the environment variable that makes the CLI ByCLIAgent
+// (ActorEnv, or the first of AgentEnvs that is set), "" when none does: a command that
+// refuses agents says it, so that a person in a terminal opened by an agent can clear it.
+func AgentEnvName(getenv func(string) string) string {
 	switch strings.ToLower(strings.TrimSpace(getenv(ActorEnv))) {
 	case "agent", "ai":
-		return ByCLIAgent
+		return ActorEnv
 	}
 	for _, k := range AgentEnvs {
 		switch strings.ToLower(strings.TrimSpace(getenv(k))) {
 		case "", "0", "false", "no":
 		default:
-			return ByCLIAgent
+			return k
 		}
 	}
-	return ByCLI
+	return ""
 }
 
 // IsAI reports whether by is an agent (an MCP client, or the CLI run by one): the screens
