@@ -957,7 +957,8 @@ Pass a saved conversation's id (or `last`: the newest one of the same scope and 
 
 About `ask_task` and `ask_project`:
 
-- MCP has no tool that runs the command in the `[agent]` setting ([Using asagao from AI agents](agents.md#ask-an-agent-about-a-task-agent)). Nor is there one that runs the command in the `[explain]` setting (the user's own command that opens an explanation, which the user runs: [Open a task's explanation with your own command](agents.md#open-a-tasks-explanation-with-your-own-command-explain)). The caller is already an agent, so it answers itself. It is a prompt, not a tool, so the agent never calls it on its own (you choose it in the client).
+- MCP has no tool that runs the command in the `[agent]` setting ([Using asagao from AI agents](agents.md#ask-an-agent-about-a-task-agent)). The caller is already an agent, so it answers itself. It is a prompt, not a tool, so the agent never calls it on its own (you choose it in the client).
+- MCP has no tool that runs the command in the `[explain]` setting either (the user's own command that opens an explanation, which the user runs: [Open a task's explanation with your own command](agents.md#open-a-tasks-explanation-with-your-own-command-explain)).
 - **The answering agent has tools.** It can call asagao's write tools too (`add_comment`, `update_task` and so on), so there is still a way for it to follow instructions hidden in the task's text and write. asagao can only go as far as the preamble. Set the client's permissions to ask every time for write tools ([Permission settings](#permission-settings-claude-code)). When the server runs read only (`--read-only`), the preamble also says nothing can be changed.
 - To keep the answer in the local thread, use `add_local_comment` and the like (the writer is `mcp:<name>`).
 

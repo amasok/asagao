@@ -357,6 +357,37 @@ func TestExplainSuccessLeavesOtherLines(t *testing.T) {
 	}
 }
 
+// A command that does not end does not keep the line of one started after it.
+func TestExplainSuccessWhileAnotherStillRuns(t *testing.T) {
+	t.Parallel()
+	f := newFakeExplain()
+	h := explainHarness(t, f)
+	h.key("o")
+	slow := h.pressLater("p")
+	f.late <- time.Time{}
+	slow = h.take(slow)
+	if h.m.status != "説明のコマンドがまだ動いています (止めません)" {
+		t.Fatalf("status %q", h.m.status)
+	}
+	h.key("o")
+	quick := h.pressLater("p")
+	if h.m.status != "説明を開いています…" {
+		t.Fatalf("status %q", h.m.status)
+	}
+	f.end(1, explain.Result{})
+	h.take(quick)
+	if h.m.status != "" {
+		t.Errorf("the second ended with 0: status %q", h.m.status)
+	}
+	// the first ends with 0 at last: what the line says by now is left
+	h.m.status = "説明を開いています…"
+	f.end(0, explain.Result{})
+	h.take(slow)
+	if h.m.status != "説明を開いています…" || h.m.explaining != 0 {
+		t.Errorf("status %q, %d being opened", h.m.status, h.m.explaining)
+	}
+}
+
 // On a subtask's row of the detail, the p row alone is about the subtask, as the cursor
 // was when the window was opened.
 func TestExplainOnADetailSubtask(t *testing.T) {

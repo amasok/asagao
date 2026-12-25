@@ -335,7 +335,8 @@ func TestExplainAttackBadGIDFromTheRunner(t *testing.T) {
 	}
 }
 
-// A slow command and another started after it: the line goes once both ended with 0.
+// A slow command and another started after it: the line of the second goes when it ends
+// with 0 (the slow one is no longer one of those being opened), and nothing comes back.
 func TestExplainAttackSlowThenAnother(t *testing.T) {
 	t.Parallel()
 	f := newFakeExplain()
@@ -348,8 +349,8 @@ func TestExplainAttackSlowThenAnother(t *testing.T) {
 	second := h.pressLater("p")
 	f.end(1, explain.Result{})
 	h.take(second)
-	if h.m.explaining != 1 {
-		t.Errorf("%d waited for", h.m.explaining)
+	if h.m.status != "" || h.m.explaining != 0 {
+		t.Errorf("after the second: status %q, %d being opened", h.m.status, h.m.explaining)
 	}
 	f.end(0, explain.Result{})
 	h.take(first)

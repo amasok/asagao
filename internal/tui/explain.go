@@ -112,7 +112,11 @@ func (m *Model) startExplain(gid string) tea.Cmd {
 }
 
 // explainDoneMsg is how a command ended.
-type explainDoneMsg struct{ res explain.Result }
+// slow: after it was said to be still running.
+type explainDoneMsg struct {
+	res  explain.Result
+	slow bool
+}
 
 // explainSlowMsg: the command of run has not ended in explain.Patience.
 type explainSlowMsg struct{ run *explain.Run }
@@ -132,29 +136,36 @@ func (m *Model) awaitExplain(run *explain.Run, patient bool) tea.Cmd {
 	return m.background(func() tea.Msg {
 		select {
 		case res := <-run.Done:
-			return explainDoneMsg{res: res}
+			return explainDoneMsg{res: res, slow: !patient}
 		case <-late:
 			return explainSlowMsg{run: run}
 		}
 	})
 }
 
+// handle says that the command still runs. From here on it is not one of those being
+// opened: a command started after it takes its own line off when it ends.
 func (msg explainSlowMsg) handle(m *Model) tea.Cmd {
+	m.explaining = max(0, m.explaining-1)
 	m.status = tExplainStill.In(m.lang)
 	return m.awaitExplain(msg.run, false)
 }
 
 // handle says why the explanation was not opened. A command that ended with 0 says
-// nothing: its own line is taken off the status line once no other command is waited for,
-// and whatever else the line says by now is left.
+// nothing: its own line (being opened, once no other command is; still running, when it
+// was said to be) is taken off the status line, and whatever else the line says by now is
+// left.
 func (msg explainDoneMsg) handle(m *Model) tea.Cmd {
 	l := m.lang
-	m.explaining = max(0, m.explaining-1)
+	if !msg.slow {
+		m.explaining = max(0, m.explaining-1)
+	}
 	switch {
 	case msg.res.Err != nil:
 		// (explain gives one line without terminal controls; one() again, before the screen)
 		m.status = tExplainFailed.F(l, one(i18n.Message(l, msg.res.Err)))
-	case m.explaining == 0 && (m.status == tExplainOpening.In(l) || m.status == tExplainStill.In(l)):
+	case msg.slow && m.status == tExplainStill.In(l),
+		!msg.slow && m.explaining == 0 && m.status == tExplainOpening.In(l):
 		m.status = ""
 	}
 	return nil
