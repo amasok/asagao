@@ -14,6 +14,7 @@ import (
 	asana "github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/settings"
 )
 
@@ -62,7 +63,7 @@ func TestVerbQuestionsAtUsualSize(t *testing.T) {
 			"send a project": func(h *harness) { // (with every line it can have; it is read online)
 				c := deskChoice{local: "p", localName: strings.Repeat("長い名前", 20), links: 3, linksFound: 2, includeLinks: true,
 					sendDeps: app.DeskSendDeps{Assignee: app.AssigneeNotSent, DependenciesSent: make([]app.DeskPreviewDep, 1), DependenciesKept: make([]app.DeskPreviewDep, 1)}}
-				h.send(deskTeamsMsg{c: c, team: "t", tasks: 9, comments: 5})
+				h.send(deskTeamsMsg{c: c, team: readmodel.TeamView{GID: "t", Name: "開発"}, tasks: 9, comments: 5})
 			},
 			"complete":   func(h *harness) { h.markThree(); h.key("x") },
 			"delete":     func(h *harness) { h.markThree(); h.key("d") },

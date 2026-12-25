@@ -59,7 +59,7 @@ type QueryStore interface {
 	ListProjectsInTeam(ctx context.Context, memberOnly bool, team string) ([]readmodel.ProjectView, error)
 	ListTeams(ctx context.Context) ([]readmodel.TeamView, error)
 	ResolveTeam(ctx context.Context, arg string) (string, error)
-	TeamForNewProject(ctx context.Context, team string) (string, error)
+	TeamForNewProject(ctx context.Context, team string) (readmodel.TeamView, error)
 
 	// inbox
 	InboxState(ctx context.Context) (readmodel.InboxState, error)

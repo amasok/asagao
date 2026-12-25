@@ -159,7 +159,7 @@ type (
 	// deskTeamsMsg: the teams a local project may go to (one: it is chosen).
 	deskTeamsMsg struct {
 		c        deskChoice
-		team     string
+		team     readmodel.TeamView
 		teams    []readmodel.TeamView
 		tasks    int
 		comments int // the project's comments (they stay on the desk unless sent too)
@@ -907,9 +907,8 @@ func (m *Model) readProjectSend(c deskChoice) tea.Cmd {
 		if c.changed {
 			return msg
 		}
-		msg.team, msg.err = st.Query().TeamForNewProject(m.ctx, "")
+		msg.team, _, msg.err = d.ProjectSendTeam(m.ctx, c.local, "")
 		if errors.Is(msg.err, readmodel.ErrAmbiguous) {
-			msg.team = ""
 			msg.teams, msg.err = st.Query().ListTeams(m.ctx)
 		}
 		return msg
@@ -924,8 +923,10 @@ func (m *Model) showProjectTeams(msg deskTeamsMsg) {
 		m.showProjectSendConfirm(c)
 		return
 	}
-	if msg.team != "" {
-		c.team = msg.team
+	// (the only team is told too, Issue #453; none to choose from: a workspace without
+	// teams, or a project made already)
+	if len(msg.teams) == 0 {
+		c.team, c.teamName = msg.team.GID, msg.team.Name
 		m.showProjectSendConfirm(c)
 		return
 	}

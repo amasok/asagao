@@ -92,12 +92,14 @@ func TestTeamsForNewProject(t *testing.T) {
 	if _, err := s.TeamForNewProject(ctx, ""); !errors.Is(err, ErrAmbiguous) || !strings.Contains(err.Error(), "営業、開発") {
 		t.Fatalf("two teams, none given: %v", err)
 	}
-	if g, err := s.TeamForNewProject(ctx, "開"); err != nil || g != "tm2" {
-		t.Fatalf("by partial name = %q %v", g, err)
+	for _, arg := range []string{"開", "tm2"} { // (a gid too: its name is told, Issue #453)
+		if g, err := s.TeamForNewProject(ctx, arg); err != nil || g != (TeamView{GID: "tm2", Name: "開発"}) {
+			t.Fatalf("by %q = %+v %v", arg, g, err)
+		}
 	}
 	must(t, s.ReplaceTeams(ctx, "w1", []asana.Team{{GID: "tm9", Name: "デザイン"}}))
-	if g, err := s.TeamForNewProject(ctx, ""); err != nil || g != "tm9" {
-		t.Fatalf("the only team I am in = %q %v", g, err)
+	if g, err := s.TeamForNewProject(ctx, ""); err != nil || g != (TeamView{GID: "tm9", Name: "デザイン"}) {
+		t.Fatalf("the only team I am in = %+v %v", g, err)
 	}
 	// A team of a cached project still resolves by name.
 	if g, err := s.ResolveTeam(ctx, "営業"); err != nil || g != "tm1" {
@@ -123,8 +125,8 @@ func TestTeamForNewProjectWithoutTeams(t *testing.T) {
 	ctx := context.Background()
 	s := newTestStore(t) // a workspace whose projects have no team
 	must(t, s.UpsertWorkspaces(ctx, []asana.Workspace{{GID: "w1", Name: "個人"}}))
-	if g, err := s.TeamForNewProject(ctx, ""); err != nil || g != "" {
-		t.Fatalf("no teams: %q %v", g, err)
+	if g, err := s.TeamForNewProject(ctx, ""); err != nil || g != (TeamView{}) {
+		t.Fatalf("no teams: %+v %v", g, err)
 	}
 }
 

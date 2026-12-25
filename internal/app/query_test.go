@@ -167,9 +167,9 @@ func (f *fakeQueryStore) ListProjectsInTeam(_ context.Context, memberOnly bool, 
 	f.rec("ListProjectsInTeam", memberOnly, team)
 	return qProjs, f.err
 }
-func (f *fakeQueryStore) TeamForNewProject(_ context.Context, team string) (string, error) {
+func (f *fakeQueryStore) TeamForNewProject(_ context.Context, team string) (readmodel.TeamView, error) {
 	f.rec("TeamForNewProject", team)
-	return "tm1", f.err
+	return qTeams[0], f.err
 }
 func (f *fakeQueryStore) InboxState(context.Context) (readmodel.InboxState, error) {
 	f.rec("InboxState")
@@ -258,7 +258,7 @@ func TestQueryCallsTheStore(t *testing.T) {
 			v, err := q.ListProjectsInTeam(ctx, true, "開発")
 			return []any{v}, err
 		}, []any{true, "開発"}, []any{qProjs}},
-		{"TeamForNewProject", func(q Query) ([]any, error) { v, err := q.TeamForNewProject(ctx, "開発"); return []any{v}, err }, []any{"開発"}, []any{"tm1"}},
+		{"TeamForNewProject", func(q Query) ([]any, error) { v, err := q.TeamForNewProject(ctx, "開発"); return []any{v}, err }, []any{"開発"}, []any{qTeams[0]}},
 		{"ListTeams", func(q Query) ([]any, error) { v, err := q.ListTeams(ctx); return []any{v}, err }, nil, []any{qTeams}},
 		{"ResolveTeam", func(q Query) ([]any, error) { v, err := q.ResolveTeam(ctx, "開発"); return []any{v}, err }, []any{"開発"}, []any{"tm1"}},
 		{"InboxState", func(q Query) ([]any, error) { v, err := q.InboxState(ctx); return []any{v}, err }, nil, []any{qInbox}},
