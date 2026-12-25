@@ -25,7 +25,8 @@ func (a *app) explainCmd() *cobra.Command {
 			"arguments is replaced by the task's gid (digits, or desk:… for a local task; an Asana task URL is read as its\n" +
 			"gid); nothing else of the task is handed to it. The local data is not read and Asana is not asked: whether\n" +
 			"there is an explanation for the gid is the command's to say.\n\n" +
-			"The command gets no terminal, an empty standard input and no token of the environment; its standard output\n" +
+			"The command gets no terminal, an empty standard input and no token of the environment\n" +
+			"(other than the AI agents' own keys, such as ANTHROPIC_API_KEY); its standard output\n" +
 			"is dropped. When it ends other than with 0, the first line of its standard error is shown. After 10 seconds\n" +
 			"asagao stops waiting and says so; the command is never stopped (nor by Ctrl-C).\n\n" +
 			"Exit codes: 0 the command ended with 0, or is still running after 10 seconds or when the waiting was\n" +
