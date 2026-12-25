@@ -119,6 +119,7 @@ var (
 		"Sending a local project needs Asana (try again once online and synced)")
 	tDeskTeamTitle   = i18n.New("「%s」を作るチーム", "Team for \"%s\"")
 	tDeskNewProject  = i18n.New("新しい Asana のプロジェクト", "A new Asana project")
+	tDeskMadeProject = i18n.New("前に作った Asana のプロジェクト（%s）", "The Asana project made before (%s)")
 	tDeskInTeam      = i18n.New("%s（チーム: %s）", "%s (team: %s)")
 	tDeskSendTasks   = i18n.NewN("タスク %d 件を上げます。", "%d task is sent.", "%d tasks are sent.")
 	tDeskSentProject = i18n.New("Asana に上げました: %s（%s）", "Sent to Asana: %s (%s)")

@@ -254,7 +254,7 @@ func failure(name string, err error, stderr []byte) error {
 // env is environ without what would hand asagao's tokens to the agent (design-command.md,
 // 環境変数): names starting with ASANA_, ASAGAO_ or OP_, and the names of tokens, keys and
 // passwords other than the agents' own, and values holding a URL with a password
-// (childenv.Narrow, which the command of [explain] gets as well). PWD is dir
+// (childenv.Narrow; the command of [explain] gets not even the agents' own). PWD is dir
 // (the command's working folder: exec does not set it when Env is given) and OLDPWD is
 // left out, so that neither points the agent at the folder asagao was started in.
 func env(environ []string, dir string) []string {

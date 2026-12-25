@@ -380,10 +380,11 @@ func (a *app) projectCreateCmd() *cobra.Command {
 			if localOnly {
 				return a.createDeskProject(cmd, st, name)
 			}
-			teamGID, err := st.App.Query().TeamForNewProject(ctx, team)
+			in, err := st.App.Query().TeamForNewProject(ctx, team)
 			if err != nil {
 				return fmt.Errorf("--team: %w", err)
 			}
+			teamGID := in.GID
 			if a.dryRun {
 				if err := task.CheckNameLen(name); err != nil {
 					return err

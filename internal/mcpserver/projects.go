@@ -219,7 +219,7 @@ func (s *Server) createProject(ctx context.Context, _ *mcp.CallToolRequest, in C
 	if err != nil {
 		return nil, ProjectWriteOutput{}, fmt.Errorf("team: %w", err)
 	}
-	_, p, err := s.usecases(ctx).Online(s.Now, syncer).NewProject(ctx, in.Name, team, false)
+	_, p, err := s.usecases(ctx).Online(s.Now, syncer).NewProject(ctx, in.Name, team.GID, false)
 	if err != nil {
 		return nil, ProjectWriteOutput{}, err
 	}

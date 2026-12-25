@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // Sending local-only tasks and projects to Asana, and copying Asana tasks to the desk
@@ -64,6 +65,7 @@ type DeskSendStore interface {
 	ResolveUser(ctx context.Context, arg string) (string, error)
 	Me(ctx context.Context) (readmodel.UserRef, error)
 	GetTask(ctx context.Context, gid string) (*readmodel.TaskDetail, error)
+	TeamForNewProject(ctx context.Context, team string) (readmodel.TeamView, error)
 }
 
 // DeskChecker looks in Asana for a task a send may have made (*sync.Syncer satisfies it):
@@ -157,6 +159,9 @@ type DeskSendPreview struct {
 	// (else they are only taken off, nothing of them sent).
 	Links         int  `json:"links,omitempty"`
 	LinksIncluded bool `json:"links_included,omitempty"`
+	// Team is the team a local project's Asana project would be made in (Issue #453): nil
+	// for a task, in a workspace without teams, and for a project made already.
+	Team *readmodel.TeamView `json:"team,omitempty"`
 	DeskSendDeps
 	// WarnWords are the words of [local] send_warn_words in what is sent (Issue #328);
 	// CommentWarnWords those only in the comments that stay (without CommentsSent): for a
@@ -171,6 +176,28 @@ type DeskSendPreview struct {
 	FieldProjects  []readmodel.DeskSubtaskProject `json:"-"`
 	FieldWarnWords []WarnWord                     `json:"-"`
 	Shown          *DeskSendShown                 `json:"-"`
+}
+
+// ProjectSendTeam is the team the send of local project g makes the Asana project in:
+// team (a gid or name), else the only one there is (TeamForNewProject; its error for a
+// team not found or not told apart). It is empty in a workspace without teams, and for a
+// project an earlier send made already (sentTo, the Asana project): what is left goes
+// there, so that no team is asked for (Issue #453). Before the first sync nothing is known
+// of the teams: readmodel.ErrNoWorkspace, which a dry run tells rather than fails with.
+func (d *Desk) ProjectSendTeam(ctx context.Context, g, team string) (t readmodel.TeamView, sentTo string, err error) {
+	st, err := d.sendStore()
+	if err != nil {
+		return t, "", err
+	}
+	plan, err := st.DeskPlanProjectSend(ctx, g)
+	if err != nil || plan.SentTo != "" {
+		return t, plan.SentTo, err
+	}
+	if _, err := st.DefaultWorkspace(ctx); err != nil {
+		return t, "", err
+	}
+	t, err = st.TeamForNewProject(ctx, team)
+	return t, "", err
 }
 
 // ProjectSendLinks counts the Asana tasks listed in local project g by reference (Issue
@@ -708,7 +735,7 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 		return out, err
 	}
 	now := d.Clock()
-	claim, err := st.DeskClaimProjectSendShown(ctx, in.GID, in.Shown.check(in.IncludeComments, in.IncludeLinks), d.By, now)
+	claim, err := st.DeskClaimProjectSendShown(ctx, in.GID, in.Shown.check(in.Team, in.IncludeComments, in.IncludeLinks), d.By, now)
 	if err != nil {
 		return out, err
 	}
@@ -727,8 +754,15 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 			return out, fmt.Errorf("%w (%v)", ErrDeskProjectPending, err)
 		}
 		if p != nil {
-			if err := st.DeskProjectSentWith(ctx, in.GID, p.GID, in.IncludeLinks, d.By, d.Clock()); err != nil {
+			// An earlier send made it, maybe in another team than this one tells (Issue
+			// #453): it is kept as the project's, but nothing goes there until that is told.
+			// (The references stay: whether they go too is the next send's to say.)
+			other := p.Team != nil && p.Team.GID != in.Team
+			if err := st.DeskProjectSentWith(ctx, in.GID, p.GID, in.IncludeLinks || other, d.By, d.Clock()); err != nil {
 				return out, err
+			}
+			if other {
+				return out, i18n.Errorf(tDeskPrjOtherTeam, p.GID, termsafe.String(p.Team.Name), ErrDeskSendChanged)
 			}
 			real = p.GID
 			break

@@ -112,6 +112,8 @@ var (
 	tDeskPrjPending   = i18n.New("Asana にプロジェクトができたかを確かめています。次の同期のあとにもう一度試してください", "checking whether the project was made in Asana; try again after the next sync")
 	tDeskSendChanged  = i18n.New("確認したあとに中身が変わったので、送っていません。今の中身を確かめてから、もう一度送ってください",
 		"it changed after it was checked, so it was not sent; check it as it is now, then send it again")
+	tDeskPrjOtherTeam = i18n.New("Asana のプロジェクトは、前に送ったときに別のチームに作られていました (%s、チーム: %q)。残りはそこに送ることになります: %w",
+		"the Asana project was made in another team by an earlier send (%s, team: %q), and the rest would go there: %w")
 	tDeskSendLeft = i18n.New("確認したあとに変わったものは、送らずにローカルに残しました",
 		"what changed after it was checked was not sent, and stays local")
 	tDeskPrjSending    = i18n.New("このプロジェクトはほかの画面か AI が Asana に上げている途中です", "another screen or an AI is sending this project to Asana right now")

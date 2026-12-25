@@ -473,7 +473,7 @@ func (a *app) projectSendCmd() *cobra.Command {
 		Short: "Turn a local project, with its tasks, into an Asana project (online only; only when the user asks)",
 		Long: "Create a local-only project in Asana as a new project, and send its sections and tasks (with subtasks) up (online only).\n" +
 			"Comments go up only with --with-comments. If it stops halfway, running it again sends the rest.\n" +
-			"--dry-run shows the project and tasks it would create.",
+			"--dry-run shows the project, the team it would be created in, and the tasks.",
 		Example: `  asagao project send "Blog drafts" --dry-run
   asagao project send "Blog drafts" --team Family`,
 		Args: cobra.ExactArgs(1),
@@ -490,17 +490,17 @@ func (a *app) projectSendCmd() *cobra.Command {
 				return err
 			}
 			if a.dryRun {
-				return a.projectSendPreview(cmd, st, g, withComments, withLinks)
+				return a.projectSendPreview(cmd, st, g, team, withComments, withLinks)
 			}
 			s, err := a.onlineAsana(ctx, st)
 			if err != nil {
 				return i18n.Errorf(tProjectSendOnline, err)
 			}
-			teamGID, err := st.App.Query().TeamForNewProject(ctx, team)
+			to, _, err := d.ProjectSendTeam(ctx, g, team)
 			if err != nil {
 				return fmt.Errorf("--team: %w", err)
 			}
-			res, err := d.SendProject(ctx, usecase.DeskSendProjectInput{GID: g, Team: teamGID, IncludeComments: withComments,
+			res, err := d.SendProject(ctx, usecase.DeskSendProjectInput{GID: g, Team: to.GID, IncludeComments: withComments,
 				IncludeLinks: withLinks}, s)
 			if err != nil && res.ProjectGID == "" {
 				return err
@@ -526,8 +526,8 @@ func (a *app) projectSendCmd() *cobra.Command {
 }
 
 // projectSendPreview is project send --dry-run: the project and its tasks, as they would
-// be made in Asana.
-func (a *app) projectSendPreview(cmd *cobra.Command, st *Local, g string, withComments, withLinks bool) error {
+// be made in Asana, in team (--team; Issue #453).
+func (a *app) projectSendPreview(cmd *cobra.Command, st *Local, g, team string, withComments, withLinks bool) error {
 	ctx := cmd.Context()
 	v, _, err := st.App.Query().DeskProjectDetail(ctx, g)
 	if err != nil {
@@ -537,13 +537,25 @@ func (a *app) projectSendPreview(cmd *cobra.Command, st *Local, g string, withCo
 	if err := st.App.Desk(time.Now).CheckAgentSendProject(ctx, g); err != nil {
 		return err
 	}
+	to, _, err := st.App.Desk(time.Now).ProjectSendTeam(ctx, g, team)
+	unsynced := errors.Is(err, readmodel.ErrNoWorkspace)
+	if err != nil && !unsynced {
+		return fmt.Errorf("--team: %w", err)
+	}
 	tasks, err := st.App.Query().ListTasksWhere(ctx, usecase.TaskList{Filter: readmodel.TaskFilter{ProjectGID: g}, Where: usecase.WhereLocal})
 	if err != nil {
 		return err
 	}
-	planned := []plannedChange{{Kind: "create_project", TaskGID: g, TaskName: v.Name,
-		Description: tPlanCreateProject.F(a.lang, v.Name)}}
 	p := &usecase.DeskSendPreview{Tasks: []usecase.DeskPreviewTask{}, Comments: []usecase.DeskPreviewComment{}, CommentsSent: withComments}
+	create := tPlanCreateProject.F(a.lang, v.Name)
+	switch {
+	case unsynced:
+		create = tPlanTeamUnknown.F(a.lang, create)
+	case to.GID != "":
+		p.Team = &to
+		create = tPlanInTeam.F(a.lang, create, strings.Join(strings.Fields(to.Name), " "), to.GID)
+	}
+	planned := []plannedChange{{Kind: "create_project", TaskGID: g, TaskName: v.Name, Description: create}}
 	for _, t := range tasks {
 		pt := usecase.DeskPreviewOf(t.GID, t.Name, t.ResourceSubtype)
 		p.Tasks = append(p.Tasks, pt)

@@ -270,44 +270,50 @@ func (s *Store) ListProjectsInTeam(ctx context.Context, memberOnly bool, team st
 // TeamForNewProject picks the team of a new project: team (a gid or name, see
 // ResolveTeam) if given, else the only team of ListTeams, else none (a workspace without
 // teams). With several teams and none given it is an error that names them (ErrAmbiguous).
-func (s *Store) TeamForNewProject(ctx context.Context, team string) (string, error) {
+func (s *Store) TeamForNewProject(ctx context.Context, team string) (TeamView, error) {
 	if strings.TrimSpace(team) != "" {
-		return s.ResolveTeam(ctx, team)
+		return s.findTeam(ctx, team)
 	}
 	teams, err := s.ListTeams(ctx)
 	if err != nil {
-		return "", err
+		return TeamView{}, err
 	}
 	switch len(teams) {
 	case 0:
-		return "", nil
+		return TeamView{}, nil
 	case 1:
-		return teams[0].GID, nil
+		return teams[0], nil
 	}
 	names := make([]string, len(teams))
 	for i, t := range teams {
 		names[i] = t.Name
 	}
-	return "", i18n.Errorf(tTeamAmbiguous, strings.Join(names, tTeamSeparator.In(i18n.Default())), ErrAmbiguous)
+	return TeamView{}, i18n.Errorf(tTeamAmbiguous, strings.Join(names, tTeamSeparator.In(i18n.Default())), ErrAmbiguous)
 }
 
 // ResolveTeam finds a team by gid, exact name (case-insensitive) or unique partial name,
 // among the teams of ListTeams and of the cached projects.
 func (s *Store) ResolveTeam(ctx context.Context, arg string) (string, error) {
+	t, err := s.findTeam(ctx, arg)
+	return t.GID, err
+}
+
+// findTeam is ResolveTeam with the team's name.
+func (s *Store) findTeam(ctx context.Context, arg string) (TeamView, error) {
 	arg = strings.TrimSpace(arg)
 	if arg == "" {
-		return "", fmt.Errorf("team: %w", ErrNotFound)
+		return TeamView{}, fmt.Errorf("team: %w", ErrNotFound)
 	}
 	teams, err := s.queryTeams(ctx, `SELECT gid, name FROM teams
 		UNION SELECT team_gid, MAX(team_name) FROM projects WHERE team_gid <> '' AND team_gid NOT IN (SELECT gid FROM teams) GROUP BY team_gid`)
 	if err != nil {
-		return "", err
+		return TeamView{}, err
 	}
 	var exact, partial []TeamView
 	for _, t := range teams {
 		switch {
 		case t.GID == arg:
-			return t.GID, nil
+			return t, nil
 		case strings.EqualFold(t.Name, arg):
 			exact = append(exact, t)
 		case strings.Contains(strings.ToLower(t.Name), strings.ToLower(arg)):
@@ -320,15 +326,15 @@ func (s *Store) ResolveTeam(ctx context.Context, arg string) (string, error) {
 	}
 	switch len(matches) {
 	case 0:
-		return "", fmt.Errorf("team %q: %w", arg, ErrNotFound)
+		return TeamView{}, fmt.Errorf("team %q: %w", arg, ErrNotFound)
 	case 1:
-		return matches[0].GID, nil
+		return matches[0], nil
 	}
 	names := make([]string, len(matches))
 	for i, t := range matches {
 		names[i] = t.Name
 	}
-	return "", fmt.Errorf("team %q matches %s: %w", arg, strings.Join(names, ", "), ErrAmbiguous)
+	return TeamView{}, fmt.Errorf("team %q matches %s: %w", arg, strings.Join(names, ", "), ErrAmbiguous)
 }
 
 // --- the project overview (#39) ---

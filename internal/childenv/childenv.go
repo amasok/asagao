@@ -51,6 +51,19 @@ func Narrow(environ []string) []string {
 	return out
 }
 
+// WithoutAgentKeys is environ without the agents' own credentials and settings (agentKeys),
+// for a command of the user's that is not an agent ([explain]): with Narrow, nothing of a
+// token's name is left (Issue #453).
+func WithoutAgentKeys(environ []string) []string {
+	out := make([]string, 0, len(environ)+1)
+	for _, kv := range environ {
+		if name, _, _ := strings.Cut(kv, "="); !agentKeys[strings.ToUpper(name)] {
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
 // agentKeys are the agents' own credentials, kept although their names end like a token's
 // (secretSuffixes): the command asked is an agent, which needs its key to answer. The
 // CLAUDE_CODE_SKIP_*_AUTH flags (no secret, "1") tell Claude Code that a gateway signs in
@@ -68,8 +81,20 @@ var secretSuffixes = []string{"_TOKEN", "_PAT", "_KEY", "_API_KEY", "_APIKEY", "
 	"_PASSWORD", "_PASSWD", "_CREDENTIALS", "_AUTH"}
 
 // secretNames are dropped by their whole name: SSH_AUTH_SOCK lets the agent sign with the
-// keys in ssh-agent (Issue #205).
-var secretNames = map[string]bool{"SSH_AUTH_SOCK": true}
+// keys in ssh-agent (Issue #205), and the others are the variables by which well-known
+// tools take a secret that no suffix of secretSuffixes tells (Issue #453). A variable that
+// holds only the place of a secret (PGPASSFILE, KUBECONFIG) is not one.
+var secretNames = map[string]bool{
+	"SSH_AUTH_SOCK":   true,
+	"PGPASSWORD":      true, // PostgreSQL (libpq)
+	"MYSQL_PWD":       true, // MySQL, MariaDB
+	"SQLCMDPASSWORD":  true, // SQL Server (sqlcmd)
+	"SNOWSQL_PWD":     true, // Snowflake
+	"SSHPASS":         true, // sshpass -e
+	"BORG_PASSPHRASE": true, "PULUMI_CONFIG_PASSPHRASE": true, "RCLONE_CONFIG_PASS": true,
+	"DOCKER_AUTH_CONFIG":              true, // the registries' logins, as JSON (GitLab CI)
+	"AZURE_STORAGE_CONNECTION_STRING": true, // has the account's key
+}
 
 // dropEnv reports whether the variable k=v is kept from the agent: by its name, or because
 // its value holds a URL with a password (DATABASE_URL, HTTPS_PROXY=http://u:p@proxy…), whatever

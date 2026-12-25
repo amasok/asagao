@@ -16,6 +16,7 @@ var (
 	// Not found by a name (or a gid or name) says to check the name first (#236).
 	tNoSuchName = i18n.New("見つかりません（名前か gid を確かめるか、同期して取り込んでください）",
 		"not found in local store (check the name or gid, or sync to fetch it)")
+	tNoWorkspaceYet = i18n.New("ワークスペースがありません。先に `asagao sync` を実行してください", "there is no workspace; run `asagao sync` first")
 	tPushBusy       = i18n.New("別のプロセスが未送信の変更を送信中です", "another process is sending the unsent changes")
 	tEnding         = i18n.New("asagao を終えるところなので、送りませんでした (次の同期で送ります)", "asagao is ending, so nothing was sent (the next sync sends it)")
 	tAccountChanged = i18n.New("ログイン中の Asana アカウントが、キャッシュを同期したアカウントと違うため送れません",

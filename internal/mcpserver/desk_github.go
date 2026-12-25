@@ -102,6 +102,13 @@ func (c *confirms) peek(tok, task string, now time.Time) (confirm, bool) {
 	return v, true
 }
 
+// forget takes out every confirm given for sending task: what they told is no longer so.
+func (c *confirms) forget(task string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	maps.DeleteFunc(c.m, func(_ string, v confirm) bool { return v.task == task })
+}
+
 // claim takes tok out when it is a confirm given for sending task, not expired at now (nor
 // given after now: a clock set back does not stretch it, as the CLI's dry run): two calls
 // with the same confirm at once, one gets it. A send that did not happen gives it back

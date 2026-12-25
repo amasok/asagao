@@ -57,14 +57,14 @@ Issue #69 の段階 a〜d と、仕上げの e1 が終わったときの形。�
 | `internal/imageview`, `internal/browser` | adapter | 同じ | x/sys、x/term (imageview だけ。browser は標準ライブラリだけ) | 端末と OS |
 | `internal/gitrepo` | adapter | (#112 で `cli/git.go` から移した) | なし (標準ライブラリだけ) | git のコマンドを動かして、コミットとフックの置き場所を読む |
 | `internal/agentask` | adapter | (#173 で足した) | なし (標準ライブラリだけ) | `[agent]` のエージェントに質問する。設定のコマンドを新しいセッションで動かし、まとめた文章を標準入力に渡して答えを受ける (トークンの環境変数を外す、時間と大きさの上限、止めたらプロセスグループごと止める)。unix だけ |
-| `internal/explain` | adapter | (#445 で足した) | なし (標準ライブラリだけ) | `[explain]` の、利用者が設定した自分のコマンドでタスクの説明を開く。引数の `{gid}` だけを置き換え、シェルを通さず、新しいセッション (端末なし) で動かす。環境変数は `childenv.Narrow`、標準エラーは名前の無い一時ファイル (先頭の 1 行だけを出す)、同時に 4 個まで、止めない。unix だけ |
+| `internal/explain` | adapter | (#445 で足した) | なし (標準ライブラリだけ) | `[explain]` の、利用者が設定した自分のコマンドでタスクの説明を開く。引数の `{gid}` だけを置き換え、シェルを通さず、新しいセッション (端末なし) で動かす。環境変数は `childenv.Narrow` から AI の鍵も落としたもの (`childenv.WithoutAgentKeys`、#453)、標準エラーは名前の無い一時ファイル (先頭の 1 行だけを出す)、同時に 4 個まで、止めない。unix だけ |
 | `internal/textdiff` | adapter | (#290 で足した) | clipperhouse/uax29 (書記素) | 文字 (書記素) と行の差分。頭とお尻を除いた Myers の差分と近い編集のまとめ。編集の数と歩数で打ち切る (時間では打ち切らない)。承認待ちの画面が使う。入り口から使ってよい |
 | `internal/procid` | adapter | (#372 で足した) | x/sys (macOS の `sysctl`。Linux は `/proc` を標準ライブラリで読む) | 前に見たプロセスがまだ動いているか。番号と開始時刻で見分け、ゾンビは終わったとみなす。読めないだけでは終わったとしない。`Caller` は親をたどり、シェルを飛ばして呼び出し元を探す (名前はパッケージの外へ出さない)。シグナルは送らない。`asagao agent wait --parent` が使う。macOS と Linux だけ (ほかは「分からない」と返す) |
 | `internal/termsafe` | 共通 | 同じ | なし | 端末の制御文字の除去 |
 | `internal/settings` | 共有の型 | (d4b で `internal/config` の `Config` などの型と `Default` を移した。config に別名) | なし | 設定の型と既定値。ファイルや TOML は読まない |
 | `internal/audit` | 共有の型 | (#190 で足した) | なし (標準ライブラリだけ) | 書き込みの記録 (監査ログ)。だれが書くか (`Who`) と push の中の印 (`Internal`)、1 回の呼び出しの印を ctx で運び、行を作って (文字列の上限・制御文字・秘密の置き換え) `privfile.AppendLine` で追記する。`[audit]` は組み立てが渡す関数で毎回読む |
 | `internal/privfile` | 共通 | (#164 で `cli/desk.go` の `writePrivateFile` を移した) | なし | 書き出すファイルを、0600・シンボリックリンクに書かない・入れ替えで書く。MCP の `out` は `--out-dir` のフォルダの中だけ (#163) |
-| `internal/childenv` | 共通 | (足した) | なし | 動かすコマンド (git・gh・op・open など) に渡す環境変数。asagao の秘密 (`ASANA_TOKEN`・`ASANA_CLIENT_SECRET`) を落とす。利用者のコマンド (`[agent]`・`[explain]`) には、`Narrow` でトークン・鍵・パスワード付きの URL も落とす (#445 で `agentask` から移した)。`exec.Cmd` の `Env` を決めない関数は archtest が止める |
+| `internal/childenv` | 共通 | (足した) | なし | 動かすコマンド (git・gh・op・open など) に渡す環境変数。asagao の秘密 (`ASANA_TOKEN`・`ASANA_CLIENT_SECRET`) を落とす。利用者のコマンド (`[agent]`・`[explain]`) には、`Narrow` でトークン・鍵・パスワード付きの URL も落とす (#445 で `agentask` から移した)。`[explain]` には `WithoutAgentKeys` で AI のエージェントの鍵も渡さない (#453)。`exec.Cmd` の `Env` を決めない関数は archtest が止める |
 | `internal/netlimit` | 共通 | (足した) | なし | 進みが 60 秒止まった HTTP の要求を打ち切る (`Transport`)。全体の時間の上限は無い。Asana への要求とトークンの更新が通る (`internal/auth`) |
 | `internal/xdg` | 共通 | (d3 で `internal/config` の `ConfigDir`・`DataDir`・`CacheDir` の決まりを移した) | なし | ツールのフォルダの場所 (XDG)。環境変数とホームディレクトリだけを読む |
 | `internal/testguard` | テストの支え | (#53 で足した) | なし | テストの前に HOME と XDG のフォルダを一時フォルダに向ける。テストのあるパッケージは、どれも `TestMain` から `testguard.Main` (または `Run`) を呼ぶ。import してよいのはテストのファイルだけ (archtest で確かめる) |
