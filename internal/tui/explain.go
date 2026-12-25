@@ -10,7 +10,6 @@ import (
 	"github.com/amasok/asagao/internal/app"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
 	"github.com/amasok/asagao/internal/explain"
-	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
@@ -100,10 +99,10 @@ func (m *Model) startExplain(gid string) tea.Cmd {
 	run, err := start(gid)
 	switch {
 	case errors.Is(err, explain.ErrBusy), errors.Is(err, explain.ErrBadGID): // (nothing was run)
-		m.status = one(i18n.Message(l, err))
+		m.status = one(errText(l, err))
 		return nil
 	case err != nil:
-		m.status = tExplainFailed.F(l, one(i18n.Message(l, err)))
+		m.status = tExplainFailed.F(l, one(errText(l, err)))
 		return nil
 	}
 	m.explaining++
@@ -163,7 +162,7 @@ func (msg explainDoneMsg) handle(m *Model) tea.Cmd {
 	switch {
 	case msg.res.Err != nil:
 		// (explain gives one line without terminal controls; one() again, before the screen)
-		m.status = tExplainFailed.F(l, one(i18n.Message(l, msg.res.Err)))
+		m.status = tExplainFailed.F(l, one(errText(l, msg.res.Err)))
 	case msg.slow && m.status == tExplainStill.In(l),
 		!msg.slow && m.explaining == 0 && m.status == tExplainOpening.In(l):
 		m.status = ""

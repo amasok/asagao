@@ -108,7 +108,8 @@ var busyFields = strings.Fields(`
 // what is counted, and what the program is made of.
 var viewFields = map[string]string{
 	// (status: what it says that is nowhere else is told by leftSaid, sayLeft)
-	"": `actSeq bulkDeskSkipped confirmAt copySeq ctx dark detailRatio focus ghView githubLoginSaid
+	// (explaining: the user's own command lives on when asagao ends, explain.go)
+	"": `actSeq bulkDeskSkipped confirmAt copySeq ctx dark detailRatio explaining focus ghView githubLoginSaid
 		height hideDetail hideSidebar keysTold lang listZoom mode noColor opening rowLostAt scopeCursor scopes
 		scopesSeq selectProjectAfter status width windowSeq zoom`,
 	"acts":       "asks onlyNew read rows side who",
@@ -135,7 +136,7 @@ var viewFields = map[string]string{
 	"cardFieldsState": "cardFields cardFieldsGen cardFieldsKnown cardFieldsLocal cardFieldsProject",
 	"chatList":        "all asks cursor err items nAll nTarget query target top",
 	"choosing":        "sectionProject", // (with the picker open)
-	"deps": `Accent Agent App Audit AuthScopes BackupDir CacheDir ConfigFile CopyText DeskPoll InlineImages
+	"deps": `Accent Agent App Audit AuthScopes BackupDir CacheDir ConfigFile CopyText DeskPoll Explain InlineImages
 		KeyBindings Keymap Lane Lang LastInput Now OpenLoopback OpenURL PrepareApprovalKey Remote RemoteNotice
 		RemoteSession RunEditor Searches Start SyncInterval Theme ViewImages Views WebApproval
 		WebApprovalOthersCanWrite WebCredentials WebRegistrar WebSettle`,

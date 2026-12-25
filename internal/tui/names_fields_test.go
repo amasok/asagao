@@ -179,7 +179,7 @@ var drawnNames = map[string]string{
 	"DeskActivity": "Name", "DeskAnchorRow": "Name", "DeskAnchored": "Name", "DeskDroppedField": "TaskName",
 	"DeskLinkRow": "Name SectionName", "DeskPreviewDep": "Name", "DeskPreviewTask": "Name", "DeskProjectRow": "Name",
 	"DeskSectionRow": "Name", "DeskSubtaskProject": "ProjectName TaskName", "DeskTaskRow": "Name", "Discard": "TaskName",
-	"EditOption": "Name", "EnumOptionView": "Name", "FieldOption": "FieldName", "GitHubFieldInfo": "Name",
+	"EditOption": "Name", "EnumOptionView": "Name", "ExplainDeps": "Name", "FieldOption": "FieldName", "GitHubFieldInfo": "Name",
 	"GitHubFieldValue": "Name", "GitHubItem": "Author Labels", "GitHubIterationChoice": "Title", "GitHubLinkedPull": "Title",
 	"GitHubOptionChoice": "Name", "GitHubProjectRef": "Title", "GitHubSendPreview": "ProjectTitle Title",
 	"GoalSupport": "Name", "GoalView": "Name TeamName", "GroupField": "Name", "LocalProjectRef": "Name SectionName",
