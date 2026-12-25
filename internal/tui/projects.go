@@ -217,11 +217,14 @@ func (msg projectDoneMsg) handle(m *Model) tea.Cmd {
 		switch {
 		case msg.typed == "":
 			m.status = s
-		case m.prompt.mode == promptNone && m.act == nil && m.teamsMayOpen():
-			// the name typed goes back in the input, to be sent again or changed (Issue #442)
+		case msg.notMade && m.prompt.mode == promptNone && m.act == nil && m.teamsMayOpen():
+			// the name typed goes back in the input, to be sent again or changed, under why
+			// it was not made (Issue #442)
 			m.status = s
-			return m.startNewProjectNamed(msg.local, msg.typed)
-		default: // something else is open by now: the name is told, nothing else has it
+			return m.startNewProjectNamed(msg.local, msg.typed, s)
+		default:
+			// It may have been made (asking again could make a second one), or something
+			// else is open by now: the name is told, nothing else has it.
 			m.sayLeft(tPromptNewProject.In(m.lang) + one(msg.typed) + ": " + s)
 		}
 		return nil
@@ -286,9 +289,12 @@ type projectDoneMsg struct {
 	toMyTasks     bool
 	err           error
 	// typed is the name typed for a project that could not be made (err), and local whether
-	// it was to be a local one: the input opens again with it.
-	typed string
-	local bool
+	// it was to be a local one. notMade: it was surely not made (app.ProjectNotMade; a
+	// local one never is), and the input opens again with the name. Else the name is only
+	// told: asking again for one that may be there could make a second.
+	typed   string
+	local   bool
+	notMade bool
 }
 
 // newProjectLabel is space N's label: with the desk, a new project may go there too.
@@ -343,7 +349,7 @@ func (m *Model) createProjectInTeam(name, team string) tea.Cmd {
 func createIn(ctx context.Context, l i18n.Lang, online *app.Online, name, team string) tea.Msg {
 	_, p, err := online.NewProject(ctx, name, team, false)
 	if err != nil {
-		return projectDoneMsg{err: err, typed: name}
+		return projectDoneMsg{err: err, typed: name, notMade: app.ProjectNotMade(name, err)}
 	}
 	return projectDoneMsg{status: tProjectCreated.F(l, p.Name), selectProject: p.GID}
 }
