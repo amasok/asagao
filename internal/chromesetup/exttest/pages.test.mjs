@@ -41,7 +41,8 @@ test("both languages have every text the files name, with the same placeholders"
   const named = [
     ...["panel.html", "setup.html", "options.html"].flatMap((f) => [...file(f).matchAll(/data-msg="(\w+)"/g)]),
     ...file("manifest.json").matchAll(/__MSG_(\w+)__/g),
-    ...["lib.js", "views.js", "panel.js", "pages.js", "inline.js", "inline-page.js"].flatMap((f) => [
+    ...["lib.js", "views.js", "panel.js", "pages.js", "inline.js", "inline-page.js", "compose.js"].flatMap((f) => [
+      ...file(f).matchAll(/"(compose[A-Z]\w+)"/g),
       ...file(f).matchAll(/\b(?:message|title|text|more|label|done): "(\w+)"/g),
       ...file(f).matchAll(/\bt\("(\w+)"/g),
       ...file(f).matchAll(/"(fetching|fetchTask)"/g),
@@ -64,7 +65,7 @@ test("the page says it is connected, then that asagao ended, and asks again", as
   start(document, chrome);
   await settled();
   assert.equal(document.documentElement.lang, "ja");
-  chrome.ports[0].onMessage.fire({ v: 2, id: 1, ok: true, data: { version: "1.2.3", extension: "x" } });
+  chrome.ports[0].onMessage.fire({ v: 3, id: 1, ok: true, data: { version: "1.2.3", extension: "x" } });
   await settled();
   assert.equal(status.dataset.state, "connected");
   assert.equal(status.textContent, "connected 1.2.3");
@@ -74,7 +75,7 @@ test("the page says it is connected, then that asagao ended, and asks again", as
   assert.equal(status.dataset.state, "unreachable");
   document.getElementById("again").click();
   await settled();
-  chrome.ports[1].onMessage.fire({ v: 2, id: 1, ok: false, error: { code: "protocol", supported: 3 } });
+  chrome.ports[1].onMessage.fire({ v: 3, id: 1, ok: false, error: { code: "protocol", supported: 4 } });
   await settled();
   assert.equal(status.dataset.state, "old_extension");
   document.getElementById("reload").click();
@@ -90,7 +91,7 @@ test("an earlier asking says nothing once it was asked again", async () => {
   assert.ok(chrome.ports[0].disconnected);
   await settled();
   assert.notEqual(document.getElementById("status").dataset.state, "unreachable");
-  chrome.ports[1].onMessage.fire({ v: 2, id: 1, ok: true, data: { version: "2", extension: "x" } });
+  chrome.ports[1].onMessage.fire({ v: 3, id: 1, ok: true, data: { version: "2", extension: "x" } });
   await settled();
   assert.equal(document.getElementById("status").dataset.state, "connected");
 });
@@ -155,7 +156,7 @@ const optionsPage = async (browser = fakeBrowser(), shortcut = "⌃⇧A") => {
   chrome.commands = { getAll: async () => [{ name: "_execute_action", shortcut }] };
   const opened = [];
   chrome.tabs.create = async ({ url }) => opened.push(url);
-  const document = fakeDocument(["status", "again", "reload", "badge", "inlineTask", "inlineProject", "inlineSide", "unsaved", "key", "change"]);
+  const document = fakeDocument(["status", "again", "reload", "badge", "inlineTask", "inlineEmpty", "inlineProject", "inlineSide", "unsaved", "key", "change"]);
   const by = (id) => document.getElementById(id);
   by("unsaved").hidden = true;
   start(document, chrome);
@@ -190,7 +191,7 @@ test("options.html: the number by the icon, and the keys", async () => {
   assert.equal(q.by("inlineTask").checked, false);
   assert.equal(p.browser.local.data.badge, true); // (each its own key)
   // the frames above the list of a project and in the sidebar: each its own, on unless turned off
-  for (const name of ["inlineProject", "inlineSide"]) {
+  for (const name of ["inlineEmpty", "inlineProject", "inlineSide"]) {
     assert.deepEqual([p.by(name).checked, p.by(name).disabled], [true, false], name);
     p.by(name).checked = false;
     p.by(name).change();
@@ -198,8 +199,8 @@ test("options.html: the number by the icon, and the keys", async () => {
     assert.equal(p.browser.local.data[name], false);
     assert.equal(q.by(name).checked, false, name);
   }
-  assert.deepEqual(p.browser.local.data, { badge: true, inlineTask: false, inlineProject: false, inlineSide: false });
-  assert.ok(["inlineProject", "inlineSide"].every((id) => file("options.html").includes(`<input id="${id}" type="checkbox" checked disabled />`)));
+  assert.deepEqual(p.browser.local.data, { badge: true, inlineTask: false, inlineEmpty: false, inlineProject: false, inlineSide: false });
+  assert.ok(["inlineEmpty", "inlineProject", "inlineSide"].every((id) => file("options.html").includes(`<input id="${id}" type="checkbox" checked disabled />`)));
 
   p.browser.local.fail.set = true;
   await p.tick(false);

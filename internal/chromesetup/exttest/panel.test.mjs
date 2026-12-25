@@ -82,7 +82,7 @@ const chips = (p) => p.document.body.all.filter((e) => e.className.startsWith("c
 
 test("a task: its local subtasks, conversation and pull requests", async () => {
   const p = await open();
-  for (const s of ["ログイン画面の文言を直す", "Web サイト改修 ・ この PC にだけあるもの", "1/3", "文言の一覧を作る", "AI claude", "12 分前", "「Sign in」にそろえてよいですか。", "返事は TUI で書けます", "PR #128", "文言をそろえる"]) {
+  for (const s of ["ログイン画面の文言を直す", "Web サイト改修 ・ この PC にだけあるもの", "1/3", "文言の一覧を作る", "AI claude", "12 分前", "「Sign in」にそろえてよいですか。", "ローカルに書く", "PR #128", "文言をそろえる"]) {
     assert.ok(p.main.includes(s), s);
   }
   assert.deepEqual(chips(p), ["ローカル", "ローカル", "返事待ち", "CI 失敗", "要修正", "まだ取っていません"]);
@@ -188,7 +188,7 @@ test("another page takes the place of the one before, and a late answer does not
   assert.ok(!p.main.includes("ログイン画面"), "the page before stayed");
   delete p.host.say.page;
   await p.go(PROJECT);
-  port.onMessage.fire({ v: 2, id: late.id, ok: true, data: sample("page-task-other") });
+  port.onMessage.fire({ v: 3, id: late.id, ok: true, data: sample("page-task-other") });
   await calm();
   assert.ok(p.main.includes("Web サイト改修") && !p.main.includes("手元で調べる"));
 });
@@ -399,7 +399,7 @@ test("an answer that comes after it was hidden shows nothing", async () => {
     const port = p.chrome.ports[0];
     const { id } = port.sent.at(-1);
     await p.press("隠す");
-    port.onMessage.fire({ v: 2, id, ok: true, data: sample({ hello: "hello", poll: "poll", page: "page-task" }[cmd]) });
+    port.onMessage.fire({ v: 3, id, ok: true, data: sample({ hello: "hello", poll: "poll", page: "page-task" }[cmd]) });
     await calm();
     await p.after(RETRY);
     nothingShown(p, cmd);

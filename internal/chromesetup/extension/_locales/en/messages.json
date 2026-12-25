@@ -329,7 +329,7 @@
     "message": "Nothing local yet"
   },
   "nothingTask": {
-    "message": "Add local subtasks and comments in the TUI."
+    "message": "Add local subtasks in the TUI. The conversation can also be written from “Write locally” below."
   },
   "nothingProject": {
     "message": "Place local tasks here in the TUI."
@@ -622,5 +622,86 @@
   },
   "optionsInlineSideText": {
     "message": "Lists the local projects below the projects of Asana's sidebar (only when there are some). Pressing one opens it in the panel"
+  },
+  "inlineNothing": {
+    "message": "Nothing yet"
+  },
+  "composeOpen": {
+    "message": "Write locally"
+  },
+  "composeLabel": {
+    "message": "Local comment"
+  },
+  "composeTo": {
+    "message": "To the local conversation of “$NAME$”",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "composePut": {
+    "message": "Keep locally"
+  },
+  "composePutting": {
+    "message": "Keeping…"
+  },
+  "composeCancel": {
+    "message": "Cancel"
+  },
+  "composeNotSent": {
+    "message": "Not sent to Asana"
+  },
+  "composeLeft": {
+    "message": "$N$ characters left",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "composeOver": {
+    "message": "$N$ characters too many",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "composeLimit": {
+    "message": "You wrote a lot in a short time. Please wait a little"
+  },
+  "composeFull": {
+    "message": "The local conversation is full"
+  },
+  "composeChanged": {
+    "message": "The conversation changed, so nothing was kept. Check it, and press again"
+  },
+  "composeAgent": {
+    "message": "A Chrome started by an agent cannot write. Quit Chrome and open it yourself"
+  },
+  "composeMoved": {
+    "message": "The page changed, so nothing was kept"
+  },
+  "composeUnsure": {
+    "message": "Could not check whether it was kept"
+  },
+  "composeFailed": {
+    "message": "Could not keep it"
+  },
+  "composeOutside": {
+    "message": "Scroll so that the whole box and its buttons are seen"
+  },
+  "composeCovered": {
+    "message": "Something is over the frame. You can write in the panel"
+  },
+  "composeInPanel": {
+    "message": "Write in the panel"
+  },
+  "optionsInlineEmpty": {
+    "message": "Show one line also when there is nothing local"
+  },
+  "optionsInlineEmptyText": {
+    "message": "Tasks with nothing yet have “Write locally” too. Off, only tasks with something local have the frame"
   }
 }

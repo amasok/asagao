@@ -80,8 +80,9 @@ function setup(document, chrome) {
 // SETTINGS are the settings of options.html: each a box with the id of its key in
 // storage.local, on unless that is false. "badge" is whether the icon has the number (sw.js
 // reads it), "inlineTask", "inlineProject" and "inlineSide" whether the detail of a task,
-// the page of a project and the sidebar of Asana's page have the frame (inline-worker.js).
-const SETTINGS = ["badge", "inlineTask", "inlineProject", "inlineSide"];
+// the page of a project and the sidebar of Asana's page have the frame (inline-worker.js),
+// "inlineEmpty" whether the detail of a task with nothing local has one line to write from.
+const SETTINGS = ["badge", "inlineTask", "inlineEmpty", "inlineProject", "inlineSide"];
 
 // options shows the settings and writes them, and says which keys open the panel.
 function options(document, chrome) {

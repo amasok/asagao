@@ -329,7 +329,7 @@
     "message": "ローカルのものは、まだありません"
   },
   "nothingTask": {
-    "message": "ローカルのサブタスクと会話は、TUI で足せます。"
+    "message": "ローカルのサブタスクは TUI で足せます。会話は、下の「ローカルに書く」からも書けます。"
   },
   "nothingProject": {
     "message": "ローカルのタスクは、TUI で置けます。"
@@ -622,5 +622,86 @@
   },
   "optionsInlineSideText": {
     "message": "ローカルのプロジェクトを、Asana のサイドバーのプロジェクトの下に並べます (あるときだけ)。押すと、パネルでそのプロジェクトが開きます"
+  },
+  "inlineNothing": {
+    "message": "まだ何もありません"
+  },
+  "composeOpen": {
+    "message": "ローカルに書く"
+  },
+  "composeLabel": {
+    "message": "ローカルのコメント"
+  },
+  "composeTo": {
+    "message": "「$NAME$」のローカルの会話に",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "composePut": {
+    "message": "ローカルに置く"
+  },
+  "composePutting": {
+    "message": "置いています…"
+  },
+  "composeCancel": {
+    "message": "やめる"
+  },
+  "composeNotSent": {
+    "message": "Asana には送りません"
+  },
+  "composeLeft": {
+    "message": "あと $N$ 文字",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "composeOver": {
+    "message": "$N$ 文字多すぎます",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "composeLimit": {
+    "message": "短い間にたくさん書いたので、少し待ってください"
+  },
+  "composeFull": {
+    "message": "ローカルの会話がいっぱいです"
+  },
+  "composeChanged": {
+    "message": "会話が変わったので、置いていません。確かめて、もう一度押してください"
+  },
+  "composeAgent": {
+    "message": "エージェントが起動した Chrome からは書けません。Chrome を終了して、自分で開き直してください"
+  },
+  "composeMoved": {
+    "message": "ページが変わったので、置いていません"
+  },
+  "composeUnsure": {
+    "message": "置けたか確かめられませんでした"
+  },
+  "composeFailed": {
+    "message": "置けませんでした"
+  },
+  "composeOutside": {
+    "message": "入力欄とボタンが全部見えるように、スクロールしてください"
+  },
+  "composeCovered": {
+    "message": "枠の上に何か重なっています。パネルで書けます"
+  },
+  "composeInPanel": {
+    "message": "パネルで書く"
+  },
+  "optionsInlineEmpty": {
+    "message": "ローカルのものが無いときも 1 行出す"
+  },
+  "optionsInlineEmptyText": {
+    "message": "まだ何も無いタスクにも「ローカルに書く」を出します。切ると、ローカルのものがあるタスクにだけ出ます"
   }
 }

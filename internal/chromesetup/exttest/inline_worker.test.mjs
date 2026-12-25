@@ -154,7 +154,7 @@ test("ready: only whether there is something local on the page of the tab", asyn
 test("read: the frame names no address, and gets what there is for the page of its tab", async () => {
   const w = start();
   const got = await w.send({ type: "read", at: "task", url: OTHER, gid: "1200000000000002", tabId: 9 }, frame());
-  assert.deepEqual(got, { page: sample("page-task"), tabId: 7, windowId: 3 });
+  assert.deepEqual(got, { page: sample("page-task"), tabId: 7, windowId: 3, empty: true });
   assert.deepEqual(w.asked, [`page ${TASK}`]);
   for (const at of ["later", undefined, "__proto__", "toString"]) assert.equal(await w.send({ type: "read", at }, frame()), undefined);
   w.fail = "busy";
@@ -439,7 +439,7 @@ test("each place has its own count of how often asagao is started, and its own a
   assert.deepEqual(await w.send({ type: "read", at: "project" }, projectFrame({ ...TAB, url: w.chrome.tab.url })), { busy: true, tabId: 7, windowId: 3 });
   w.chrome.tab.url = TASK;
   assert.deepEqual(await w.send({ type: "read", at: "side" }, sideFrame()), { local: sample("local"), tabId: 7, windowId: 3 });
-  assert.deepEqual(await w.send({ type: "read", at: "task" }, frame()), { page: sample("page-task"), tabId: 7, windowId: 3 });
+  assert.deepEqual(await w.send({ type: "read", at: "task" }, frame()), { page: sample("page-task"), tabId: 7, windowId: 3, empty: true });
   for (const at of ["project", "side"]) {
     await w.send({ type: "size", at, height: 120 }, frame(TAB, at));
     assert.deepEqual(w.told.at(-1), [7, { type: "size", at, height: 120 }, { frameId: 0 }]);

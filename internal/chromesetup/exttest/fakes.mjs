@@ -123,7 +123,7 @@ export function fakeChrome({ ui = "ja", messages = {}, native, host } = {}) {
             const said = host(m.cmd, m.args, port);
             if (said === undefined) return;
             const res = typeof said === "string" ? { ok: false, error: { code: said } } : { ok: true, data: said };
-            queueMicrotask(() => port.disconnected || port.onMessage.fire({ v: 2, id: m.id, ...res }));
+            queueMicrotask(() => port.disconnected || port.onMessage.fire({ v: 3, id: m.id, ...res }));
           },
           disconnect() {
             port.disconnected = true;
@@ -183,16 +183,50 @@ class Element {
     this.style = {};
     this.scrollTop = 0;
     this.on = {};
+    this.parentNode = null;
+    if (tag === "textarea") this.value = "";
+  }
+  // take is n as a child of this one, taken out of where it was.
+  take(n) {
+    if (n === null || n === undefined) throw new Error("append of nothing: it would show the word");
+    if (!(n instanceof Element)) return String(n);
+    n.remove();
+    n.parentNode = this;
+    return n;
   }
   append(...nodes) {
-    for (const n of nodes) {
-      if (n === null || n === undefined) throw new Error("append of nothing: it would show the word");
-      this.childNodes.push(n instanceof Element ? n : String(n));
-    }
+    for (const n of nodes) this.childNodes.push(this.take(n));
   }
   replaceChildren(...nodes) {
+    for (const c of this.childNodes) if (c instanceof Element) c.parentNode = null;
     this.childNodes = [];
     this.append(...nodes);
+  }
+  remove() {
+    const from = this.parentNode;
+    if (!from) return;
+    from.childNodes.splice(from.childNodes.indexOf(this), 1);
+    this.parentNode = null;
+  }
+  before(...nodes) {
+    const all = this.parentNode.childNodes;
+    for (const n of nodes) {
+      const child = this.parentNode.take(n);
+      all.splice(all.indexOf(this), 0, child);
+    }
+  }
+  after(...nodes) {
+    const all = this.parentNode.childNodes;
+    let at = this;
+    for (const n of nodes) {
+      const child = this.parentNode.take(n);
+      all.splice(all.indexOf(at) + 1, 0, child);
+      at = child;
+    }
+  }
+  // fire is something done to the element: by the user, unless the event says otherwise.
+  fire(name, event = {}) {
+    return this.on[name]?.({ isTrusted: true, preventDefault() {}, ...event });
   }
   setAttribute(k, v) {
     this.attributes[k] = v;
@@ -209,6 +243,14 @@ class Element {
   }
   set textContent(s) {
     this.childNodes = [String(s)];
+  }
+  // shown tells whether neither it nor what it is in is hidden.
+  get shown() {
+    return !this.hidden && (this.parentNode?.shown ?? true);
+  }
+  // seen is the text of what is shown in it.
+  get seen() {
+    return this.hidden ? "" : this.childNodes.map((n) => (typeof n === "string" ? n : n.seen)).join("");
   }
   // all are the elements in this one, itself not included.
   get all() {
@@ -242,7 +284,7 @@ export function panelDocument() {
       on.visibilitychange();
     },
     // button is the one whose text has s.
-    button: (s) => body.querySelectorAll("button").find((b) => !b.hidden && b.textContent.includes(s)),
+    button: (s) => body.querySelectorAll("button").find((b) => b.shown && b.textContent.includes(s)),
   };
   document.defaultView = { navigator: { clipboard: { writeText: async (s) => document.copied.push(s) } } };
   return document;
@@ -251,15 +293,26 @@ export function panelDocument() {
 // frameDocument is the document of inline.html, with its window: a frame right in a page of
 // Asana, unless above (the origins of what it is in) or top says otherwise. resize is what
 // the browser does when what is in main got that high.
-export function frameDocument({ hash = "#task", above = ["https://app.asana.com"], top = {} } = {}) {
+export function frameDocument({ hash = "#task", above = ["https://app.asana.com"], top = {}, platform = "MacIntel" } = {}) {
   const body = new Element("body");
   const main = new Element("main");
   body.append(main);
   const on = {};
   const observed = [];
+  const watched = []; // the IntersectionObservers: { f, options, of }
   const window = {
     top,
     location: { hash, ancestorOrigins: above },
+    navigator: { platform },
+    IntersectionObserver: class {
+      constructor(f, options) {
+        Object.assign(this, { f, options });
+        watched.push(this);
+      }
+      observe(of) {
+        this.of = of;
+      }
+    },
     ResizeObserver: class {
       constructor(f) {
         this.f = f;
@@ -289,7 +342,13 @@ export function frameDocument({ hash = "#task", above = ["https://app.asana.com"
       main.getBoundingClientRect = () => ({ height });
       for (const f of observed) f([]);
     },
-    button: (s) => body.querySelectorAll("button").find((b) => !b.hidden && b.textContent.includes(s)),
+    watched,
+    // sees is what the browser tells of what is watched: how much of it is in the window
+    // (ratio), and whether nothing is over it (visible).
+    sees(ratio, visible) {
+      for (const w of watched) w.f([{ intersectionRatio: ratio, isVisible: visible }]);
+    },
+    button: (s) => body.querySelectorAll("button").find((b) => b.shown && b.textContent.includes(s)),
   };
   return document;
 }
@@ -330,6 +389,27 @@ export function fakeWorker(chrome) {
 
 // settled lets what was resolved run on.
 export const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+// fakeTalk is the conversation of one task as asagao keeps it, for add_comment: add writes
+// text when mine is how it stands, says nothing more when the comment after mine.last is
+// that text already (it was written before), and else throws comment_changed
+// (internal/cli/chrome_comment.go).
+export function fakeTalk() {
+  const talk = { comments: [] };
+  talk.mine = () => ({ count: talk.comments.length, last: talk.comments.at(-1)?.gid ?? "" });
+  talk.add = ({ text, mine }) => {
+    const now = talk.mine();
+    if (mine.count === now.count && mine.last === now.last) {
+      talk.comments.push({ gid: `desk:${String(talk.comments.length + 1).padStart(16, "0")}`, text });
+      return;
+    }
+    const at = mine.last === "" ? -1 : talk.comments.findIndex((c) => c.gid === mine.last);
+    const known = mine.last === "" || at >= 0;
+    if (known && talk.comments.length > at + 1 && talk.comments.at(-1).text === text) return;
+    throw Object.assign(new Error("comment_changed"), { code: "comment_changed" });
+  };
+  return talk;
+}
 
 // sample is the data of an answer of the host, as its Go tests wrote it.
 export const sample = (name) =>

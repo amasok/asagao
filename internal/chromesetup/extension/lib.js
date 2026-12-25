@@ -170,6 +170,14 @@ const pull = (p) => ({
   ciFailed: p.ci_failed === true,
 });
 
+// checkMine is how many comments of the extension a task has, and the gid of the last of
+// them, as "page" gives it and add_comment takes it back; null when it is not that.
+export function checkMine(m) {
+  if (m === null || typeof m !== "object" || !Number.isSafeInteger(m.count) || m.count < 0) return null;
+  if (m.count === 0 ? m.last !== "" : !isLocal(m.last)) return null;
+  return { count: m.count, last: m.last };
+}
+
 function asanaTask(t) {
   const subtasks = list(t.subtasks, taskRow);
   const comments = list(t.comments, comment);
@@ -188,6 +196,7 @@ function asanaTask(t) {
     awaiting: t.awaiting === true,
     pulls,
     pullsTotal: Math.max(count(t.pulls_total), pulls.length),
+    mine: checkMine(t.mine),
   };
 }
 

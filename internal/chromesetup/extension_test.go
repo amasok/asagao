@@ -148,7 +148,7 @@ func TestContentScriptStaysApart(t *testing.T) {
 // extension that is nobody's in formerFiles.
 func TestBundle(t *testing.T) {
 	b := theBundle()
-	for _, want := range []string{"manifest.json", "sw.js", "host.js", "panel.html", "setup.html", "inline.js", "inline.html", "inline-page.js", "inline-worker.js", "inline.css", "_locales/ja/messages.json", "_locales/en/messages.json", "icons/128.png"} {
+	for _, want := range []string{"manifest.json", "sw.js", "host.js", "panel.html", "setup.html", "inline.js", "inline.html", "inline-page.js", "inline-worker.js", "inline.css", "compose.js", "_locales/ja/messages.json", "_locales/en/messages.json", "icons/128.png"} {
 		if !slices.Contains(b.names, want) {
 			t.Errorf("no %s", want)
 		}

@@ -26,9 +26,15 @@ async function open(options = {}) {
   const { ui = "ja", frame = {}, browser = fakeBrowser() } = options;
   const chrome = browser.open({ ui, messages: realTexts(ui) });
   chrome.tab = { id: 7, windowId: 3, url: TASK };
-  const worker = { say: "say" in options ? options.say : { page: sample("page-task") }, reads: [], sizes: [], other: [] };
+  const worker = { say: "say" in options ? options.say : { page: sample("page-task") }, reads: [], sizes: [], other: [], adds: [] };
+  worker.add = async (m) => {
+    worker.adds.push(m);
+    return typeof options.add === "function" ? options.add(m, worker.adds.length) : (options.add ?? { ok: true });
+  };
   chrome.runtime.sendMessage = async (m) => {
     if (m.type === "size") return void worker.sizes.push(m);
+    if (m.type === "build") return "build" in options ? options.build : "dev";
+    if (m.type === "add") return worker.add(m);
     if (m.type !== "read") return void worker.other.push(m);
     worker.reads.push(m);
     const got = typeof worker.say === "function" ? await worker.say(m) : worker.say;
@@ -77,7 +83,7 @@ test("it shows the local subtasks and the last of the conversation, and asks wit
   assert.equal(section.attributes["aria-label"], "asagao のローカルの欄");
   assert.equal(p.document.querySelectorAll("h2")[0].textContent, "ローカル");
   // the subtasks not done first, each with whose it is; the conversation with the oldest first
-  const order = ["自分だけに見えます", "パネルで全部見る", "英語の画面の文字数を測る", "AI", "レビューで見せる画面を撮る", "あなた", "文言の一覧を作る", "一覧ができたら教えてください。", "AI claude", "返事待ち", "「Sign in」にそろえてよいですか。", "返事は TUI で書けます", "結び付けた PR $N$ 件 2", "パネルで見る"]; // (the stand-in puts the number after the text)
+  const order = ["自分だけに見えます", "パネルで全部見る", "英語の画面の文字数を測る", "AI", "レビューで見せる画面を撮る", "あなた", "文言の一覧を作る", "一覧ができたら教えてください。", "AI claude", "返事待ち", "「Sign in」にそろえてよいですか。", "ローカルに書く", "結び付けた PR $N$ 件 2", "パネルで見る"]; // (the stand-in puts the number after the text)
   let at = 0;
   for (const s of order) {
     const found = p.text.indexOf(s, at);
@@ -280,6 +286,7 @@ test("hidden: what is shown goes at once, also what is on its way", async () => 
 test("it reads again when a panel says something changed, each minute, and when it is seen again; the same is not drawn anew", async () => {
   const p = await open();
   const drawn = p.document.querySelectorAll("section")[0];
+  const list = p.document.querySelectorAll("ul")[0];
   await p.chrome.storage.session.set({ rev: "2" });
   await calm();
   assert.equal(p.worker.reads.length, 2);
@@ -304,7 +311,8 @@ test("it reads again when a panel says something changed, each minute, and when 
   await calm();
   assert.equal(p.worker.reads.length, 4);
   assert.ok(p.text.includes("直しました。"));
-  assert.notEqual(p.document.querySelectorAll("section")[0], drawn);
+  // (the frame of the box to write in stays; what is in it but the box is made anew)
+  assert.notEqual(p.document.querySelectorAll("ul")[0], list);
 });
 
 test("a press opens the panel of its window, and leaves where to go: the kind and a local gid, no name", async () => {
@@ -348,7 +356,7 @@ test("names and texts of any kind stay texts", async () => {
     page.task.pulls = [{ repo: s, number: 1, url: s, title: s, status: s }];
     const p = await open({ say: { page } });
     const tags = new Set(p.document.main.all.map((e) => e.tagName));
-    for (const tag of tags) assert.ok(["section", "div", "svg", "path", "h2", "span", "button", "ul", "li", "b", "time", "p"].includes(tag), `${tag} for ${s}`);
+    for (const tag of tags) assert.ok(["section", "div", "svg", "path", "h2", "span", "button", "ul", "li", "b", "time", "p", "textarea"].includes(tag), `${tag} for ${s}`);
     assert.ok(p.text.includes(s), s);
     for (const e of p.document.main.all) {
       for (const [k, v] of Object.entries(e.attributes)) assert.ok(!String(v).includes(s) || k === "datetime", `${k} of ${e.tagName}`);

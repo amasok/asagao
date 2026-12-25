@@ -108,6 +108,7 @@ test("an answer of any form is made into texts and lists, or is none", () => {
     awaiting: false,
     pulls: [{ repo: "", number: 0, url: null, title: "", status: "", ciFailed: false }],
     pullsTotal: 1,
+    mine: null,
   });
 });
 

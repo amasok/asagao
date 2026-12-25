@@ -24,6 +24,7 @@ async function open({ say = { page: sample("page-task") }, frame = {} } = {}) {
   const worker = { say, reads: 0, sizes: [] };
   chrome.runtime.sendMessage = async (m) => {
     if (m.type === "size") return void worker.sizes.push(m.height);
+    if (m.type === "build") return "dev";
     worker.reads++;
     return worker.say && typeof worker.say === "object" ? { tabId: 7, windowId: 3, ...worker.say } : worker.say;
   };
