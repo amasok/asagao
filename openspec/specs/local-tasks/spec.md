@@ -66,7 +66,7 @@ GitHub に送ることは github-write、上げる確認で語を知らせるこ
 - **THEN** 「メモ」に作られ、新しい「作業メモ」はできない
 
 ### Requirement: 書いた入り口と時刻を残す
-ローカルへの書き込みは、同じトランザクションで `changed_at`・`changed_by` (`tui`・`cli`・`cli:agent`・`mcp:<クライアント名>`)・活動の記録 (`desk_activity`、新しい 500 件)・変更の番号 (`desk_meta.rev`) を更新する (MUST)。作成では `created_at`・`created_by` も書く。CLI は `ASAGAO_ACTOR=agent` かエージェントの中で動いている印があれば `cli:agent` にする。付け替えとローカルに戻す処理でも記録と番号を更新する。
+ローカルへの書き込みは、同じトランザクションで `changed_at`・`changed_by` (`tui`・`cli`・`cli:agent`・`mcp:<クライアント名>`・Chrome の拡張は `chrome`)・活動の記録 (`desk_activity`、新しい 500 件)・変更の番号 (`desk_meta.rev`) を更新する (MUST)。作成では `created_at`・`created_by` も書く。CLI は `ASAGAO_ACTOR=agent` かエージェントの中で動いている印があれば `cli:agent` にする。付け替えとローカルに戻す処理でも記録と番号を更新する。
 根拠: 実装で書く
 
 #### Scenario: MCP から完了にする
@@ -366,8 +366,8 @@ Asana に置いたローカルのもの (プロジェクトのローカルのタ
 - **THEN** 前のローカルの値が元のとおりに出る
 
 ### Requirement: 書き手と直す権利
-ローカルのものの書き手は入り口が決め (TUI は `tui`、CLI は `cli` か `cli:agent`、MCP は `mcp:<clientInfo の名前>`)、引数では変えられない (MUST)。書き手の名前は改行・`│`・制御文字を除いて 1 行にする。画面で「あなた」と出るのは `tui` だけ。会話の発言とローカルのタスクのコメントを直せるのは書いた本人 (`created_by` と同じ書き手) だけで、消せるのは書いた本人と `tui`。dry run と確認札を付けた書き込みも、同じ理由で断る。画面と CLI のテキストの出力は、発言の本文の行の頭に `│` を付け、見出し (書き手・時刻) の行と分ける。
-根拠: 実装で書く (design.md 6 章)、ローカルのタスクのコメントは Issue #324 (desk-comment-author の design.md 2 章)
+ローカルのものの書き手は入り口が決め (TUI は `tui`、CLI は `cli` か `cli:agent`、MCP は `mcp:<clientInfo の名前>`、Chrome の拡張は `chrome`)、引数では変えられない (MUST)。書き手の名前は改行・`│`・制御文字を除いて 1 行にする。画面で「あなた」と出るのは `tui` だけ。会話の発言とローカルのタスクのコメントを直せるのは書いた本人 (`created_by` と同じ書き手) だけで、消せるのは書いた本人と `tui`。dry run と確認札を付けた書き込みも、同じ理由で断る。画面と CLI のテキストの出力は、発言の本文の行の頭に `│` を付け、見出し (書き手・時刻) の行と分ける。
+根拠: 実装で書く (design.md 6 章)、Issue #436 (chrome-inline design-write.md 5 章)、ローカルのタスクのコメントは Issue #324 (desk-comment-author の design.md 2 章)
 
 #### Scenario: MCP のクライアントが tui と名乗る
 - **WHEN** clientInfo の名前が `tui` の MCP クライアントが会話に書く
@@ -388,6 +388,10 @@ Asana に置いたローカルのもの (プロジェクトのローカルのタ
 #### Scenario: ほかの書き手が承認のコメントを書き換える
 - **WHEN** ローカルのタスクに TUI で書いた「承認します」を、`mcp:claude-code` が `update_comment` で直す (`dry_run` でも)
 - **THEN** 書き手が違うと断り、本文も `local activity` の行も変わらず、確認札も返らない
+
+#### Scenario: Chrome から書いた発言
+- **WHEN** Chrome の拡張からタスクの会話に書き、TUI でその発言を選ぶ
+- **THEN** 書き手は「Chrome」と出て、消せるが直せない。人の発言として数え、返事待ちは外れる
 
 ### Requirement: Asana に置いたローカルのものの大きさの上限
 発言は 1 つ 65,000 文字、1 つの付け先の発言は 500 件、すべての付け先の発言の合計は 20,000 件、1 つの付け先のローカルのサブタスク (直下) は 200 件、1 つのプロジェクトのローカルのタスクは 1,000 件までとし、超える書き込みと戻すは何も書かずに断る (MUST)。件数は store が書くトランザクションの中で数え、同時に書いても超えない。MCP の `get_task` は発言を新しい 10 件、1 件 2,000 文字まで返し、切ったら `truncated` を付ける。`get_local_thread` は 1 回で 50 件・本文の合計 200,000 文字まで返す。

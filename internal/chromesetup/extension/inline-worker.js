@@ -2,7 +2,10 @@
 // decides what is read: the frames (inline.html) ask for "what belongs to this frame", and
 // the address is the one of the tab the message came from. The content script (inline.js) is
 // told only where a frame may be, whether there is something to show there, and how high it
-// is: no name, no text, no time, not why something failed, not whether it is hidden.
+// is: no name, no text, no time, not why something failed, not whether it is hidden. Only
+// when the user chose the marks of the rows of a list (MARKS, off at first), it is given the
+// numbers of the tasks of the project in front that have something local on them, and how
+// much each ("marks"): those are written into Asana's page.
 
 import { sender, sendable } from "./compose.js";
 import { onHidden, readHidden } from "./hidden.js";
@@ -18,6 +21,11 @@ export const PLACES = { task: "inlineTask", project: "inlineProject", side: "inl
 // show one line, with "write here": on unless it is false.
 export const EMPTY = "inlineEmpty";
 
+// MARKS is the setting (storage.local) that has the rows of a list show how much is local
+// on their task: off unless it is true, since the count is written into Asana's own page.
+export const MARKS = "inlineMarks";
+export const MAX_MARKS = 100; // the tasks of one project the content script is given, at most
+
 // ASKED is what asagao is asked for each place, about the address of the tab: the task of
 // the address; the project of the address, also when a task is open before its list (so
 // that the frame above the list stays as it is); what is local, whatever the address.
@@ -25,12 +33,18 @@ const ASKED = {
   task: (url) => ["page", { url }],
   project: (url) => ["page", { url, of: "project" }],
   side: () => ["local"],
+  marks: (url) => ["page", { url, of: "project" }], // (the marks of the rows of its list)
 };
 
 // about is what the answer for a place of a tab at the address url holds for: the address
 // (pageURL), but for the sidebar, which has the same on every page of Asana. null when the
 // address is none of Asana's.
 const about = (at, url) => (pageURL(url) === null ? null : at === "side" ? "" : pageURL(url));
+
+// listOf is what the marks of the rows of a list hold for: the project the address url of
+// a tab names, whatever of it is open (its list, or a task before the list). null when it
+// is none of Asana's, or names no project: there is nothing to mark then.
+const listOf = (url) => /^(https:\/\/app\.asana\.com\/(?:[^/]+\/)*?project\/[0-9]+)(?:\/|$)/.exec(pageURL(url) ?? "")?.[1] ?? null;
 
 export const PER_MINUTE = 60; // asagao is started that often for one place, at most
 export const KEEP = 3000; // what was read for "ready" is that long the answer to the frame's first "read"
@@ -68,6 +82,18 @@ export function has(at, data, empty = false) {
   return subtasksTotal > 0 || commentsTotal > 0 || pullsTotal > 0 || (empty && kept && mine !== null);
 }
 
+// marksOf are the marks of the rows of a list, of data, asagao's answer about the project:
+// the number of each task something local is on, with how many incomplete local subtasks
+// and comments it has. No name, no text, not whether a reply is awaited.
+export function marksOf(data) {
+  const page = checkPage(data);
+  if (page?.kind !== "project") return [];
+  return page.project.anchored
+    .map((a) => [a.gid, Math.max(a.subtasks - a.subtasksDone, 0) + a.comments])
+    .filter(([gid, n]) => /^[0-9]{1,32}$/.test(gid) && n > 0)
+    .slice(0, MAX_MARKS);
+}
+
 // serve answers the content scripts and the frames. ask(cmd, args) asks asagao once. What it
 // counts is in variables: when Chrome stops the service worker, the counting begins anew.
 // wrote is called when a frame wrote a comment.
@@ -96,6 +122,17 @@ export function serve(chrome, ask, wrote = () => {}) {
     }
   }
 
+  // marking is whether the rows of a list may have marks: the setting MARKS, and not while
+  // hidden. When that cannot be read, they may not.
+  async function marking() {
+    try {
+      if (await readHidden(chrome)) return false;
+      return (await chrome.storage.local.get(MARKS))[MARKS] === true;
+    } catch {
+      return false;
+    }
+  }
+
   function allowed(at) {
     const now = Date.now();
     const times = (starts.get(at) ?? []).filter((t) => Math.abs(now - t) < 60_000); // (a clock set back does not keep it shut)
@@ -108,7 +145,7 @@ export function serve(chrome, ask, wrote = () => {}) {
   // read asks asagao about url for one place of one tab: { data }, { busy } when it was
   // asked too often, or { error } with the kind of the failure. It does not throw.
   async function read(at, url) {
-    if (!allowed(at)) return { busy: true };
+    if (url === null || !allowed(at)) return { busy: true };
     try {
       return { data: await ask(...ASKED[at](url)) };
     } catch (e) {
@@ -118,14 +155,16 @@ export function serve(chrome, ask, wrote = () => {}) {
 
   // pageOf is what asagao has about url, for one place of one tab. Those who ask about the
   // same address while it is read share one answer. One is read at a time: while it is, only
-  // the last other address waits, and those before it get MOVED.
-  function pageOf(tab, at, url) {
+  // the last other address waits, and those before it get MOVED. asked is the address
+  // asagao is given, where the answer holds for more than that one (the marks: for all of
+  // a project).
+  function pageOf(tab, at, url, asked = url) {
     const slot = slotOf(tab, at);
     if (slot.running && slot.url === url) return slot.running;
-    if (!slot.running) return run(slot, at, url);
+    if (!slot.running) return run(slot, at, url, asked);
     if (slot.waiting?.url === url) return slot.waiting.answer;
     slot.waiting?.give(MOVED);
-    const waiting = { url };
+    const waiting = { url, asked };
     waiting.answer = new Promise((resolve) => (waiting.give = resolve));
     slot.waiting = waiting;
     return waiting.answer;
@@ -147,16 +186,16 @@ export function serve(chrome, ask, wrote = () => {}) {
     return k && k.url === url && Math.abs(Date.now() - k.at) < KEEP ? k.got : null;
   }
 
-  function run(slot, at, url) {
+  function run(slot, at, url, asked = url) {
     slot.url = url;
     slot.kept = null;
-    const running = read(at, url);
+    const running = read(at, asked);
     slot.running = running;
     running.then((got) => {
       slot.running = null;
       const next = slot.waiting;
       slot.waiting = null;
-      if (next) run(slot, at, next.url).then(next.give);
+      if (next) run(slot, at, next.url, next.asked).then(next.give);
     });
     return running;
   }
@@ -175,7 +214,23 @@ export function serve(chrome, ask, wrote = () => {}) {
     script: {
       // inline: where a frame may be.
       async inline() {
-        return { show: await shown() };
+        return { show: await shown(), marks: await marking() };
+      },
+      // marks: how much is local on the tasks of the project of the tab's page, for the rows
+      // of its list. Without the setting asagao is not asked, and nothing is said; nor is
+      // why there is nothing. The answer is the project's: it holds while the tab stays
+      // in that project, whichever task is opened meanwhile.
+      async marks(_m, sender) {
+        const list = listOf(sender.tab.url);
+        if (list === null || !(await marking())) return {};
+        const got = await pageOf(sender.tab.id, "marks", list, pageURL(sender.tab.url));
+        if (got === MOVED || got.data === undefined || !(await marking())) return {};
+        try {
+          if (listOf((await chrome.tabs.get(sender.tab.id)).url) !== list) return {};
+        } catch {
+          return {};
+        }
+        return { marks: marksOf(got.data) };
       },
       // ready: whether there is something to show at the place, on the page of the tab.
       async ready(m, sender) {
@@ -243,23 +298,24 @@ export function serve(chrome, ask, wrote = () => {}) {
   });
 
   // tell says to the content scripts of the open pages of Asana where a frame may be: they
-  // take away the others, and ask anew whether there is something to show. Only to the page
-  // itself (frame 0): else the frames in it would hear it too.
-  async function tell(show) {
+  // take away the others, and ask anew whether there is something to show; and whether the
+  // rows of a list may have marks. Only to the page itself (frame 0): else the frames in it
+  // would hear it too.
+  async function tell(hidden = false) {
     try {
-      const at = show ?? (await shown());
+      const say = { type: "inline", show: hidden ? [] : await shown(), marks: hidden ? false : await marking() };
       const tabs = await chrome.tabs.query({ url: `${ASANA}/*` });
-      for (const tab of tabs) chrome.tabs.sendMessage(tab.id, { type: "inline", show: at }, { frameId: 0 }).catch(() => {}); // (no script there)
+      for (const tab of tabs) chrome.tabs.sendMessage(tab.id, say, { frameId: 0 }).catch(() => {}); // (no script there)
     } catch {
       // (the frames clear themselves too)
     }
   }
 
   // Hidden: the frames are taken out of the pages, whatever the storage says by now.
-  onHidden(chrome, (hidden) => tell(hidden ? [] : undefined));
+  onHidden(chrome, (hidden) => tell(hidden));
   chrome.storage.onChanged.addListener((changes, area) => {
     // a setting changed, or (a panel says) something local did
-    if (area === "local" ? [...Object.values(PLACES), EMPTY].some((k) => changes[k]) : area === "session" && changes.rev) tell();
+    if (area === "local" ? [...Object.values(PLACES), EMPTY, MARKS].some((k) => changes[k]) : area === "session" && changes.rev) tell();
   });
   chrome.tabs.onRemoved.addListener((tab) => {
     for (const key of [...slots.keys()]) if (key.startsWith(`${tab} `)) slots.delete(key);

@@ -96,6 +96,17 @@ When you open the detail of a task in Asana, a "Local" section shows between the
 - Pressing a project opens the panel's "Local" with that project chosen. Asana's page does not move.
 - While the sidebar is folded and narrow, the section does not show.
 
+**The counts in the lists** show only when "Show counts in the lists" is turned on in the [settings](#settings) (off by default). In the list view of a project, the row of a task with something local on it has the count after the name.
+
+```
+│ ○ Fix the wording of the login screen   ⌂ 4      Hanako Sato   Today │
+```
+
+- The number is the incomplete local subtasks plus the comments of the local conversation (up to `99+`). Pointing at the mark says "4 local". Pressing the mark does what pressing the row does.
+- **This count is written directly into Asana's page, not in a frame.** Asana's side can see it, which is why it is off by default. Only the number is written: no name and no text.
+- At most 100 tasks of one project. It shows in the list view of a project only, not in the board, the calendar, "My tasks" and so on. When Asana's screen was built differently and the rows cannot be told, nothing is shown (the panel does not say so).
+- The numbers are read again when you move to another project, when the panel notices that something local changed, and when the screen changes after about a minute. Opening a task within the same project does not read them again.
+
 What is in either section is in a frame of the extension, which Asana's page cannot read. When no place is found for one (Asana's screen was built differently), nothing is put in the page. When it could not be put in the list or the board of a project, the panel says so.
 
 When it does not show:
@@ -184,6 +195,7 @@ Open them from asagao's "Details" in `chrome://extensions`, "Extension options" 
 - **Show how much awaits you by the icon**: on by default. asagao is called once a minute to keep it right while the panel is closed. When off, the number goes, and asagao is not called while the panel is closed. The number in the panel stays.
 - **Show in the detail of a task**, **Show in the page of a project**, **Show in the sidebar** ("Inside Asana's pages"): each on by default, and turned off by itself. When off, nothing is put at that place [inside Asana's page](#inside-asanas-page). It goes from the open pages at once.
 - **Show one line also when there is nothing local** (under "Show in the detail of a task"): on by default. The detail of a task with nothing local yet also has the one line with ["Write locally"](#writing-in-the-local-conversation). When off, only tasks with something local have the section (you can still write from the panel).
+- **Show counts in the lists** ("Inside Asana's pages"): **off** by default. When on, the rows of the list of a project show [how much is local](#inside-asanas-page) on their task. The count is written directly into Asana's page, so Asana's side can see it. No name and no text is shown. When turned off, it goes from the open pages at once.
 - **The shortcut**: the key it has now, and a button that opens Chrome's settings.
 
 ## Update
@@ -218,9 +230,10 @@ When `XDG_DATA_HOME` is not what it was for the install, the earlier folder is n
 - **The extension sends nothing anywhere.** It keeps in Chrome only whether it is hidden, the settings (whether to show the number, where to show inside Asana's pages, whether the section of a project is folded), and the marks of the answers read; and, until Chrome is closed, the counts, the number, outcome and time of what you asked, the number of each tab where the section could be put and the name of the place, a number that says something local changed, and where the panel is to go when you press in the section (the window's number, the time, the number of the local task or project). It keeps no task names or conversations. The one exception is [what you have written so far](#writing-in-the-local-conversation) (only in memory until Chrome is closed, the newest 5, for an hour at most; Asana's page and the extension's script inside the page cannot read it, and "Hide" removes it).
 - **It can write two things only.** "Get this task" (reads one task from Asana and puts it on this computer), and ["Write locally"](#writing-in-the-local-conversation) (adds one comment to the local conversation of the Asana task that is open). Apart from these, it changes neither the local data nor Asana, and asks nothing of Asana or GitHub.
 - **"Write locally" sends nothing to Asana.** A comment added that way does not stand for an approval to send either: sending to Asana and approving still take the TUI or [asagao web](web.md). The text written is only what you typed in the box; Asana's page cannot pass a text in. It is written only when the task of the tab's URL and the task the section showed are the same.
-- **All it puts in Asana's page is an empty frame.** What is local (names, texts, who wrote them, times) shows only in pages of the extension (in the frame and in the panel). The frame is a page of the extension that runs in another process: the scripts of Asana's page cannot read into it. The extension's own script in the page is given nothing of it either, only "where a frame may be", "whether there is something to show" and "how high". What is shown is decided by the extension from the tab's URL, not by what the page says.
+- **All it puts in Asana's page is an empty frame (but for the counts in the lists, when you chose them in the settings).** What is local (names, texts, who wrote them, times) shows only in pages of the extension (in the frame and in the panel). The frame is a page of the extension that runs in another process: the scripts of Asana's page cannot read into it. The extension's own script in the page is given nothing of it either, only "where a frame may be", "whether there is something to show" and "how high". What is shown is decided by the extension from the tab's URL, not by what the page says.
   - What Asana's page can see: **that the frame is there, where, and how high** (which tells whether there is something local, and roughly how much; the height stops at 640px and the counts and lines are cut, so nothing finer), and that you pressed in it. Turn it off in the [settings](#settings) if you mind.
   - The frame can only be put in pages of `app.asana.com`; no other site can load it.
+  - Only when "Show counts in the lists" is on, the extension's own script in the page is given the numbers of the tasks of the open project that have something local on them, and how much each, and writes the count into the row. **Asana's page can then see which task has how much that is local.** Names, texts and whether a reply is awaited are not given. It is off by default, and nothing is given while hidden.
 
 What it cannot guard against:
 

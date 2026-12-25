@@ -122,7 +122,11 @@ func TestExtensionHasNothingForbidden(t *testing.T) {
 // inPage is what the content script (inline.js) does not use: it runs in Asana's pages, has
 // nothing of what asagao has, and only talks with the service worker (design.md 3.5). A
 // message to the window would reach Asana's own scripts.
-var inPage = regexp.MustCompile(`chrome\s*\.\s*(?:storage|tabs|sidePanel|windows|scripting|alarms|action)\b|connectNative|sendNativeMessage|postMessage|\bimport\b|\bexport\b|localStorage|sessionStorage|indexedDB|document\s*\.\s*cookie|textContent|innerText`)
+var inPage = regexp.MustCompile(`chrome\s*\.\s*(?:storage|tabs|sidePanel|windows|scripting|alarms|action)\b|connectNative|sendNativeMessage|postMessage|\bimport\b|\bexport\b|localStorage|sessionStorage|indexedDB|document\s*\.\s*cookie|textContent|innerText|innerHTML|outerHTML|insertAdjacentHTML|insertAdjacentText|createTextNode|document\s*\.\s*write|\bprepend\b|\bnodeValue\b`)
+
+// markText is the one text inline.js writes into Asana's page: the count of the mark of a
+// row, which it makes from a number itself (ADR 0015, 7). Nothing else is appended.
+const markText = "span.append(`\\u2302 ${n > 99 ? \"99+\" : n}`);"
 
 func TestContentScriptStaysApart(t *testing.T) {
 	b, err := fs.ReadFile(Extension(), "inline.js")
@@ -132,10 +136,13 @@ func TestContentScriptStaysApart(t *testing.T) {
 	if m := inPage.FindString(string(b)); m != "" {
 		t.Errorf("inline.js has %q", m)
 	}
-	for _, s := range []string{"chrome.storage.local.get(k)", "chrome . tabs.query({})", "chrome.runtime.connectNative(h)", "window.postMessage(m)", "import x from 'y'", "e.textContent = name"} {
+	for _, s := range []string{"chrome.storage.local.get(k)", "chrome . tabs.query({})", "chrome.runtime.connectNative(h)", "window.postMessage(m)", "import x from 'y'", "e.textContent = name", "e.innerHTML = name", "e.insertAdjacentHTML('beforeend', name)", "document.createTextNode(name)", "e.prepend(name)"} {
 		if !inPage.MatchString(s) {
 			t.Errorf("%q is let through", s)
 		}
+	}
+	if strings.Count(string(b), "append(") != 1 || !strings.Contains(string(b), markText) {
+		t.Errorf("inline.js appends something else than the count of a mark (%d times)", strings.Count(string(b), "append("))
 	}
 	// it is the only script of the manifest, and the page of the frame brings its own
 	html, err := fs.ReadFile(Extension(), "inline.html")

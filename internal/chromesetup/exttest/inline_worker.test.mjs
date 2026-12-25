@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
 
-import { KEEP, MAX_HEIGHT, PER_MINUTE, from, serve } from "../extension/inline-worker.js";
+import { KEEP, MAX_HEIGHT, MAX_MARKS, PER_MINUTE, from, marksOf, serve } from "../extension/inline-worker.js";
 import { ID, OWN, fakeBrowser, fakeChrome, sample, settled } from "./fakes.mjs";
 
 const TASK = "https://app.asana.com/1/1/project/9/task/1200000000000001";
@@ -115,25 +115,25 @@ test("nobody is answered, and each is answered only what it may ask", async () =
 test("the content script learns where a frame may be: nowhere while hidden, or with the setting off, or when that is not known", async () => {
   const w = start();
   const { local, session } = w.chrome.storage;
-  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: ["task", "project", "side"] });
+  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: ["task", "project", "side"], marks: false });
   await local.set({ inlineTask: false });
-  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: ["project", "side"] });
+  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: ["project", "side"], marks: false });
   await local.set({ inlineProject: false, inlineSide: false });
-  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: [] });
+  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: [], marks: false });
   await local.set({ inlineSide: true });
-  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: ["side"] });
+  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: ["side"], marks: false });
   assert.deepEqual(await w.send({ type: "ready", at: "project" }, script()), { put: false });
   assert.deepEqual(await w.send({ type: "read", at: "project" }, frame(TAB, "project")), { off: true, tabId: 7, windowId: 3 });
   assert.deepEqual(w.asked, []);
   await local.set({ inlineTask: true, inlineProject: true, hidden: true });
-  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: [] });
+  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: [], marks: false });
   await local.set({ hidden: false });
   await session.set({ hidden: true }); // (hidden by a panel that could not write it)
-  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: [] });
+  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: [], marks: false });
   await session.remove("hidden");
-  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: ["task", "project", "side"] });
+  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: ["task", "project", "side"], marks: false });
   local.fail.get = true;
-  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: [] });
+  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: [], marks: false });
   assert.deepEqual(await w.send({ type: "ready", at: "task" }, script()), { put: false });
   assert.deepEqual(await w.send({ type: "read", at: "task" }, frame()), { off: true, tabId: 7, windowId: 3 });
   assert.deepEqual(w.asked, []);
@@ -288,10 +288,10 @@ test("hidden, shown again, a setting changed, something local changed: the pages
     return w.told.splice(0);
   };
   await local.set({ hidden: true });
-  assert.deepEqual(await told(), [7, 8].map((id) => [id, { type: "inline", show: [] }, { frameId: 0 }]));
+  assert.deepEqual(await told(), [7, 8].map((id) => [id, { type: "inline", show: [], marks: false }, { frameId: 0 }]));
   assert.deepEqual(w.queried, { url: "https://app.asana.com/*" });
   await local.set({ hidden: false });
-  assert.deepEqual(await told(), [7, 8].map((id) => [id, { type: "inline", show: ["task", "project", "side"] }, { frameId: 0 }]));
+  assert.deepEqual(await told(), [7, 8].map((id) => [id, { type: "inline", show: ["task", "project", "side"], marks: false }, { frameId: 0 }]));
   // a panel that could not write it says so: whatever the storage has by now, no frame stays
   w.chrome.runtime.onMessage.fire({ type: "hide", unsaved: true }, OWN, () => {});
   assert.deepEqual((await told()).map(([, m]) => m.show), [[], []]);
@@ -336,6 +336,7 @@ test("the border: nothing of what asagao has reaches the content script, whateve
   await ask({ type: "ready", at: "task" });
   await ask({ type: "placed", at: ["task"] });
   await ask({ type: "read", at: "task" });
+  await ask({ type: "marks" }); // (the marks of the rows are off, as at first: nothing is said)
   await w.send({ type: "read", at: "task" }, frame());
   await w.send({ type: "size", at: "task", height: 300, name: "ログイン", page: sample("page-task") }, frame());
   await w.chrome.storage.session.set({ rev: "9" });
@@ -354,7 +355,7 @@ test("the border: nothing of what asagao has reaches the content script, whateve
   for (const word of ["no_store", "hidden", "error", "busy", "off", "1200000000000001"]) assert.ok(!all.includes(word), word);
   assert.deepEqual(
     [...new Set(all.match(/"\w+":/g))].sort(),
-    ['"at":', '"frameId":', '"height":', '"put":', '"show":', '"type":'],
+    ['"at":', '"frameId":', '"height":', '"marks":', '"put":', '"show":', '"type":'],
   );
 });
 
@@ -454,12 +455,152 @@ test("the border, with the three places: the content script gets the names of th
     await w.send({ type: "read", at }, frame(TAB, at));
     await w.send({ type: "size", at, height: 200 }, frame(TAB, at));
   }
-  got.push(await w.send({ type: "inline" }, script()));
+  got.push(await w.send({ type: "inline" }, script()), await w.send({ type: "marks" }, script()));
   await w.chrome.storage.session.set({ rev: "9" });
   for (let i = 0; i < 5; i++) await settled();
   const reached = JSON.stringify([got, w.told]);
   const words = [sample("page-task"), sample("page-project"), sample("local")].flatMap((d) => JSON.stringify(d).match(/"(?:name|text|by|gid|at)":"[^"]+"/g)).map((s) => JSON.parse(`{${s}}`)).flatMap(Object.values);
   assert.ok(words.length > 20);
   for (const s of words) assert.ok(!reached.includes(s), s);
-  assert.deepEqual(got.filter((g) => g !== undefined), [{ put: true }, { put: true }, { put: true }, { show: ["task", "project", "side"] }]);
+  assert.deepEqual(got.filter((g) => g !== undefined), [{ put: true }, { put: true }, { put: true }, { show: ["task", "project", "side"], marks: false }, {}]);
+});
+
+// ---- The marks of the rows of a list (design-view.md 3)
+
+test("the marks of the rows: only with the setting, the numbers of the tasks of the tab's project and how much is local on each", async () => {
+  const w = start();
+  const { local, session } = w.chrome.storage;
+  const list = script({ ...TAB, url: LIST });
+  w.chrome.tab.url = LIST;
+  // off, as at first: nothing is said, and asagao is not asked
+  assert.deepEqual(await w.send({ type: "marks" }, list), {});
+  for (const off of [false, "true", 1, null]) {
+    await local.set({ inlineMarks: off });
+    assert.deepEqual(await w.send({ type: "marks" }, list), {}, String(off));
+    assert.deepEqual(await w.send({ type: "inline" }, list), { show: ["task", "project", "side"], marks: false }, String(off));
+  }
+  assert.deepEqual(w.asked, []);
+  w.told.length = 0;
+
+  // on: the open pages are told, and the one that asks gets the task and its count (2 of 3
+  // subtasks are incomplete, and 2 comments), nothing else of it
+  await local.set({ inlineMarks: true });
+  for (let i = 0; i < 5; i++) await settled();
+  assert.deepEqual(w.told, [7, 8].map((id) => [id, { type: "inline", show: ["task", "project", "side"], marks: true }, { frameId: 0 }]));
+  assert.deepEqual(await w.send({ type: "inline" }, list), { show: ["task", "project", "side"], marks: true });
+  const got = await w.send({ type: "marks", url: "https://app.asana.com/1/1/project/10/list", at: "task" }, list);
+  assert.deepEqual(got, { marks: [["1200000000000001", 4]] });
+  assert.deepEqual(w.asked, [`page ${LIST} of project`]); // (the tab's address, not one that is named)
+  // with a task open before the list, the project of the address is asked for
+  w.chrome.tab.url = TASK;
+  assert.deepEqual(await w.send({ type: "marks" }, script()), { marks: [["1200000000000001", 4]] });
+  assert.equal(w.asked.at(-1), `page ${TASK} of project`);
+  // the frames stay off without it, and a frame, or anybody else, is not answered
+  await local.set({ inlineTask: false, inlineProject: false, inlineSide: false });
+  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: [], marks: true });
+  assert.equal((await w.send({ type: "marks" }, script())).marks.length, 1);
+  assert.equal(await w.send({ type: "marks" }, frame()), "nobody");
+  assert.equal(await w.send({ type: "marks" }, { ...script(), origin: "https://example.com" }), "nobody");
+  assert.equal(await w.send({ type: "marks" }, { ...script(), id: "another" }), "nobody");
+
+  // no page of Asana, no project in the address, a failure: nothing, and not why
+  const before = w.asked.length;
+  assert.deepEqual(await w.send({ type: "marks" }, script({ ...TAB, url: "https://app.asana.com.example.com/1/1/project/9/list" })), {});
+  w.chrome.tab.url = INBOX; // (asagao is not started for an address that names no project)
+  assert.deepEqual(await w.send({ type: "marks" }, script({ ...TAB, url: INBOX })), {});
+  assert.equal(w.asked.length, before);
+  const empty = "https://app.asana.com/1/1/project/10/list"; // (a project with nothing local)
+  w.chrome.tab.url = empty;
+  assert.deepEqual(await w.send({ type: "marks" }, script({ ...TAB, url: empty })), { marks: [] });
+  w.fail = "no_store";
+  assert.deepEqual(await w.send({ type: "marks" }, script({ ...TAB, url: empty })), {});
+  w.fail = null;
+  assert.equal(w.asked.length, before + 2);
+
+  // hidden: nothing, asagao is not asked, and the pages are told to take the marks away
+  w.chrome.tab.url = LIST;
+  w.told.length = 0;
+  await local.set({ hidden: true });
+  for (let i = 0; i < 5; i++) await settled();
+  assert.deepEqual(w.told.map(([, m]) => m), [{ type: "inline", show: [], marks: false }, { type: "inline", show: [], marks: false }]);
+  assert.deepEqual(await w.send({ type: "marks" }, list), {});
+  assert.deepEqual(await w.send({ type: "inline" }, list), { show: [], marks: false });
+  assert.equal(w.asked.length, before + 2);
+  await local.set({ hidden: false });
+  await session.set({ hidden: true }); // (hidden by a panel that could not write it)
+  assert.deepEqual(await w.send({ type: "marks" }, list), {});
+  await session.remove("hidden");
+  local.fail.get = true; // (what the setting is, is not known)
+  assert.deepEqual(await w.send({ type: "marks" }, list), {});
+  assert.equal(w.asked.length, before + 2);
+});
+
+test("the marks of the rows: read while the tab moved on, or while they were turned off or hidden, they are not given", async () => {
+  for (const [name, meanwhile] of Object.entries({
+    moved: (w) => (w.chrome.tab.url = "https://app.asana.com/1/1/project/10/list"),
+    closed: (w) => (w.chrome.tab.id = 99),
+    off: (w) => w.chrome.storage.local.set({ inlineMarks: false }),
+    hidden: (w) => w.chrome.storage.local.set({ hidden: true }),
+  })) {
+    const w = start();
+    await w.chrome.storage.local.set({ inlineMarks: true });
+    w.chrome.tab.url = LIST;
+    w.hold = true;
+    const box = w.begin({ type: "marks" }, script({ ...TAB, url: LIST }));
+    for (let i = 0; i < 5; i++) await settled();
+    assert.deepEqual(w.asked, [`page ${LIST} of project`], name);
+    await meanwhile(w);
+    await w.release();
+    assert.deepEqual(box.got, {}, name);
+  }
+  // a task of the same project opened meanwhile: the answer is the project's, and is given;
+  // asked again from there, asagao is not started a second time while it reads
+  const w = start();
+  await w.chrome.storage.local.set({ inlineMarks: true });
+  w.chrome.tab.url = LIST;
+  w.hold = true;
+  const first = w.begin({ type: "marks" }, script({ ...TAB, url: LIST }));
+  for (let i = 0; i < 5; i++) await settled();
+  w.chrome.tab.url = TASK;
+  const second = w.begin({ type: "marks" }, script());
+  for (let i = 0; i < 5; i++) await settled();
+  await w.release();
+  assert.deepEqual([first.got, second.got], [{ marks: [["1200000000000001", 4]] }, { marks: [["1200000000000001", 4]] }]);
+  assert.deepEqual(w.asked, [`page ${LIST} of project`]);
+});
+
+test("the marks of the rows: asagao is started for them so often a minute, and they share no answer with the frame of the project", async () => {
+  const w = start();
+  await w.chrome.storage.local.set({ inlineMarks: true });
+  w.chrome.tab.url = LIST;
+  const list = script({ ...TAB, url: LIST });
+  for (let i = 0; i < PER_MINUTE; i++) assert.equal((await w.send({ type: "marks" }, list)).marks.length, 1, String(i));
+  assert.deepEqual(await w.send({ type: "marks" }, list), {});
+  assert.equal(w.asked.length, PER_MINUTE);
+  // (the frame above the list has its own count)
+  assert.deepEqual(await w.send({ type: "ready", at: "project" }, list), { put: true });
+  mock.timers.tick(60_000);
+  assert.equal((await w.send({ type: "marks" }, list)).marks.length, 1);
+});
+
+test("the marks of the rows are numbers only: no name, not what awaits, no task without something to do, at most so many", () => {
+  const project = sample("page-project");
+  assert.deepEqual(marksOf(project), [["1200000000000001", 4]]);
+  assert.ok(!JSON.stringify(marksOf(project)).includes(project.project.anchored[0].name));
+  const row = (gid, more) => ({ gid, name: "名前", completed: false, subtasks: 0, subtasks_done: 0, comments: 0, ...more });
+  const of = (anchored) => marksOf({ kind: "project", project: { ...project.project, anchored } });
+  assert.deepEqual(
+    of([
+      row("1", { comments: 3 }),
+      row("2", { subtasks: 4, subtasks_done: 4 }), // (all done, no comment: nothing to mark)
+      row("3", { subtasks: 2, subtasks_done: 5, comments: 1 }), // (never below what the comments are)
+      row("desk:00000000000000b1", { comments: 2 }),
+      row("4 <b>", { comments: 2 }),
+      row("5", { subtasks: 250, comments: 1, awaiting: true }),
+      row(6, { comments: 1 }),
+    ]),
+    [["1", 3], ["3", 1], ["5", 251]],
+  );
+  assert.equal(of(Array.from({ length: 150 }, (_, i) => row(String(1000 + i), { comments: 1 }))).length, MAX_MARKS);
+  for (const none of [null, "x", {}, sample("page-none"), sample("page-task"), sample("local")]) assert.deepEqual(marksOf(none), []);
 });

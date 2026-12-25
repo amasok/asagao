@@ -1,7 +1,7 @@
 // A small stand-in for a page of Asana, for the tests of the content script (inline.js): the
 // classes and the nesting of the detail of a task, of the page of a project and of the
-// sidebar, as Asana's page has them, and no more of a DOM than the script uses. The names and
-// the numbers are made up.
+// sidebar, and the rows of a list, as Asana's page has them, and no more of a DOM than the
+// script uses. The names and the numbers are made up.
 
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -19,6 +19,7 @@ class Node {
     this.shown = true;
     this.width = 240;
     this.style = { setProperty: (k, v) => void (this.style[k] = v) };
+    this.texts = []; // the texts appended to it
   }
   get classList() {
     return { contains: (c) => this.className.split(" ").includes(c) };
@@ -28,6 +29,11 @@ class Node {
   }
   getAttribute(k) {
     return this.attrs[k] ?? null;
+  }
+  // (as the page does it: those who watch that attribute hear of it)
+  setAttribute(k, v) {
+    this.attrs[k] = String(v);
+    for (const o of this.ownerDocument.observers) if (o.options.attributes && o.options.subtree && o.options.attributeFilter.includes(k)) o.f([]);
   }
   getBoundingClientRect() {
     return { width: this.getClientRects().length > 0 ? this.width : 0 };
@@ -78,6 +84,10 @@ class Node {
   }
   append(...nodes) {
     for (const n of nodes) {
+      if (typeof n === "string") {
+        this.texts.push(n);
+        continue;
+      }
       n.remove();
       this.children.push(n);
       n.parentNode = this;
@@ -121,8 +131,11 @@ export const OPENED = {
   inbox: ["InboxPanesOrEmptyState-detailsPane", "InboxPanesOrEmptyState-pane"],
 };
 
-// asanaPage is a page with the sidebar, the list of a project and the detail of one task,
-// opened so. It has find(".Class") for the first element of a class, frames() for the
+// ROWS are the numbers of the tasks of the rows of the list, from the top.
+export const ROWS = ["1200000000000001", "1200000000000002", "1200000000000003"];
+
+// asanaPage is a page with the sidebar, the list of a project (three rows) and the detail of
+// one task, opened so. It has find(".Class") for the first element of a class, frames() for the
 // frames in it, and drawn() for all but those.
 export function asanaPage(opened = "pane") {
   const observers = [];
@@ -138,12 +151,14 @@ export function asanaPage(opened = "pane") {
     querySelectorAll: (q) => document.body.querySelectorAll(q),
     find: (q) => document.body.querySelectorAll(q)[0],
     frames: () => document.body.all.filter((e) => e.tagName === "iframe"),
+    rows: () => document.body.querySelectorAll(".SpreadsheetRow"),
+    spans: () => document.body.all.filter((e) => e.tagName === "span"),
     drawn: () => document.body.drawn(),
     // theme is what Asana does when the user changes its theme.
     theme(dark, color = dark ? "rgb(245, 244, 243)" : "rgb(30, 31, 33)") {
       document.color = color;
       document.body.className = `DesignTokenThemeSelectors-theme--${dark ? "dark" : "light"}Mode`;
-      observers.filter((o) => o.options.attributes).forEach((o) => o.f([]));
+      observers.filter((o) => o.options.attributes && o.options.attributeFilter.includes("class")).forEach((o) => o.f([]));
     },
     see(state) {
       document.visibilityState = state;
@@ -171,6 +186,10 @@ export function asanaPage(opened = "pane") {
     h("div", "TaskPane-footerContainer", null, h("div", "TaskPaneFooter", null, h("div", "CommentComposer"))),
   );
   const around = OPENED[opened].reduceRight((inside, c) => h("div", c, null, inside), pane);
+  // A row of the list: the field of the name, whose id ends in the number of the task, is
+  // somewhere in it (what is between the two is not copied), with the other cells after it.
+  const row = (gid) =>
+    h("div", "SpreadsheetRow DraggableSpreadsheetTaskRow", null, h("div", "", null, h("div", "", null, h("textarea", "SpreadsheetTaskName-input", { id: `a.1_2_${gid}` }))), h("div", ""));
   const link = (href) => h("a", "SidebarNavigationLinkCard", { href });
   document.body.append(
     h(
@@ -181,7 +200,7 @@ export function asanaPage(opened = "pane") {
       h("nav", "SidebarCollapsibleSection SidebarProjectsSection", null, link("/1/1/project/9/list"), link("/1/1/project/10/list")),
       h("div", "SidebarTeamsSection"),
     ),
-    h("div", "FullWidthPageStructureWithDetailsOverlay-mainContent", null, h("div", "PageToolbarStructure"), h("div", "SpreadsheetGridScroller")),
+    h("div", "FullWidthPageStructureWithDetailsOverlay-mainContent", null, h("div", "PageToolbarStructure"), h("div", "SpreadsheetGridScroller", null, ...ROWS.map(row))),
     around,
   );
 

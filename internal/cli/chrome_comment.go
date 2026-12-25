@@ -11,7 +11,8 @@ import (
 )
 
 // Adding a comment the Chrome extension's user typed to the local conversation of the Asana
-// task they look at (Issue #436, openspec/changes/chrome-inline design-write.md 2 章): as
+// task they look at (Issue #436, design-write.md 2 章 of
+// openspec/changes/archive/2026-12-25-chrome-inline): as
 // asagao comment add --local would, but as desk.ByChrome, over a store opened as it is
 // (neither made nor migrated), and without Asana, GitHub or a token.
 

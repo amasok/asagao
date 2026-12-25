@@ -82,7 +82,10 @@ function setup(document, chrome) {
 // reads it), "inlineTask", "inlineProject" and "inlineSide" whether the detail of a task,
 // the page of a project and the sidebar of Asana's page have the frame (inline-worker.js),
 // "inlineEmpty" whether the detail of a task with nothing local has one line to write from.
-const SETTINGS = ["badge", "inlineTask", "inlineEmpty", "inlineProject", "inlineSide"];
+// "inlineMarks" is whether the rows of a list have the count of what is local on their task:
+// that one is off unless it is true (OFF), since the count is written into Asana's page.
+const SETTINGS = ["badge", "inlineTask", "inlineEmpty", "inlineProject", "inlineSide", "inlineMarks"];
+const OFF = ["inlineMarks"];
 
 // options shows the settings and writes them, and says which keys open the panel.
 function options(document, chrome) {
@@ -94,7 +97,7 @@ function options(document, chrome) {
     try {
       const set = await chrome.storage.local.get(SETTINGS);
       for (const [name, box] of boxes) {
-        box.checked = set[name] !== false;
+        box.checked = OFF.includes(name) ? set[name] === true : set[name] !== false;
         box.disabled = false;
       }
     } catch {
