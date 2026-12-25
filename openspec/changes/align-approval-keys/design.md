@@ -180,7 +180,7 @@ waiting_discard = "d"    # 承認待ち・未送信・案を捨てる、この�
 ```
 
 - 使える値は、`waiting_send` が `y`・`a`、`waiting_discard` が `x`・`d` だけ (`["y", "a"]` のように両方も書ける)。この 4 つの字は、効く画面のほかのキーとぶつからないので、ぶつかりを調べる仕組みが要らない。ほかの字は使わずに既定のままにし、起動のときの下の行と `asagao keys` で使える字を出す (起動は断らない)。
-- 効く画面: `waiting_send` は承認待ち・未送信・書き換えの表。`waiting_discard` はそれと案を選ぶ画面。確かめの窓の答えは `y` のまま。
+- 効く画面: `waiting_send` は承認待ち・未送信・書き換えの表。`waiting_discard` はそれと案を選ぶ画面。確かめの窓の答えは `y` のまま (上書きの確かめだけは 4 章 (1))。
 - `r` と `A` は足すだけで、前のキー (`c`・`space g c`) が残るので、戻す設定は要らない。`A` は `agent_chats` で変えられる。
 - 作り: `screenKey` に `setting string` を足し、`func (m *Model) screenKeysOf(k screenKey) []string` が `m.deps.KeyBindings[k.setting]` のうち使える字を、無ければ `k.keys` を返す。`commandFor`・`screenKeyOf`・`movedScreenKey`・`helpScreenLines`・`helpRowKeys`・`helpAllLines` が `k.keys` の代わりにこれを使う。
 - 名前の一覧は `ScreenSettings()` (名前・既定・使える字) に持ち、`runTUI` の検査、`DefaultKeys` (`asagao keys` の表)、使えない字の知らせ (`ScreenKeyNotices`。`KeyConflicts` と並べて呼ぶ) が使う。`ActionIDs` には入れない (`space` の窓の検索に出る操作ではないため)。
@@ -203,7 +203,7 @@ waiting_discard = "d"    # 承認待ち・未送信・案を捨てる、この�
 | 下の案内 | `approvalFooter` (表から作るので自動)、`unsentFooter`・`proposalsFooter`・`waitingFooter` は字を直に書いている。未送信の `進める` は `送る` にする |
 | 未送信の件の中の札 | `unsent.go` `unsentKeys` の `add("a", …)`・`add("d", …)` |
 | ヘルプ | 「すべてのキー」(`helpAllLines`) は `screenKeys` から出る。`before` のうち、今のキーに入っている字は出さない。「この画面」で画面のキーが出るのは会話・案・会話の一覧だけ (`helpScreens`)。待っているものの上の `?` は後ろの一覧のヘルプで、`y` / `e` / `x` の 3 行 (`helpRowKeys`) が出る。これは今と同じ形のままにし、`r`・`A` は下の案内 (`r`) と「すべてのキー」で見せる。`tVerbGoAhead` は「承認して送る」にする |
-| 文の中のキー (`%s` にする) | `arrive.go`: `tArriveApproval`・`tArriveApprovalBy`・`tArriveApprovalLook`。`text_approval_batch.go`: `tApvBuildHelp`。`text_approval_edit.go`: `tApvEditSaved`・`tApvExcluded`・`tApvEditedBanner`・`tApvRestored`・`tApvRowAdded`。`text_apvtable.go`: `tApvAgain`・`tApvTakenOut`・`tApvTableNote`・`tApvTableDone`。`text_unsent.go`: `tUnsentAsks`・`tUnsentWaitCheck`・`tUnsentNoFix`。`tUnsentAskGoAll` は「送りますか」にする |
+| 文の中のキー (`%s` にする) | `arrive.go`: `tArriveApproval`・`tArriveApprovalBy`・`tArriveApprovalLook`。`text_approval_batch.go`: `tApvBuildHelp`。`text_approval_edit.go`: `tApvEditSaved`・`tApvExcluded`・`tApvEditedBanner`・`tApvRestored`・`tApvRowAdded`。`text_apvtable.go`: `tApvAgain`・`tApvTakenOut`・`tApvTableNote`・`tApvTableDone`。`text_unsent.go`: `tUnsentAsks`・`tUnsentWaitCheck`・`tUnsentNoFix`。`tUnsentAsks` は、競合の確かめを `enter` と書く。`tUnsentAskGoAll` は「送りますか」にする |
 | `app`・`domain` の文 | `internal/app/approvals_edit.go` `tEditNeedValue` の `d`、`internal/domain/approval` の `tNotEditable` (`edit.go`)・`tNothingLeft` (`fields.go`) の `(x)`。この層はキーを知らないので、字を外す |
 
 ## 8. Web 版と Chrome 拡張
