@@ -94,6 +94,57 @@ func TestURLAttackLengthBoundary(t *testing.T) {
 	}
 }
 
+// Issue #436 attack: what only looks like the inbox form or a comment of a task.
+func TestURLAttackCommentAndInbox(t *testing.T) {
+	const (
+		inbox = "https://app.asana.com/1/9999/inbox/3333/item/2222"
+		task  = "https://app.asana.com/1/9999/task/2222"
+	)
+	long := strings.Repeat("7", 33)
+	for _, in := range []string{
+		"http://app.asana.com/1/9999/inbox/3333/item/2222",
+		"https://app.asana.com.evil.example/1/9999/inbox/3333/item/2222",
+		"https://app.asana.com@evil.example/1/9999/inbox/3333/item/2222",
+		"https://evil.example/https://app.asana.com/1/9999/inbox/3333/item/2222",
+		"https://evil.example/?u=" + inbox,
+		"https://app.asana.com//1/9999/inbox/3333/item/2222",
+		"https://app.asana.com/1/9999/inbox//3333/item/2222",
+		"https://app.asana.com/1/9999/inbox/3333//item/2222",
+		"https://app.asana.com/1/9999/inbox/3333/item/2222//story/7",
+		"https://app.asana.com/1/9999/inbox/3333/ITEM/2222",
+		"https://app.asana.com/1/9999/inbox/3333/item/%32222",
+		"https://app.asana.com/1/9999/inbox/3333/item/２２２２",
+		"https://app.asana.com/1/9999/inbox/3333/item/" + long,
+		"https://app.asana.com/1/" + long + "/inbox/3333/item/2222",
+		"https://app.asana.com/1/9999/inbox/" + long + "/item/2222",
+		inbox + "/story/" + long,
+		inbox + "/story/7x",
+		inbox + ".",
+		inbox + " and more",
+		inbox + "\nx",
+		task + "//comment/7",
+		task + "/Comment/7",
+		task + "/comment/-7",
+		task + "/comment/" + long,
+		task + "/comment/7.",
+		task + "/comment/7/comment/8",
+		task + "/story/7",
+	} {
+		if g, ok := TaskGIDFromURL(in); ok {
+			t.Errorf("TaskGIDFromURL(%q) = %q", in, g)
+		}
+	}
+	// the task, not the comment, the story or the inbox, is what is read
+	for _, in := range []string{inbox, inbox + "/story/7777/f?x#/item/8888", task + "/comment/7777/f", task + "/comment/7777?a=/task/8888"} {
+		if g, ok := TaskGIDFromURL(in); !ok || g != "2222" {
+			t.Errorf("TaskGIDFromURL(%q) = %q, %v", in, g, ok)
+		}
+	}
+	if g, ok := ProjectGIDFromURL(inbox); ok {
+		t.Errorf("an inbox URL names a project: %q", g)
+	}
+}
+
 // A URL that is accepted yields only digits: no part of the rest leaks into the gid.
 func TestURLAttackGIDIsDigits(t *testing.T) {
 	for _, in := range []string{
