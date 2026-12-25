@@ -31,12 +31,20 @@ export async function writeHidden(chrome, hidden, still) {
 }
 
 // onHidden calls f with whether it is hidden now, each time that changes: here, in another
-// window, or by the message of a panel that could not write it.
+// window, or by the message of a panel that could not write it. Only a page of the extension
+// is heard: the content script in Asana's pages (inline.js) sends messages the same way, and
+// is not to say what is hidden.
 export function onHidden(chrome, f) {
   chrome.storage.onChanged.addListener((changes, area) => {
     if ((area === "local" || area === "session") && changes.hidden) f(isHidden(changes.hidden.newValue), {});
   });
-  chrome.runtime.onMessage.addListener((m) => {
-    if (m?.type === "hide") f(true, { unsaved: m.unsaved === true });
+  chrome.runtime.onMessage.addListener((m, sender) => {
+    if (m?.type === "hide" && ownPage(chrome, sender)) f(true, { unsaved: m.unsaved === true });
   });
+}
+
+// ownPage tells whether a message came from a page of the extension itself.
+export function ownPage(chrome, sender) {
+  const id = chrome.runtime.id;
+  return typeof id === "string" && sender?.id === id && sender.origin === `chrome-extension://${id}`;
 }

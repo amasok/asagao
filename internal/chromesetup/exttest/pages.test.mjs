@@ -41,7 +41,7 @@ test("both languages have every text the files name, with the same placeholders"
   const named = [
     ...["panel.html", "setup.html", "options.html"].flatMap((f) => [...file(f).matchAll(/data-msg="(\w+)"/g)]),
     ...file("manifest.json").matchAll(/__MSG_(\w+)__/g),
-    ...["lib.js", "views.js", "panel.js", "pages.js"].flatMap((f) => [
+    ...["lib.js", "views.js", "panel.js", "pages.js", "inline.js", "inline-page.js"].flatMap((f) => [
       ...file(f).matchAll(/\b(?:message|title|text|more|label|done): "(\w+)"/g),
       ...file(f).matchAll(/\bt\("(\w+)"/g),
       ...file(f).matchAll(/"(fetching|fetchTask)"/g),
@@ -155,7 +155,7 @@ const optionsPage = async (browser = fakeBrowser(), shortcut = "⌃⇧A") => {
   chrome.commands = { getAll: async () => [{ name: "_execute_action", shortcut }] };
   const opened = [];
   chrome.tabs.create = async ({ url }) => opened.push(url);
-  const document = fakeDocument(["status", "again", "reload", "badge", "unsaved", "key", "change"]);
+  const document = fakeDocument(["status", "again", "reload", "badge", "inlineTask", "unsaved", "key", "change"]);
   const by = (id) => document.getElementById(id);
   by("unsaved").hidden = true;
   start(document, chrome);
@@ -180,6 +180,15 @@ test("options.html: the number by the icon, and the keys", async () => {
   assert.equal(p.by("badge").checked, true);
   q.by("change").click();
   assert.deepEqual(q.opened, ["chrome://extensions/shortcuts"]);
+
+  // the frame in the detail of a task (Issue #436): on unless turned off
+  assert.equal(p.by("inlineTask").checked, true);
+  p.by("inlineTask").checked = false;
+  p.by("inlineTask").change();
+  await settled();
+  assert.equal(p.browser.local.data.inlineTask, false);
+  assert.equal(q.by("inlineTask").checked, false);
+  assert.equal(p.browser.local.data.badge, true); // (each its own key)
 
   p.browser.local.fail.set = true;
   await p.tick(false);

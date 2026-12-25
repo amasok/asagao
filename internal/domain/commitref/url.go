@@ -18,8 +18,14 @@ const MaxURLBytes = 2048
 // ASCII (no spaces, no control characters).
 const urlTail = `/?(?:[?#][\x21-\x7e]*)?$`
 
-// taskURLFullRE is a whole task URL: taskURLRE (the old form optionally ending in "/f").
-var taskURLFullRE = regexp.MustCompile(`^(?:` + taskURLRE.String() + `)(?:/f)?` + urlTail)
+// taskURLFullRE is a whole task URL, as the browser shows it: taskURLRE (the old form
+// optionally ending in "/f"), optionally followed by one of its comments
+// (".../comment/<comment>"); or the task opened in the inbox,
+// ".../1/<workspace>/inbox/<inbox>/item/<task>" (optionally "/story/<story>"; Issue #436).
+// The task is group 1, 2 or 3. The inbox form is read only here: nobody but its owner can
+// open it, so it is not picked up from the text of a commit or a pull request (taskURLRE).
+var taskURLFullRE = regexp.MustCompile(`^(?:(?:` + taskURLRE.String() + `)(?:/comment/[0-9]{1,32})?` +
+	`|https://app\.asana\.com/1/[0-9]{1,32}/inbox/[0-9]{1,32}/item/([0-9]{1,32})(?:/story/[0-9]{1,32})?)(?:/f)?` + urlTail)
 
 // projectURLFullRE is a whole project URL: the old form ".../0/<project>" (optionally
 // followed by a view, e.g. "/list", "/board", or another gid and "/f") and the new
@@ -34,10 +40,12 @@ func TaskGIDFromURL(s string) (string, bool) {
 	if m == nil {
 		return "", false
 	}
-	if m[1] != "" {
-		return m[1], true
+	for _, g := range m[1:] {
+		if g != "" {
+			return g, true
+		}
 	}
-	return m[2], true
+	return "", false
 }
 
 // ProjectGIDFromURL returns the gid of the project the Asana URL s names (surrounding

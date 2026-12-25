@@ -137,7 +137,7 @@ Local things never get `↑`.
 
 When AI changes a task, the TUI notices within 2 seconds, reads it again, and shows "AI changed 3 local tasks" on the bottom line for 5 seconds (for changes by a sync, "The sync changed 1 local task").
 
-While Asana is open in Chrome, a side panel shows the local subtasks and conversation of the open task too (to look at only: [The Chrome extension](chrome.md)).
+While Asana is open in Chrome, a side panel shows the local subtasks and conversation of the open task too, and a "Local" section shows inside the detail of the Asana task, above the comments (both to look at only: [The Chrome extension](chrome.md)).
 
 ## How to
 

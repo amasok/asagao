@@ -4,7 +4,7 @@
   "description": "__MSG_description__",
   "version": "0.1.0",
   "default_locale": "en",
-  "minimum_chrome_version": "120",
+  "minimum_chrome_version": "130",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuQokBhzxvF1VeKG0d3HcAMWPcNuPBgt2r7tMpoDzQyfgC0Vjzsv04hCeOXGlHdUS6aHGkOSRpG3mRhbqtiXd3tCKVmf1b/RMHS/V5Slp29Zib6VbWNCOrAjv5ewWVGBCfTT+dPOAEe95USIM6URkol7TrDltZZPTkKIlwDEYxaDH0oy3xgQQ7IxX3EODynQdP5jcIEK+9o/ahe1wAJMu4YqiXxe4JU8eHuDRU6UBmsZFF+KS9OI59vtGFt5bvTVIyebuyCbHjgzcH4juGVVCbcVkogiL1CcB3o9aa4PtUbJ9jGv35yMtsG708YPT8Y9g+O1ruyqhud/G4PRrlun36QIDAQAB",
   "icons": {
     "16": "icons/16.png",
@@ -17,8 +17,10 @@
   "incognito": "not_allowed",
   "externally_connectable": { "ids": [] },
   "content_security_policy": {
-    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors https://app.asana.com"
   },
+  "content_scripts": [{ "matches": ["https://app.asana.com/*"], "js": ["inline.js"], "run_at": "document_idle" }],
+  "web_accessible_resources": [{ "resources": ["inline.html"], "matches": ["https://app.asana.com/*"], "use_dynamic_url": true }],
   "background": { "service_worker": "sw.js", "type": "module" },
   "action": { "default_title": "__MSG_actionTitle__" },
   "options_page": "options.html",

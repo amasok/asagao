@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
 
 import { POLL, REREAD, RETRY, SLOW, start } from "../extension/panel.js";
-import { fakeBrowser, panelDocument, realTexts, sample, settled } from "./fakes.mjs";
+import { OWN, fakeBrowser, panelDocument, realTexts, sample, settled } from "./fakes.mjs";
 
 const TASK = "https://app.asana.com/0/0/1200000000000001/f";
 const OTHER = "https://app.asana.com/0/0/1200000000000002/f";
@@ -153,10 +153,10 @@ test("two windows: one hides while the show of the other is being written", asyn
   await p.press("隠す");
   const writes = slowWrites(browser);
   await p.press("もう一度出す"); // p asks to show
-  q.chrome.runtime.onMessage.fire({ type: "hide" });
+  q.chrome.runtime.onMessage.fire({ type: "hide" }, OWN);
   await writes[0].done();
   // q was told to hide again, after p asked: it reads what p wrote only on news of it
-  p.chrome.runtime.onMessage.fire({ type: "hide" });
+  p.chrome.runtime.onMessage.fire({ type: "hide" }, OWN);
   await calm();
   nothingShown(p, "told to hide");
 });
@@ -343,7 +343,7 @@ test("news read before a hide was told does not show again", async () => {
   let tell;
   browser.local.get = () => new Promise((resolve) => (tell = resolve));
   p.chrome.storage.onChanged.fire({ hidden: { newValue: false } }, "local"); // it reads
-  p.chrome.runtime.onMessage.fire({ type: "hide" }); // meanwhile another window hides
+  p.chrome.runtime.onMessage.fire({ type: "hide" }, OWN); // meanwhile another window hides
   tell({ hidden: false });
   await calm();
   nothingShown(p, "read before the hide");

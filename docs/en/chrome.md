@@ -1,13 +1,13 @@
 # The Chrome extension (beside Asana)
 
-While you have Asana open in Chrome, a side panel shows what is only on this computer (the subtasks and conversations of [local-only tasks](local.md), and linked PRs) and what waits for your reply or approval. The extension only calls the asagao on the same computer, and has no Asana token.
+While you have Asana open in Chrome, a side panel shows what is only on this computer (the subtasks and conversations of [local-only tasks](local.md), and linked PRs) and what waits for your reply or approval. When you open the detail of a task, a "Local" section shows [inside Asana's page](#inside-asanas-page) too. The extension only calls the asagao on the same computer, and has no Asana token.
 
 ![The side panel. On the left, "This page": the local subtasks, conversation and PR of the task that is open. On the right, "Your turn": what awaits a reply, an answer and what awaits approval, oldest first](../images/en/chrome-panel.png)
 
 <sub>The projects, tasks and people in the picture are made up.</sub>
 
 - It is for looking. Nothing can be written from the panel (the one exception is ["Get this task"](#getting-a-task-that-is-not-synced-yet), which reads from Asana, and only when you press it).
-- It works in Google Chrome, Chromium and Chrome for Testing (120 or later) on macOS and Linux. It does not work in Incognito windows.
+- It works in Google Chrome, Chromium and Chrome for Testing (130 or later) on macOS and Linux. It does not work in Incognito windows.
 - It is not in the Chrome Web Store. You load the extension that comes with asagao by hand.
 
 [Install](#install) / [What it shows](#what-it-shows) / [Hide](#hide) / [Settings](#settings) / [Update](#update) / [Remove](#remove) / [Safety](#safety) / [When it does not connect](#when-it-does-not-connect)
@@ -43,6 +43,36 @@ It follows the page that is open.
 
 The time since the last sync is at the bottom. Names and the like are as of that sync, and may differ from Asana now.
 
+### Inside Asana's page
+
+When you open the detail of a task in Asana, and only when that task has something local, a "Local" section shows between the subtasks and the comments. You notice that there is something without opening the panel.
+
+```
+│ Subtasks                                                │ ← Asana
+│  ○ The English screen                                   │
+│ ┃ ⌂ Local  [Only you see this]      See all in the panel │ ← the extension
+│ ┃ ○ Take screenshots of the English screen            AI │
+│ ┃ (AI) AI claude  15:01  [Awaiting reply]                │
+│ ┃      May I make them all "Sign in"?                    │
+│ Comments                                                │ ← Asana
+```
+
+- It lists 5 subtasks, those not done first, and the last 3 of the conversation (oldest first, 6 lines each). Of the rest it says how many ("4 more"), and "See in the panel" opens the panel. Of linked PRs it says how many.
+- It is for looking. Pressing a subtask opens that task in the panel.
+- **What is in the section is in a frame of the extension, which Asana's page cannot read.** The pink band and "Only you see this" tell it from the comments, which go to Asana. All Asana's side can see is that the frame is there, and how high it is ([Safety](#safety)).
+- Nothing is put in a task that has nothing local.
+- It is read again when you move to another page, every minute, and, while the panel is open, when something local changes.
+- It follows Asana's light and dark themes.
+
+When it does not show:
+
+| The panel says, at the top | What to do |
+|---|---|
+| "Load the Asana page again to see this inside the page too." | The page was open before the extension was added or loaded again. Load the Asana page again |
+| "The section could not be put in this page. Asana's screen seems to have changed. You can see what is in it here." | Asana's screen is built differently, and the place was not found. Nothing is put anywhere it could be mistaken. What it has is in the panel. "Don't show" turns the [setting](#settings) off, and this line goes too |
+
+If another extension, or a tool that drives the browser, does not work well in a tab that has the section, turn it off in the [settings](#settings).
+
 ### Local
 
 The local projects, their incomplete tasks, and the last 10 local changes. A task you press opens in the panel (the Asana page does not move).
@@ -74,7 +104,7 @@ When the open task is not synced yet, there is "Get this task". It reads that on
 
 ## Hide
 
-Press "Hide" at the top of the panel, when you share your screen for example. The contents, the counts and the number on the icon go from every window. They stay hidden until you press "Show again", even when Chrome is restarted, and asagao is not called meanwhile.
+Press "Hide" at the top of the panel, when you share your screen for example. The contents, the counts and the number on the icon go from every window. They stay hidden until you press "Show again", even when Chrome is restarted, and asagao is not called meanwhile. The section inside Asana's pages is taken out of every open tab too.
 
 ## Settings
 
@@ -82,6 +112,7 @@ Open them from asagao's "Details" in `chrome://extensions`, "Extension options" 
 
 - **Whether it is connected**, and asagao's version.
 - **Show how much awaits you by the icon**: on by default. asagao is called once a minute to keep it right while the panel is closed. When off, the number goes, and asagao is not called while the panel is closed. The number in the panel stays.
+- **Show in the detail of a task** ("Inside Asana's pages"): on by default. When off, nothing is put [inside Asana's page](#inside-asanas-page). It goes from the open pages at once.
 - **The shortcut**: the key it has now, and a button that opens Chrome's settings.
 
 ## Update
@@ -92,6 +123,10 @@ After you upgrade asagao, open the panel again. When it says "A newer extension 
 2. Press "Reload" in the panel. The panel closes: press the icon to open it again.
 
 The contents are still shown meanwhile.
+
+After the extension is loaded again, load the open Asana pages again too (until then the section inside the page does not show; the panel says so).
+
+**Coming from an extension that did not have it, a section now shows inside Asana's pages too.** The permission Chrome asks for is the same as before (read and change your data on `app.asana.com`), so it asks nothing new, but the extension does more. Turn it off in the [settings](#settings) if you do not want it. Chrome must be 130 or later.
 
 ## Remove
 
@@ -106,15 +141,19 @@ When `XDG_DATA_HOME` is not what it was for the install, the earlier folder is n
 ## Safety
 
 - **The extension is not given your token.** All it gets from asagao is what it shows.
-- **Web pages and other extensions cannot call it.** asagao answers this extension only (its ID is `phllaladfgfloaplakgfjpcifjhepdjb`). The extension writes nothing in Asana's pages; all it looks at is the tab's URL, and it can read those of `https://app.asana.com/` only.
+- **Web pages and other extensions cannot call it.** asagao answers this extension only (its ID is `phllaladfgfloaplakgfjpcifjhepdjb`). All the extension reads of Asana's pages is the tab's URL (those of `https://app.asana.com/` only) and how the screen is built, to find the place for the section (whether certain marks are there). It reads no task names or texts.
 - **The extension sends nothing anywhere.** It keeps in Chrome only whether it is hidden, whether to show the number, and the marks of the answers read; and, until Chrome is closed, the counts and the number, outcome and time of what you asked. It keeps no task names or conversations.
 - **It only reads.** Apart from "Get this task", it changes neither the local data nor Asana, and asks nothing of Asana or GitHub.
+- **All it puts in Asana's page is an empty frame.** What is local (names, texts, who wrote them, times) shows only in pages of the extension (in the frame and in the panel). The frame is a page of the extension that runs in another process: the scripts of Asana's page cannot read into it. The extension's own script in the page is given nothing of it either, only "where a frame may be", "whether there is something to show" and "how high". What is shown is decided by the extension from the tab's URL, not by what the page says.
+  - What Asana's page can see: **that the frame is there, where, and how high** (which tells whether there is something local, and roughly how much; the height stops at 640px and the counts and lines are cut, so nothing finer), and that you pressed in it. Turn it off in the [settings](#settings) if you mind.
+  - The frame can only be put in pages of `app.asana.com`; no other site can load it.
 
 What it cannot guard against:
 
 - **A program that runs as you on this computer can start what the extension calls (`asagao chrome host`) directly.** It can read the local contents, and **it can run "Get this task" without you pressing the button.** By changing the gid it can bring any number of the tasks your login can see onto this computer. A keychain window may appear when you do not expect it, and your Asana API limit may be used up. asagao has no way to check that the button was really pressed.
   - Still, it cannot write or delete in Asana, send the changes that are not sent yet, change the local data, or get the token.
   - Such a program could already run `asagao task show <gid>`, and read the data file. The extension gives it nothing new.
+- **Other extensions with a strong permission such as `<all_urls>`, and programs that drive the browser from outside, can read into the frame too.** What it guards against is a script that got into Asana's page.
 - The description and comments of a task you get are what other people wrote. Once on this computer, agents that use MCP or the CLI can read them too (as with a task got by `task show`).
 
 ## When it does not connect

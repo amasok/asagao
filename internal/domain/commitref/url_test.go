@@ -17,6 +17,38 @@ func TestGIDFromURL(t *testing.T) {
 		"https://app.asana.com/1/9999/project/1111/task/2222":         "2222",
 		"https://app.asana.com/1/9999/project/1111/task/2222?focus=1": "2222",
 		"https://app.asana.com/1/9999/task/2222#comment":              "2222",
+		// Issue #436: a comment of the task, and the task opened in the inbox
+		"https://app.asana.com/1/9999/task/2222/comment/7777":              "2222",
+		"https://app.asana.com/1/9999/project/1111/task/2222/comment/7777": "2222",
+		"https://app.asana.com/1/9999/inbox/3333/item/2222":                "2222",
+		"https://app.asana.com/1/9999/inbox/3333/item/2222/story/7777":     "2222",
+		"https://app.asana.com/1/9999/inbox/3333/item/2222/story/7777?a=1": "2222",
+	}
+	// Issue #436: forms that only look like those
+	for _, in := range []string{
+		"https://app.asana.com/1/9999/inbox/3333",
+		"https://app.asana.com/1/9999/inbox/3333/item/",
+		"https://app.asana.com/1/9999/inbox/3333/item/2222/story/",
+		"https://app.asana.com/1/9999/inbox/3333/item/2222/story/7777/8888",
+		"https://app.asana.com/1/9999/inbox/3333/item/2222/comment/7777",
+		"https://app.asana.com/1/9999/inbox/3333/task/2222",
+		"https://app.asana.com/1/9999/inbox/item/2222",
+		"https://app.asana.com/0/9999/inbox/3333/item/2222",
+		"https://app.asana.com/1/9999/task/2222/comment/",
+		"https://app.asana.com/1/9999/task/2222/comment/77x",
+		"https://app.asana.com/1/9999/task/2222/comment/7777/8888",
+		"https://app.asana.com/1/9999/task/2222/story/7777",
+	} {
+		if got, ok := TaskGIDFromURL(in); ok {
+			t.Errorf("TaskGIDFromURL(%q) = %q", in, got)
+		}
+		if got, ok := ProjectGIDFromURL(in); ok {
+			t.Errorf("ProjectGIDFromURL(%q) = %q", in, got)
+		}
+	}
+	// the inbox form is not picked up from a text (only its owner can open it)
+	if refs := ParseText("see https://app.asana.com/1/9999/inbox/3333/item/2222/story/7777"); len(refs) != 0 {
+		t.Errorf("ParseText reads the inbox form: %v", refs)
 	}
 	for in, want := range tasks {
 		if got, ok := TaskGIDFromURL(in); !ok || got != want {

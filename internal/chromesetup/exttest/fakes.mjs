@@ -20,7 +20,7 @@ function fakeStorage(name, all) {
     async get(key) {
       if (area.fail.get) throw new Error("no storage");
       if (key === null) return structuredClone(data);
-      return key in data ? { [key]: structuredClone(data[key]) } : {};
+      return Object.fromEntries([key].flat().filter((k) => k in data).map((k) => [k, structuredClone(data[k])]));
     },
     async set(items) {
       if (area.fail.set) throw new Error("no storage");
@@ -29,6 +29,9 @@ function fakeStorage(name, all) {
         data[key] = structuredClone(newValue);
         if (JSON.stringify(oldValue) !== JSON.stringify(newValue)) for (const c of all) c.storage.onChanged.fire({ [key]: { oldValue, newValue } }, name);
       }
+    },
+    async setAccessLevel(level) {
+      area.access = level.accessLevel;
     },
     async remove(keys) {
       if (area.fail.remove) throw new Error("no storage");
@@ -42,8 +45,14 @@ function fakeStorage(name, all) {
   return area;
 }
 
+// ID is the id of the extension in the stand-ins; OWN is a page of it, as the sender of a
+// message.
+export const ID = "x";
+export const OWN = { id: ID, origin: `chrome-extension://${ID}`, url: `chrome-extension://${ID}/panel.html` };
+
 // fakeBrowser has pages that share its storage and hear each other's messages: open gives
-// the chrome of one more.
+// the chrome of one more. A message comes from chrome.sender, a page of the extension unless
+// set otherwise.
 export function fakeBrowser() {
   const all = [];
   const local = fakeStorage("local", all);
@@ -57,7 +66,7 @@ export function fakeBrowser() {
       chrome.storage = { local, session, onChanged: event() };
       chrome.runtime.sendMessage = async (m) => {
         let answer;
-        for (const c of all) if (c !== chrome) c.runtime.onMessage.fire(m, {}, (a) => (answer = a));
+        for (const c of all) if (c !== chrome) c.runtime.onMessage.fire(m, chrome.sender ?? OWN, (a) => (answer = a));
         return answer;
       };
       return chrome;
@@ -83,7 +92,10 @@ export function fakeChrome({ ui = "ja", messages = {}, native, host } = {}) {
     tabs: {
       onActivated: event(),
       onUpdated: event(),
+      onRemoved: event(),
       query: async () => [{ ...chrome.tab }],
+      get: async () => ({ ...chrome.tab }),
+      sendMessage: async () => undefined,
       update: async (id, change) => chrome.moved.push([id, change]),
       // the new tab is in front, and has no address yet
       create: async ({ url }) => {
@@ -91,9 +103,10 @@ export function fakeChrome({ ui = "ja", messages = {}, native, host } = {}) {
         chrome.tab = { id: chrome.tab.id + 1, url: "", pendingUrl: url };
       },
     },
-    windows: { onFocusChanged: event() },
+    windows: { onFocusChanged: event(), getCurrent: async () => ({ id: 1 }) },
     storage: { local: fakeStorage("local", []), session: fakeStorage("session", []), onChanged: event() },
     runtime: {
+      id: ID,
       onMessage: event(),
       sendMessage: async () => undefined,
       connectNative(name) {
@@ -234,13 +247,59 @@ export function panelDocument() {
   return document;
 }
 
+// frameDocument is the document of inline.html, with its window: a frame right in a page of
+// Asana, unless above (the origins of what it is in) or top says otherwise. resize is what
+// the browser does when what is in main got that high.
+export function frameDocument({ hash = "#task", above = ["https://app.asana.com"], top = {} } = {}) {
+  const body = new Element("body");
+  const main = new Element("main");
+  body.append(main);
+  const on = {};
+  const observed = [];
+  const window = {
+    top,
+    location: { hash, ancestorOrigins: above },
+    ResizeObserver: class {
+      constructor(f) {
+        this.f = f;
+      }
+      observe() {
+        observed.push(this.f);
+      }
+    },
+  };
+  if (top === "itself") window.top = window;
+  const document = {
+    body,
+    main,
+    documentElement: { dataset: {} },
+    visibilityState: "visible",
+    defaultView: window,
+    getElementById: (id) => (id === "main" ? main : undefined),
+    querySelectorAll: (q) => body.querySelectorAll(q),
+    createElement: (tag) => new Element(tag),
+    createElementNS: (_ns, tag) => new Element(tag),
+    addEventListener: (name, f) => (on[name] = f),
+    see(state) {
+      document.visibilityState = state;
+      on.visibilitychange();
+    },
+    resize(height) {
+      main.getBoundingClientRect = () => ({ height });
+      for (const f of observed) f([]);
+    },
+    button: (s) => body.querySelectorAll("button").find((b) => !b.hidden && b.textContent.includes(s)),
+  };
+  return document;
+}
+
 let workers = 0;
 
 // fakeWorker makes chrome what the service worker has:
 // icon has what is by the icon, alarms the alarms by name. started reads sw.js anew.
 export function fakeWorker(chrome) {
   const w = { icon: { text: "", title: "" }, alarms: {}, opened: [], fail: {} };
-  Object.assign(chrome.runtime, { onInstalled: event(), onStartup: event(), getURL: (p) => `chrome-extension://x/${p}` });
+  Object.assign(chrome.runtime, { onInstalled: event(), onStartup: event(), getURL: (p) => `chrome-extension://${ID}/${p}` });
   chrome.tabs.create = async ({ url }) => void w.opened.push(url);
   chrome.sidePanel = { setPanelBehavior: async (b) => void (w.behavior = b) };
   const set = (name, k) => async (o) => {

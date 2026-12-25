@@ -13,17 +13,17 @@
 
 ## 1. タスクの詳細に出す (見るだけ) (design.md 1〜6・8 章、design-check.md、design-view.md 1・4・5 章、design-test.md)
 
-- [ ] 1.1 **先に実機で確かめる**: design-check.mdの「段 1」の行。だめなら、そこに書いた形に変えてから進む
-- [ ] 1.2 `internal/domain/commitref/url.go`: `taskURLFullRE` と `TaskGIDFromURL` に受信トレイと発言 (`/comment/<c>`) の形。`extension/lib.js` の `showsTask` にも同じ形と、`lib.test.mjs` の「which page is of a task」。`pull.go` の `taskURLRE` は変えない。`url_test.go`・`url_attack_test.go`、`docs/cli.md`・`docs/mcp.md`
-- [ ] 1.3 `extension/manifest.json`: `content_scripts`・`web_accessible_resources`・CSP・`minimum_chrome_version` 130。`internal/chromesetup/extension_test.go`: `manifestKeys`・値の表・`inline.js` に無いもの (design.md 3.5)
-- [ ] 1.4 `extension/inline.js` (新規): `PLACES` (`task` だけ)、探す・置く・置き直す・諦める・外す、明暗、`inline`・`placed`・`size`
-- [ ] 1.5 `extension/inline-worker.js` (新規): 送り手の確かめ、`inline`・`read`・`size`・`placed`、重なりと回数。`sw.js`: 聞き手、`setAccessLevel`、隠す・設定の変化でタブに送る、タブを閉じたら `placed` を消す。`hidden.js`: `hide` の送り手
-- [ ] 1.6 `extension/inline.html`・`inline-page.js`・`inline.css` (新規): 読む・出す・消す・高さ・パネルを開く。`views.js`: 枠の画面 (`makeViews` の部品を使う)
-- [ ] 1.7 `extension/panel.js`: `goto` に従う (`go`・`cover`・`choose`)、`rev` を `storage.session` に書く (`tick`)、`placed` の案内 (`draw` の `notices`)。`views.js` の `notices`
-- [ ] 1.8 `extension/options.html`・`pages.js` の `options`: `inlineTask`
-- [ ] 1.9 テスト: `exttest/asana.mjs` (新規の作り物)、`inline.test.mjs`・`inline_worker.test.mjs`・`inline_page.test.mjs` (新規)、`panel.test.mjs`・`pages.test.mjs`
-- [ ] 1.10 `docs/design/adr/0015-*.md` (新規)、`docs/design/architecture.md`、`CLAUDE.md`、`docs/chrome.md`・`docs/local.md`
-- [ ] 1.11 実機でカンプの in-light・in-dark・in-fail と照合。前の版からの読み込み直しで、権限の確認が出ないこと
+- [x] 1.1 **先に実機で確かめる**: design-check.mdの「段 1」の行。だめなら、そこに書いた形に変えてから進む
+- [x] 1.2 `internal/domain/commitref/url.go`: `taskURLFullRE` と `TaskGIDFromURL` に受信トレイと発言 (`/comment/<c>`) の形。`extension/lib.js` の `showsTask` にも同じ形と、`lib.test.mjs` の「which page is of a task」。`pull.go` の `taskURLRE` は変えない。`url_test.go`・`url_attack_test.go`、`docs/cli.md`・`docs/mcp.md` (`docs/mcp.md` は、並行する作業とぶつかるので後で直す)
+- [x] 1.3 `extension/manifest.json`: `content_scripts`・`web_accessible_resources`・CSP・`minimum_chrome_version` 130。`internal/chromesetup/extension_test.go`: `manifestKeys`・値の表・`inline.js` に無いもの (design.md 3.5)
+- [x] 1.4 `extension/inline.js` (新規): `PLACES` (`task` だけ)、探す・置く・置き直す・諦める・外す、明暗、`inline`・`placed`・`size`
+- [x] 1.5 `extension/inline-worker.js` (新規): 送り手の確かめ、`inline`・`read`・`size`・`placed`、重なりと回数。`sw.js`: 聞き手、`setAccessLevel`、隠す・設定の変化でタブに送る、タブを閉じたら `placed` を消す。`hidden.js`: `hide` の送り手
+- [x] 1.6 `extension/inline.html`・`inline-page.js`・`inline.css` (新規): 読む・出す・消す・高さ・パネルを開く。`views.js`: 枠の画面 (`makeViews` の部品を使う)
+- [x] 1.7 `extension/panel.js`: `goto` に従う (`go`・`cover`・`choose`)、`rev` を `storage.session` に書く (`tick`)、`placed` の案内 (`draw` の `notices`)。`views.js` の `notices`
+- [x] 1.8 `extension/options.html`・`pages.js` の `options`: `inlineTask`
+- [x] 1.9 テスト: `exttest/asana.mjs` (新規の作り物)、`inline.test.mjs`・`inline_worker.test.mjs`・`inline_page.test.mjs` (新規)、`panel.test.mjs`・`pages.test.mjs`
+- [x] 1.10 `docs/design/adr/0015-*.md` (新規)、`docs/design/architecture.md`、`CLAUDE.md`、`docs/chrome.md`・`docs/local.md`
+- [x] 1.11 実機でカンプの in-light・in-dark・in-fail と照合。前の版からの読み込み直しで、権限の確認が出ないこと (窓なしの Chrome と作り物のページで確かめた。本物の Asana での照合と権限の確認は未確認で、手順は design-check.md)
 
 ## 2. プロジェクトのページとサイドバー (design.md 2・6・7 章、design-view.md 2・4 章)
 

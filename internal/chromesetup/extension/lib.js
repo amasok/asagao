@@ -91,6 +91,7 @@ export function taskURL(gid) {
 export function showsTask(url, gid) {
   if (!url || !digits.test(gid)) return false;
   const parts = new URL(url).pathname.split("/").filter(Boolean);
+  if (parts[0] === "1" && parts[2] === "inbox") return parts[4] === "item" && parts[5] === gid; // (opened in the inbox)
   return (parts[0] === "0" && parts[2] === gid) || (parts.includes("task") && parts[parts.indexOf("task") + 1] === gid);
 }
 

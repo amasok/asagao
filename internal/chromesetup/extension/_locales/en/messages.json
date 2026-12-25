@@ -535,5 +535,57 @@
   },
   "optionsChange": {
     "message": "Change"
+  },
+  "inlineTitle": {
+    "message": "asagao's local section (only you see it)"
+  },
+  "inlineLabel": {
+    "message": "asagao's local section"
+  },
+  "inlineOnlyYou": {
+    "message": "Only you see this"
+  },
+  "inlineAll": {
+    "message": "See all in the panel"
+  },
+  "inlineSee": {
+    "message": "See in the panel"
+  },
+  "inlineMore": {
+    "message": "More in the panel"
+  },
+  "inlineRest": {
+    "message": "$N$ more",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "inlinePulls": {
+    "message": "$N$ linked pull requests",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "inlineFailed": {
+    "message": "The section could not be put in this page. Asana's screen seems to have changed. You can see what is in it here."
+  },
+  "inlineOff": {
+    "message": "Don't show"
+  },
+  "inlineReload": {
+    "message": "Load the Asana page again to see this inside the page too."
+  },
+  "optionsInline": {
+    "message": "Inside Asana's pages"
+  },
+  "optionsInlineTask": {
+    "message": "Show in the detail of a task"
+  },
+  "optionsInlineTaskText": {
+    "message": "Shows the local subtasks and conversation inside the detail of an Asana task (above the comments). They are in a frame of the extension, which Asana's side cannot read. It can see that the frame is there, and how high it is"
   }
 }
