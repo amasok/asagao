@@ -156,7 +156,7 @@ const optionsPage = async (browser = fakeBrowser(), shortcut = "⌃⇧A") => {
   chrome.commands = { getAll: async () => [{ name: "_execute_action", shortcut }] };
   const opened = [];
   chrome.tabs.create = async ({ url }) => opened.push(url);
-  const document = fakeDocument(["status", "again", "reload", "badge", "inlineTask", "inlineEmpty", "inlineProject", "inlineSide", "unsaved", "key", "change"]);
+  const document = fakeDocument(["status", "again", "reload", "badge", "inlineTask", "inlineEmpty", "inlineProject", "inlineSide", "inlineMarks", "unsaved", "key", "change"]);
   const by = (id) => document.getElementById(id);
   by("unsaved").hidden = true;
   start(document, chrome);
@@ -201,6 +201,21 @@ test("options.html: the number by the icon, and the keys", async () => {
   }
   assert.deepEqual(p.browser.local.data, { badge: true, inlineTask: false, inlineEmpty: false, inlineProject: false, inlineSide: false });
   assert.ok(["inlineEmpty", "inlineProject", "inlineSide"].every((id) => file("options.html").includes(`<input id="${id}" type="checkbox" checked disabled />`)));
+
+  // the marks of the rows of a list are written into Asana's page: off unless turned on
+  assert.deepEqual([p.by("inlineMarks").checked, p.by("inlineMarks").disabled, q.by("inlineMarks").checked], [false, false, false]);
+  assert.ok(file("options.html").includes(`<input id="inlineMarks" type="checkbox" disabled />`));
+  for (const on of [true, false]) {
+    p.by("inlineMarks").checked = on;
+    p.by("inlineMarks").change();
+    await settled();
+    assert.equal(p.browser.local.data.inlineMarks, on);
+    assert.equal(q.by("inlineMarks").checked, on);
+  }
+  await p.browser.local.set({ inlineMarks: "yes" }); // (anything but true is off)
+  await settled();
+  assert.equal(p.by("inlineMarks").checked, false);
+  for (const lang of ["ja", "en"]) assert.match(texts(lang).optionsInlineMarksText.message, lang === "ja" ? /Asana の側から見えます。名前と文は出しません/ : /Asana's side can see it\. No name and no text/);
 
   p.browser.local.fail.set = true;
   await p.tick(false);

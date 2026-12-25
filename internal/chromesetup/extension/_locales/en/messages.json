@@ -703,5 +703,19 @@
   },
   "optionsInlineEmptyText": {
     "message": "Tasks with nothing yet have “Write locally” too. Off, only tasks with something local have the frame"
+  },
+  "inlineMarkTitle": {
+    "message": "$N$ local",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsInlineMarks": {
+    "message": "Show counts in the lists"
+  },
+  "optionsInlineMarksText": {
+    "message": "In the list view of a project, the row of a task with incomplete local subtasks or local comments shows how many there are. The count is written directly into Asana's page, so Asana's side can see it. No name and no text is shown"
   }
 }

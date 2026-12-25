@@ -706,7 +706,7 @@ test("a task with nothing local: one line to write from, unless the setting is o
   await calm();
   assert.equal(g.text, "");
   assert.deepEqual(g.sent.at(-1), { type: "size", at: "task", height: 0 });
-  assert.deepEqual(told.filter((m) => m.type === "inline"), [{ type: "inline", show: ["task", "project", "side"] }], "the pages ask anew");
+  assert.deepEqual(told.filter((m) => m.type === "inline"), [{ type: "inline", show: ["task", "project", "side"], marks: false }], "the pages ask anew");
   assert.deepEqual(await off.ask({ type: "ready", at: "task" }, { ...script, tab: off.wc.tab }), { put: false });
   // a task with something local is shown as before, with the box
   const full = world();

@@ -38,6 +38,7 @@ Asana のタブ (app.asana.com)
 | `project` | ① 見えている `.FullWidthPageStructureWithDetailsOverlay-mainContent` がちょうど 1 つ ② その中に `.PageToolbarStructure` がちょうど 1 つ | ② の直後 |
 | `side` | `nav.SidebarCollapsibleSection` のうち、`a[href*="/project/"]` を 1 つ以上含むものがちょうど 1 つ | その直後 |
 
+- 段 4 の印は、枠ではないので `PLACES` とは別の定数 (`ROW`) に置く: 一覧の行 `.SpreadsheetRow` の中に、名前の入力欄 `textarea.SpreadsheetTaskName-input` がちょうど 1 つあり、その `id` が `<文字>.<数字>_<数字>_<タスクの gid>` の形。印は、入力欄を入れている要素の直後に足す。当たらない行には何も足さない (リスト表示だけで確かめた。design-check.md)。
 - ④ は、詳細の作りが変わってコメント欄 (Asana に送られる入力欄) との位置関係が分からなくなったときに、置かないためのもの。
 - `side` の nav の組は複数ありうる (お気に入りなど)。2 つ以上が当たれば置かない。実機で段 2 に確かめる (design-check.md)。
 - 「見えている」は `getClientRects().length > 0`。
@@ -78,7 +79,7 @@ Asana のタブ (app.asana.com)
 | sw → 枠 | (答え) | 受け口の答え、窓とタブの番号、種類だけのエラー | — |
 | 枠 → sw → inline.js | `size` | 場所の名前と高さ (0〜640 の整数) | 枠。範囲の外は捨てる |
 | 枠 → sw | `add` (段 3) | 見ているタスクの gid・文・前の状態 | 枠。design-write.md |
-| sw → inline.js | `marks` (段 4、設定が入のときだけ) | gid と件数 | design-view.md 3 章 |
+| inline.js → sw → inline.js | `marks` (段 4、設定が入のときだけ) | 送るものは無い。答えは gid と件数の組 (100 まで) | content script。design-view.md 3 章 |
 
 **content script に渡さないもの**: 名前・文・書き手・時刻・件数・エラーの種類・「隠している」かどうか (隠すと `show` が空になるだけ。読めないときも `put` は「いいえ」)。段 4 の印だけが例外で、件数が渡る。
 

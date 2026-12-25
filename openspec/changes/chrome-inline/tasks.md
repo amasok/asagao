@@ -48,7 +48,7 @@
 
 ## 4. 一覧の印 (design-view.md 3 章)
 
-- [ ] 4.1 **先に実機で確かめる**: 行から gid を読めるか。読めなければ、ここで止めてリーダーに知らせる (仕様の「一覧の印」も外す)
-- [ ] 4.2 `extension/inline.js`: 行の目印、印を足す・外す。`inline-worker.js`: `marks`。`options.html`・`pages.js`: `inlineMarks`
-- [ ] 4.3 テスト (使い回された行に前の印が残らない、切のときは 1 つも送らない)、`docs/chrome.md`。カンプの in-marks と照合
+- [x] 4.1 **先に実機で確かめる**: 行から gid を読めるか。読めなければ、ここで止めてリーダーに知らせる (仕様の「一覧の印」も外す) (リスト表示で読めた。結果は design-check.md)
+- [x] 4.2 `extension/inline.js`: 行の目印、印を足す・外す。`inline-worker.js`: `marks`。`options.html`・`pages.js`: `inlineMarks`
+- [x] 4.3 テスト (使い回された行に前の印が残らない、切のときは 1 つも送らない)、`docs/chrome.md`。カンプの in-marks と照合 (設計の文書の写しと照らした。本物の Asana での照合は design-check.md に残す)
 - [ ] 4.4 通しの確認、archive (`OPENSPEC_TELEMETRY=0 openspec archive chrome-inline -y`)、`chrome-extension` の `## Purpose` (「見るだけで…書かない」の文)、`npm run spec:index` を、実装とは別のコミットで

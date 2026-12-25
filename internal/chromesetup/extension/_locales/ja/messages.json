@@ -703,5 +703,19 @@
   },
   "optionsInlineEmptyText": {
     "message": "まだ何も無いタスクにも「ローカルに書く」を出します。切ると、ローカルのものがあるタスクにだけ出ます"
+  },
+  "inlineMarkTitle": {
+    "message": "ローカルのもの $N$ 件",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsInlineMarks": {
+    "message": "一覧に件数の印を出す"
+  },
+  "optionsInlineMarksText": {
+    "message": "プロジェクトの一覧 (リスト表示) で、ローカルの未完了のサブタスクと会話があるタスクの行に、その件数を出します。件数は Asana のページに直接書くので、Asana の側から見えます。名前と文は出しません"
   }
 }
