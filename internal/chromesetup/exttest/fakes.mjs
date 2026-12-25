@@ -180,6 +180,7 @@ class Element {
     this.attributes = {};
     this.className = "";
     this.hidden = false;
+    this.style = {};
     this.scrollTop = 0;
     this.on = {};
   }

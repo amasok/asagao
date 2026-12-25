@@ -324,3 +324,28 @@ test("hidden while the old list is kept: it goes at once, and the answer on its 
   await calm();
   assert.equal(p.text, "");
 });
+
+// ---- Each place gives up by itself
+
+test("all three frames taken away together 4 times: each is put again (5 times in 10 seconds is each place's own)", async () => {
+  const p = await inPage();
+  for (let i = 0; i < 4; i++) {
+    for (const f of p.page.frames()) f.remove();
+    await after(300);
+    assert.equal(p.page.frames().length, 3, `taken away ${i + 1} times`);
+  }
+  assert.deepEqual(p.chrome.sent.filter((m) => m.type === "placed").at(-1).at, ["task", "project", "side"]);
+});
+
+test("only the frame of the sidebar is taken away again and again: the others stay, and are still said to be placed", async () => {
+  const p = await inPage();
+  const others = p.page.frames().filter((f) => !f.src.includes("#side"));
+  assert.equal(others.length, 2);
+  for (let i = 0; i < 10; i++) {
+    for (const f of p.page.frames()) if (f.src.includes("#side")) f.remove();
+    await after(300);
+  }
+  assert.deepEqual(p.page.frames(), others); // (the same frames: not put anew)
+  assert.equal(p.page.resizes.length, 0);
+  assert.deepEqual(p.chrome.sent.filter((m) => m.type === "placed").at(-1).at, ["task", "project"]);
+});

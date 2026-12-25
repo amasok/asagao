@@ -62,7 +62,7 @@ test("the alarm counts what awaits the user", async () => {
   await w.browser.local.set({ [READ]: { end: "answered", at: NOW } });
   await calm();
   assert.deepEqual([w.icon.text, w.asked], ["5", 1]);
-  w.say = { rev: "1", turn: { replies: 0, approvals: 0, answers: [] } };
+  w.say = { rev: "2", turn: { replies: 0, approvals: 0, answers: [] } };
   await w.alarm();
   assert.equal(w.icon.text, "");
   assert.equal(w.icon.title, "asagao を開く");

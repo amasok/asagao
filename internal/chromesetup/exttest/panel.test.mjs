@@ -212,7 +212,7 @@ test("it is read again when the revision or the counts change, or a minute went 
   p.host.rev = "2";
   await p.after(POLL);
   assert.equal(p.host.count("page"), 2);
-  p.host.say.poll = () => ({ rev: "1", turn: { ...sample("poll").turn, replies: 0 } });
+  p.host.say.poll = () => ({ rev: "2", turn: { ...sample("poll").turn, replies: 0 } });
   await p.after(2 * POLL);
   assert.equal(p.host.count("page"), 3);
   await p.after(REREAD);
@@ -264,7 +264,7 @@ test("started anew once before anything is said; the guide when that is no bette
     // an earlier asagao that ran on: the one started anew answers
     const p = await open();
     const first = p.chrome.ports[0];
-    p.host.say.poll = (_, port) => (port === first ? code : { rev: "1", turn: {} });
+    p.host.say.poll = (_, port) => (port === first ? code : { rev: "2", turn: {} });
     await p.after(POLL);
     assert.ok(p.main.includes("ログイン画面"), code);
     assert.ok(first.disconnected);

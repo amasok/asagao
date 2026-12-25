@@ -63,8 +63,16 @@ export function start(document, chrome, window = document.defaultView) {
     if (drawn !== "") main.replaceChildren();
     drawn = "";
     shown = null;
-    old = false;
+    stale(false);
     tell(0);
+  }
+
+  // stale notes that what is shown is of the page before (or no more): it keeps its height,
+  // so that the list below does not jump, but is not seen, and cannot be pressed, until the
+  // answer for the page in front is there (design.md 4).
+  function stale(yes) {
+    old = yes;
+    main.style.visibility = yes ? "hidden" : "";
   }
 
   // inside is what the frame shows of the answer got, and all that it is made of, as a
@@ -136,7 +144,7 @@ export function start(document, chrome, window = document.defaultView) {
     wasBusy = false;
     if (got.error !== undefined) return failed();
     shown = got;
-    old = false;
+    stale(false);
     draw();
   }
 
@@ -186,9 +194,9 @@ export function start(document, chrome, window = document.defaultView) {
   // The tab went to another page: what is shown is of the page before, and goes at once.
   // (Asana makes the detail anew for another task, but whether that or the address comes
   // first is not known.) A change of the query or the fragment only is none. Above a list,
-  // what is shown stays until the answer for the new page is there (the same, when a task of
-  // the list was opened), so that the list does not jump; when none comes, it goes. The
-  // sidebar is the same on every page.
+  // what is shown keeps its place, unseen, until the answer for the new page is there (the
+  // same, when a task of the list was opened), so that the list does not jump; when none
+  // comes, it goes. The sidebar is the same on every page.
   chrome.tabs.onUpdated.addListener((id, change) => {
     if (typeof change?.url !== "string" || at === "side") return;
     // Before the first answer the frame does not know its tab: an answer on its way may be
@@ -199,7 +207,7 @@ export function start(document, chrome, window = document.defaultView) {
     if (next === url) return;
     url = next;
     epoch++;
-    if (at === "project" && drawn !== "") old = true;
+    if (at === "project" && drawn !== "") stale(true);
     else empty();
     read();
   });

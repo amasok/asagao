@@ -278,7 +278,20 @@ button.row:hover {
 
 .strip .row {
   gap: 10px;
-  min-height: 38px;
+  height: 38px;
+}
+
+/* One line each, cut: how high the frame is tells how many lines, not how long a name is. */
+.strip .row .grow,
+.strip .row .small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.strip .row .small {
+  width: 150px;
+  text-align: right;
 }
 
 .strip .more {

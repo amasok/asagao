@@ -593,3 +593,30 @@ test("the names of local tasks and projects of any kind stay texts", async () =>
     assert.deepEqual(d.document.querySelectorAll("img").length + d.document.querySelectorAll("script").length, 0);
   }
 });
+
+test("above the list: while the answer for another page is awaited, what is of the page before is not seen, and keeps its height", async () => {
+  const p = await project();
+  const before = p.text;
+  let answer;
+  p.worker.say = () => new Promise((r) => (answer = r));
+  await p.go("https://app.asana.com/1/1/project/10/list");
+  assert.equal(p.document.main.style.visibility, "hidden"); // (of project 9, on the page of project 10)
+  assert.equal(p.text, before); // (still there: the list does not jump)
+  assert.deepEqual(p.worker.sizes, []);
+  answer({ page: many(2) });
+  await calm();
+  assert.equal(p.document.main.style.visibility, "");
+  assert.ok(p.text.includes("タスク1"), p.text);
+
+  // no answer for the new page: it goes, and what comes next is seen again
+  const q = await project();
+  q.worker.say = { error: "timeout" };
+  await q.go("https://app.asana.com/1/1/project/10/list");
+  assert.deepEqual([q.text, q.document.main.style.visibility], ["", ""]);
+});
+
+test("above the list: a line has the name as its title, for what is cut", async () => {
+  const p = await project();
+  const name = sample("page-project").project.sections[0].tasks[0].name;
+  assert.ok(p.document.querySelectorAll("button").some((b) => b.title === name));
+});

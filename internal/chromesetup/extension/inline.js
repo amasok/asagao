@@ -62,7 +62,7 @@
   const frames = new Map(); // place → { frame, before or after, marks, dark }
   const watched = new Map(); // place → { element, observer }: whose width is watched
   const asked = new Map(); // place → { page, state: "pending" | "yes" | "no" }
-  let fights = { page: "", puts: new Map(), times: [], total: 0, gaveUp: false };
+  let fights = { page: "", by: new Map() }; // by: place → { puts, times, total, gaveUp }, each place by itself
   let told = null; // the places last told to the service worker, as JSON
   let timer = null;
   let themeChanged = false;
@@ -153,14 +153,22 @@
   const inPlace = (held, spot) =>
     held.frame.isConnected && (spot.before ? held.frame.nextElementSibling === spot.before : held.frame.previousElementSibling === spot.after);
 
+  // fightOf is the count of the place: how often its frame was put on this page.
+  function fightOf(at) {
+    let f = fights.by.get(at);
+    if (!f) fights.by.set(at, (f = { puts: 0, times: [], total: 0, gaveUp: false }));
+    return f;
+  }
+
   // fought counts one more frame put where one was put before, on the same page: Asana, or
-  // another extension, takes it away each time. It is whether to give up, until another page.
-  function fought() {
+  // another extension, takes it away each time. It is whether to give up that place, until
+  // another page. The other places are not given up with it.
+  function fought(f) {
     const now = Date.now();
-    fights.total++;
-    fights.times = [...fights.times.filter((t) => now - t < FIGHT.within), now];
-    if (fights.times.length >= FIGHT.times || fights.total >= FIGHT.total) fights.gaveUp = true;
-    return fights.gaveUp;
+    f.total++;
+    f.times = [...f.times.filter((t) => now - t < FIGHT.within), now];
+    if (f.times.length >= FIGHT.times || f.total >= FIGHT.total) f.gaveUp = true;
+    return f.gaveUp;
   }
 
   // ask asks whether there is something to show at the place, for the page in front.
@@ -197,13 +205,13 @@
     if (dead) return;
     if (!alive()) return quit();
     const here = page();
-    if (fights.page !== here) fights = { page: here, puts: new Map(), times: [], total: 0, gaveUp: false };
+    if (fights.page !== here) fights = { page: here, by: new Map() };
     const anew = themeChanged || resized; // (each place is looked for again)
     themeChanged = resized = false;
     const found = [];
     for (const at of NAMES) {
       const held = frames.get(at);
-      if (!show.includes(at) || fights.gaveUp) {
+      if (!show.includes(at) || fights.by.get(at)?.gaveUp) {
         drop(at);
         watch(at, null);
         continue;
@@ -222,7 +230,7 @@
       found.push(at);
       if (spot.fits === false) {
         drop(at);
-        fights.puts.delete(at); // (taken out here, not by Asana)
+        fights.by.delete(at); // (taken out here, not by Asana)
         continue;
       }
       const dark = isDark((spot.before ?? spot.after).parentNode);
@@ -238,21 +246,16 @@
         continue;
       }
       if (was.state !== "yes") continue;
-      const puts = fights.puts.get(at) ?? 0;
-      if (puts > 0 && !recolor && fought()) {
+      const f = fightOf(at);
+      if (f.puts > 0 && !recolor && fought(f)) {
         found.pop();
+        watch(at, null);
         continue;
       }
-      fights.puts.set(at, puts + 1);
+      f.puts++;
       put(at, spot, dark);
     }
-    if (fights.gaveUp) {
-      for (const at of NAMES) {
-        drop(at);
-        watch(at, null);
-      }
-    }
-    tell(fights.gaveUp ? [] : found);
+    tell(found);
   }
 
   // tell says where a frame can be put, each time that changes: the panel says so when it
@@ -269,7 +272,7 @@
     if (m?.type === "inline") {
       const next = places(m.show);
       // (frames taken out for "hide" or a setting are not Asana taking them away)
-      if (JSON.stringify(next) !== JSON.stringify(show)) fights = { ...fights, puts: new Map() };
+      if (JSON.stringify(next) !== JSON.stringify(show)) for (const f of fights.by.values()) f.puts = 0;
       show = next;
       said = true;
       asked.clear(); // (what there is to show may have changed)

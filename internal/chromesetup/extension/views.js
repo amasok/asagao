@@ -526,7 +526,7 @@ export function makeViews(document, { t, lang, act }) {
     const row = (x) =>
       pressable(
         isLocal(x.gid) ? () => act.panel({ kind: "desk", gid: x.gid }) : null,
-        {},
+        { title: named(x.name) },
         mark(x.completed),
         said("span", "grow", named(x.name)),
         x.awaiting ? awaitingChip() : null,
@@ -570,7 +570,7 @@ export function makeViews(document, { t, lang, act }) {
             pressable(
               isLocal(x.gid) ? () => act.panel({ kind: "local", gid: x.gid }) : null,
               { title: named(x.name) },
-              icon("project"),
+              icon("local"),
               said("span", "grow", named(x.name)),
               small(String(x.open)),
             ),
