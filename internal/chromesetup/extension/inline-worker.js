@@ -5,13 +5,27 @@
 // is: no name, no text, no time, not why something failed, not whether it is hidden.
 
 import { onHidden, readHidden } from "./hidden.js";
-import { checkPage, pageURL } from "./lib.js";
+import { checkLocal, checkPage, pageURL } from "./lib.js";
 
 const ASANA = "https://app.asana.com";
 
 // PLACES are the places a frame may be at, each with the setting (storage.local) that turns
 // it off: it is on unless that is false.
-export const PLACES = { task: "inlineTask" };
+export const PLACES = { task: "inlineTask", project: "inlineProject", side: "inlineSide" };
+
+// ASKED is what asagao is asked for each place, about the address of the tab: the task of
+// the address; the project of the address, also when a task is open before its list (so
+// that the frame above the list stays as it is); what is local, whatever the address.
+const ASKED = {
+  task: (url) => ["page", { url }],
+  project: (url) => ["page", { url, of: "project" }],
+  side: () => ["local"],
+};
+
+// about is what the answer for a place of a tab at the address url holds for: the address
+// (pageURL), but for the sidebar, which has the same on every page of Asana. null when the
+// address is none of Asana's.
+const about = (at, url) => (pageURL(url) === null ? null : at === "side" ? "" : pageURL(url));
 
 export const PER_MINUTE = 60; // asagao is started that often for one place, at most
 export const KEEP = 3000; // what was read for "ready" is that long the answer to the frame's first "read"
@@ -37,8 +51,12 @@ export function from(chrome, sender) {
   return pageURL(sender.tab.url) === null ? null : "frame";
 }
 
-// has tells whether page (what checkPage gave) has something local to show at the place.
-export function has(at, page) {
+// has tells whether data, asagao's answer for the place, has something local to show there:
+// something on the task; local tasks placed in the project; local projects.
+export function has(at, data) {
+  if (at === "side") return (checkLocal(data)?.projects.length ?? 0) > 0;
+  const page = checkPage(data);
+  if (at === "project") return page?.kind === "project" && page.project.tasksTotal > 0;
   if (at !== "task" || page?.kind !== "task") return false;
   const { subtasksTotal, commentsTotal, pullsTotal } = page.task;
   return subtasksTotal > 0 || commentsTotal > 0 || pullsTotal > 0;
@@ -75,7 +93,7 @@ export function serve(chrome, ask) {
   async function read(at, url) {
     if (!allowed(at)) return { busy: true };
     try {
-      return { data: await ask("page", { url }) };
+      return { data: await ask(...ASKED[at](url)) };
     } catch (e) {
       return { error: typeof e?.code === "string" ? e.code : "internal" };
     }
@@ -130,7 +148,7 @@ export function serve(chrome, ask) {
   async function still(tab, at, url) {
     if (!(await shown()).includes(at)) return "off";
     try {
-      return pageURL((await chrome.tabs.get(tab)).url) === url ? "same" : "moved";
+      return about(at, (await chrome.tabs.get(tab)).url) === url ? "same" : "moved";
     } catch {
       return "moved";
     }
@@ -144,11 +162,12 @@ export function serve(chrome, ask) {
       },
       // ready: whether there is something to show at the place, on the page of the tab.
       async ready(m, sender) {
-        const url = pageURL(sender.tab.url);
-        if (typeof m.at !== "string" || !Object.hasOwn(PLACES, m.at) || url === null || !(await shown()).includes(m.at)) return { put: false };
+        if (typeof m.at !== "string" || !Object.hasOwn(PLACES, m.at)) return { put: false };
+        const url = about(m.at, sender.tab.url);
+        if (url === null || !(await shown()).includes(m.at)) return { put: false };
         const got = await pageOf(sender.tab.id, m.at, url);
         if (got === MOVED || got.data === undefined || (await still(sender.tab.id, m.at, url)) !== "same") return { put: false };
-        const put = has(m.at, checkPage(got.data));
+        const put = has(m.at, got.data);
         if (put) slotOf(sender.tab.id, m.at).kept = { url, got, at: Date.now() };
         return { put };
       },
@@ -159,13 +178,14 @@ export function serve(chrome, ask) {
       },
     },
     frame: {
-      // read: what there is for the frame's place, on the page of its tab. The frame names no
-      // address, and one it names is not read.
+      // read: what there is for the frame's place, on the page of its tab (page), or what is
+      // local for the sidebar (local). The frame names no address, and one it names is not
+      // read.
       async read(m, sender) {
         if (typeof m.at !== "string" || !Object.hasOwn(PLACES, m.at)) return undefined;
         const { id: tabId, windowId } = sender.tab;
         const where = { tabId, windowId };
-        const url = pageURL(sender.tab.url);
+        const url = about(m.at, sender.tab.url);
         if (!(await shown()).includes(m.at)) return { off: true, ...where };
         const got = kept(tabId, m.at, url) ?? (await pageOf(tabId, m.at, url));
         if (got === MOVED) return { moved: true, ...where };
@@ -174,7 +194,7 @@ export function serve(chrome, ask) {
         if (now === "moved") return { moved: true, ...where };
         if (got.busy) return { busy: true, ...where };
         if (got.error) return { error: got.error, ...where };
-        return { page: got.data, ...where };
+        return { [m.at === "side" ? "local" : "page"]: got.data, ...where };
       },
       // size: how high the frame is, for the content script to make it so.
       async size(m, sender) {

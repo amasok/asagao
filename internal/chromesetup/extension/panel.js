@@ -35,6 +35,8 @@ export const PULL_TIMEOUT = 80_000; // longer than the host takes to get a task:
 export const PULL_SLOW = 3000; // after that long, a window may wait for the user
 
 export const GOTO_FRESH = 10_000; // where a frame inside Asana's page said to go is followed that long
+// INSIDE are the places inside Asana's page the panel says something of, each with its setting.
+const INSIDE = { task: "inlineTask", project: "inlineProject" };
 export const INSIDE_WAIT = 5000; // a page of Asana has that long to say where its frame is
 
 // After these, asagao is started anew once before anything is said of it: an asagao that ran
@@ -605,7 +607,13 @@ export function start(document, chrome) {
       if (fresh && (await chrome.windows.getCurrent()).id !== goto.windowId) return; // (for the panel of another window)
       await chrome.storage.session.remove("goto");
       if (!fresh || hidden !== false) return;
-      if (goto.kind === "local") return go("local");
+      if (goto.kind === "local") {
+        // (with the local project that was pressed chosen, when one was)
+        if (!isLocal(goto.gid)) return go("local");
+        if (tab === "local" && over.length === 0) return choose(goto.gid);
+        chosen = goto.gid;
+        return go("local");
+      }
       go("page");
       if (goto.kind === "desk") openLocal(goto.gid);
     } catch {
@@ -620,8 +628,9 @@ export function start(document, chrome) {
     const key = `placed:${of.id}`;
     let now;
     try {
-      const [session, local] = await Promise.all([chrome.storage.session.get(key), chrome.storage.local.get("inlineTask")]);
-      now = { id: of.id, places: Array.isArray(session[key]) ? session[key] : null, on: local.inlineTask !== false };
+      const [session, local] = await Promise.all([chrome.storage.session.get(key), chrome.storage.local.get(Object.values(INSIDE))]);
+      const on = Object.keys(INSIDE).filter((at) => local[INSIDE[at]] !== false);
+      now = { id: of.id, places: Array.isArray(session[key]) ? session[key] : null, on };
     } catch {
       return; // (nothing is said of it)
     }
@@ -632,17 +641,27 @@ export function start(document, chrome) {
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "session" && changes.goto?.newValue) follow();
-    if (area === "session" ? Object.keys(changes).some((k) => k.startsWith("placed:")) : area === "local" && changes.inlineTask) seeInside();
+    if (area === "session" ? Object.keys(changes).some((k) => k.startsWith("placed:")) : area === "local" && Object.values(INSIDE).some((k) => changes[k])) seeInside();
   });
+
+  // insidePlace is the place of the frame the page in front would have for what the panel
+  // shows of it, null for none: the detail of a task that has something local, or the list
+  // (or the board) of a project that has local tasks placed in it. Other views of a project
+  // (a calendar, an overview) have no place for it.
+  function insidePlace(state) {
+    if (state === "task") return "task";
+    return state === "project" && answer?.project?.tasksTotal > 0 && /\/(?:list|board)(?:\/[0-9]+)?$/.test(target ?? "") ? "project" : null;
+  }
 
   // insideNote is what to say of the frame that is not inside the page in front, null for
   // nothing: "reload" when the page said nothing of it (it was open before the extension was
-  // loaded), "failed" when it found no place for it. Only for a task that has something
-  // local, with the setting on, and once the page had its time to say it.
+  // loaded), "failed" when it found no place for it. Only where there is something to show
+  // (insidePlace), with the setting on, and once the page had its time to say it.
   function insideNote(state) {
     clearTimeout(lackTimer);
-    const told = state === "task" && tab === "page" && over.length === 0 && shownFor === here().key && front?.done && inside?.id === front.id && inside.on;
-    const note = !told ? null : inside.places === null ? "reload" : inside.places.includes("task") ? null : "failed";
+    const at = insidePlace(state);
+    const told = at && tab === "page" && over.length === 0 && shownFor === here().key && front?.done && inside?.id === front.id && inside.on.includes(at);
+    const note = !told ? null : inside.places === null ? "reload" : inside.places.includes(at) ? null : "failed";
     if (!note) {
       lack = null;
       return null;
@@ -655,9 +674,9 @@ export function start(document, chrome) {
     return null;
   }
 
-  // inlineOff turns the frame in the detail of a task off (the setting of options.html).
-  function inlineOff() {
-    chrome.storage.local.set({ inlineTask: false }).catch(() => {});
+  // inlineOff turns the frame of a place off (the setting of options.html).
+  function inlineOff(at) {
+    if (Object.hasOwn(INSIDE, at)) chrome.storage.local.set({ [INSIDE[at]]: false }).catch(() => {});
   }
 
   // ---- Getting a task from Asana
@@ -766,6 +785,7 @@ export function start(document, chrome) {
       reload: oldWorker,
       unmarked: Boolean(marking?.failed),
       inline: guide ? null : insideNote(state),
+      place: insidePlace(state) ?? undefined,
     }));
     put(foot, views.foot(state, hello?.last_sync));
     views.retime(document);

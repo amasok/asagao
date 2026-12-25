@@ -1,6 +1,7 @@
 // A small stand-in for a page of Asana, for the tests of the content script (inline.js): the
-// classes and the nesting of the detail of a task, as Asana's page has them, and no more of a
-// DOM than the script uses. The names and the numbers are made up.
+// classes and the nesting of the detail of a task, of the page of a project and of the
+// sidebar, as Asana's page has them, and no more of a DOM than the script uses. The names and
+// the numbers are made up.
 
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -16,13 +17,25 @@ class Node {
     this.children = [];
     this.parentNode = null;
     this.shown = true;
+    this.width = 240;
     this.style = { setProperty: (k, v) => void (this.style[k] = v) };
   }
   get classList() {
     return { contains: (c) => this.className.split(" ").includes(c) };
   }
+  get localName() {
+    return this.tagName;
+  }
   getAttribute(k) {
     return this.attrs[k] ?? null;
+  }
+  getBoundingClientRect() {
+    return { width: this.getClientRects().length > 0 ? this.width : 0 };
+  }
+  // resize is what the browser does when the element gets that wide.
+  resize(width) {
+    this.width = width;
+    for (const o of this.ownerDocument.resizes) if (o.targets.includes(this)) o.f([]);
   }
   // (seen unless it, or something it is in, is not shown)
   getClientRects() {
@@ -40,8 +53,9 @@ class Node {
   get all() {
     return this.children.flatMap((c) => [c, ...c.all]);
   }
-  // (only ".Class", which is all the script asks for)
+  // (only ".Class" and "a", which is all the script asks for)
   querySelectorAll(q) {
+    if (q === "a") return this.all.filter((e) => e.tagName === "a");
     if (!/^\.[\w-]+$/.test(q)) throw new Error(`the stand-in knows no ${q}`);
     return this.all.filter((e) => e.classList.contains(q.slice(1)));
   }
@@ -49,9 +63,14 @@ class Node {
     const among = this.parentNode?.children ?? [];
     return among[among.indexOf(this) + 1] ?? null;
   }
+  get previousElementSibling() {
+    const among = this.parentNode?.children ?? [];
+    return among[among.indexOf(this) - 1] ?? null;
+  }
+  // (before null: at the end)
   insertBefore(node, before) {
     node.remove();
-    const at = this.children.indexOf(before);
+    const at = before === null ? this.children.length : this.children.indexOf(before);
     if (at < 0) throw new Error("not a child");
     this.children.splice(at, 0, node);
     node.parentNode = this;
@@ -102,11 +121,14 @@ export const OPENED = {
   inbox: ["InboxPanesOrEmptyState-detailsPane", "InboxPanesOrEmptyState-pane"],
 };
 
-// asanaPage is a page with the detail of one task, opened so. It has find(".Class") for the
-// first element of a class, frames() for the frames in it, and drawn() for all but those.
+// asanaPage is a page with the sidebar, the list of a project and the detail of one task,
+// opened so. It has find(".Class") for the first element of a class, frames() for the
+// frames in it, and drawn() for all but those.
 export function asanaPage(opened = "pane") {
   const observers = [];
+  const resizes = [];
   const document = {
+    resizes,
     visibilityState: "visible",
     color: "rgb(30, 31, 33)",
     on: {},
@@ -149,7 +171,19 @@ export function asanaPage(opened = "pane") {
     h("div", "TaskPane-footerContainer", null, h("div", "TaskPaneFooter", null, h("div", "CommentComposer"))),
   );
   const around = OPENED[opened].reduceRight((inside, c) => h("div", c, null, inside), pane);
-  document.body.append(h("nav", "SidebarCollapsibleSection"), h("div", "FullWidthPageStructureWithDetailsOverlay-mainContent", null, h("div", "SpreadsheetGridScroller")), around);
+  const link = (href) => h("a", "SidebarNavigationLinkCard", { href });
+  document.body.append(
+    h(
+      "div",
+      "SidebarModesSection",
+      null,
+      h("nav", "SidebarCollapsibleSection", null, link("/1/1/home"), link("/1/1/inbox")),
+      h("nav", "SidebarCollapsibleSection SidebarProjectsSection", null, link("/1/1/project/9/list"), link("/1/1/project/10/list")),
+      h("div", "SidebarTeamsSection"),
+    ),
+    h("div", "FullWidthPageStructureWithDetailsOverlay-mainContent", null, h("div", "PageToolbarStructure"), h("div", "SpreadsheetGridScroller")),
+    around,
+  );
 
   class MutationObserver {
     constructor(f) {
@@ -164,8 +198,23 @@ export function asanaPage(opened = "pane") {
       observers.splice(observers.indexOf(this), 1);
     }
   }
+  // (how wide an element is, is watched: resize of the element says that it changed)
+  class ResizeObserver {
+    constructor(f) {
+      this.f = f;
+      this.targets = [];
+      resizes.push(this);
+    }
+    observe(target) {
+      this.targets.push(target);
+    }
+    disconnect() {
+      resizes.splice(resizes.indexOf(this), 1);
+    }
+  }
   document.observers = observers;
   document.MutationObserver = MutationObserver;
+  document.ResizeObserver = ResizeObserver;
   return document;
 }
 
@@ -209,6 +258,7 @@ export function runInline(document, chrome, url) {
     chrome,
     location,
     MutationObserver: document.MutationObserver,
+    ResizeObserver: document.ResizeObserver,
     getComputedStyle: () => ({ color: document.color }),
     setTimeout: (...a) => setTimeout(...a),
     clearTimeout: (t) => clearTimeout(t),

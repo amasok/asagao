@@ -3,7 +3,9 @@
 // read. Nothing of what asagao has comes here: no name, no text, no time. The service worker
 // says which places may have a frame ("inline"), whether there is something to show at one
 // ("ready": yes or no, which the height of the frame tells anyway), and how high the frame
-// is ("size"). Besides its frames, it adds, moves and rewrites nothing in the page.
+// is ("size"). Besides its frames, it adds, moves and rewrites nothing in the page. There are
+// three places: the detail of a task, above the list of a project, and below the projects
+// of the sidebar.
 //
 // A content script is no module: all of it is in this file.
 
@@ -14,9 +16,10 @@
   const only = (list) => (list.length === 1 ? list[0] : null);
 
   // PLACES are the marks of each place, by its name: what must all be there. Each gives the
-  // element the frame goes before, and the marks it went by. The names of Asana's classes are written here only. When one mark
-  // is missing, or there are two of it, nothing is put: nothing near or alike is looked for
-  // (a frame among the comments, which go to Asana, would do more harm than none).
+  // element the frame goes before, or after, and the marks it went by. The names of Asana's
+  // classes are written here only. When one mark is missing, or there are two of it, nothing
+  // is put: nothing near or alike is looked for (a frame among the comments, which go to
+  // Asana, would do more harm than none).
   const PLACES = {
     // The detail of a task: the one pane that is seen, its one body, the one feed (the
     // comments) right in the body, and the footer (where a comment for Asana is written)
@@ -29,6 +32,22 @@
       const footers = [...pane.querySelectorAll(".TaskPane-footerContainer")].filter((e) => !body.contains(e));
       return footers.length > 0 ? { before: feed, marks: [pane, body, feed, footers[0]] } : null;
     },
+    // The page of a project: the one main part that is seen, and the one toolbar in it. The
+    // frame goes after the toolbar, above the list (which is that much lower).
+    project(document) {
+      const main = only([...document.querySelectorAll(".FullWidthPageStructureWithDetailsOverlay-mainContent")].filter(visible));
+      const bar = main && only([...main.querySelectorAll(".PageToolbarStructure")]);
+      return bar ? { after: bar, marks: [main, bar] } : null;
+    },
+    // The sidebar: the one group (a nav) that has links to projects. With two such groups
+    // (as when the favorites have projects too) it is not known which is meant. The frame
+    // goes after the group. In a sidebar folded to less than SIDE_WIDTH there is no room
+    // for it: it is not put, and put when the sidebar is wide again (watch).
+    side(document) {
+      const link = (a) => (a.getAttribute("href") ?? "").includes("/project/");
+      const nav = only([...document.querySelectorAll(".SidebarCollapsibleSection")].filter((e) => e.localName === "nav" && [...e.querySelectorAll("a")].some(link)));
+      return nav ? { after: nav, marks: [nav], watch: nav, fits: nav.getBoundingClientRect().width >= SIDE_WIDTH } : null;
+    },
   };
   const NAMES = Object.keys(PLACES);
 
@@ -36,20 +55,27 @@
   const ASK_AGAIN = 60_000; // where there was nothing to show, it is asked again after that long
   const FIGHT = { within: 10_000, times: 5, total: 20 }; // put again that often, it is given up
   const MAX_HEIGHT = 640;
+  const SIDE_WIDTH = 160; // a sidebar narrower than that has no frame
 
   let show = []; // the places that may have a frame
   let said = false; // the service worker said which, by itself
-  const frames = new Map(); // place → { frame, before, marks, dark }
+  const frames = new Map(); // place → { frame, before or after, marks, dark }
+  const watched = new Map(); // place → { element, observer }: whose width is watched
   const asked = new Map(); // place → { page, state: "pending" | "yes" | "no" }
   let fights = { page: "", puts: new Map(), times: [], total: 0, gaveUp: false };
   let told = null; // the places last told to the service worker, as JSON
   let timer = null;
   let themeChanged = false;
+  let resized = false;
   let observers = [];
   let dead = false;
 
   // page is the address without what names no task (the query and the fragment).
   const page = () => location.origin + location.pathname;
+
+  // pageOf is what the answer to "is there something to show at the place" holds for: the
+  // address, but for the sidebar, which has the same on every page.
+  const pageOf = (at) => (at === "side" ? "" : page());
 
   // alive is whether the extension this script came with is still there: after it is loaded
   // again or removed, this script goes on running, and can reach nothing.
@@ -67,7 +93,10 @@
     dead = true;
     for (const o of observers) o.disconnect();
     clearTimeout(timer);
-    for (const at of NAMES) drop(at);
+    for (const at of NAMES) {
+      drop(at);
+      watch(at, null);
+    }
   }
 
   async function send(m) {
@@ -94,17 +123,35 @@
     return m ? 0.299 * m[1] + 0.587 * m[2] + 0.114 * m[3] > 128 : false;
   }
 
-  function put(at, { before, marks }, dark) {
+  // watch has a change of the width of element looked at (null: of nothing, any more).
+  function watch(at, element = null) {
+    const w = watched.get(at);
+    if ((w?.element ?? null) === element) return;
+    w?.observer.disconnect();
+    watched.delete(at);
+    if (!element || typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(() => {
+      resized = true;
+      schedule();
+    });
+    observer.observe(element);
+    watched.set(at, { element, observer });
+  }
+
+  function put(at, { before, after, marks }, dark) {
     const frame = document.createElement("iframe");
     frame.title = chrome.i18n.getMessage("inlineTitle");
     frame.src = `${chrome.runtime.getURL("inline.html")}#${at}${dark ? ",dark" : ""}`;
     const style = { display: "block", width: "100%", height: "0", border: "0", "color-scheme": dark ? "dark" : "light" };
     for (const [k, v] of Object.entries(style)) frame.style.setProperty(k, v);
-    before.parentNode.insertBefore(frame, before);
-    frames.set(at, { frame, before, marks, dark });
+    if (before) before.parentNode.insertBefore(frame, before);
+    else after.parentNode.insertBefore(frame, after.nextElementSibling);
+    frames.set(at, { frame, before, after, marks, dark });
   }
 
-  const inPlace = (held, before) => held.frame.isConnected && held.frame.nextElementSibling === before;
+  // inPlace tells whether the frame held is where spot says: right before, or right after.
+  const inPlace = (held, spot) =>
+    held.frame.isConnected && (spot.before ? held.frame.nextElementSibling === spot.before : held.frame.previousElementSibling === spot.after);
 
   // fought counts one more frame put where one was put before, on the same page: Asana, or
   // another extension, takes it away each time. It is whether to give up, until another page.
@@ -118,7 +165,7 @@
 
   // ask asks whether there is something to show at the place, for the page in front.
   async function ask(at) {
-    const mine = { page: page(), state: "pending" };
+    const mine = { page: pageOf(at), state: "pending" };
     asked.set(at, mine);
     const got = await send({ type: "ready", at });
     if (dead || asked.get(at) !== mine) return;
@@ -130,7 +177,7 @@
 
   // none notes that there is nothing to show at the place on this page. It is asked again
   // later (something may come to be there); while the page is not seen, when it is seen.
-  function none(at, mine = { page: page() }) {
+  function none(at, mine = { page: pageOf(at) }) {
     mine.state = "no";
     asked.set(at, mine);
     setTimeout(() => {
@@ -151,35 +198,42 @@
     if (!alive()) return quit();
     const here = page();
     if (fights.page !== here) fights = { page: here, puts: new Map(), times: [], total: 0, gaveUp: false };
-    const retheme = themeChanged;
-    themeChanged = false;
+    const anew = themeChanged || resized; // (each place is looked for again)
+    themeChanged = resized = false;
     const found = [];
     for (const at of NAMES) {
       const held = frames.get(at);
       if (!show.includes(at) || fights.gaveUp) {
         drop(at);
+        watch(at, null);
         continue;
       }
       // (most times: a look at whether it, and what it was put by, is still there)
-      if (held && !retheme && inPlace(held, held.before) && held.marks.every((e) => e.isConnected)) {
+      if (held && !anew && inPlace(held, held) && held.marks.every((e) => e.isConnected)) {
         found.push(at);
         continue;
       }
       const spot = PLACES[at](document);
+      watch(at, spot?.watch);
       if (!spot) {
         drop(at);
         continue;
       }
       found.push(at);
-      const dark = isDark(spot.before.parentNode);
-      if (held && inPlace(held, spot.before) && held.dark === dark) {
+      if (spot.fits === false) {
+        drop(at);
+        fights.puts.delete(at); // (taken out here, not by Asana)
+        continue;
+      }
+      const dark = isDark((spot.before ?? spot.after).parentNode);
+      if (held && inPlace(held, spot) && held.dark === dark) {
         held.marks = spot.marks;
         continue;
       }
       const recolor = Boolean(held) && held.frame.isConnected && held.dark !== dark;
       drop(at);
       const was = asked.get(at);
-      if (was?.page !== here) {
+      if (was?.page !== pageOf(at)) {
         if (document.visibilityState === "visible") ask(at); // (a page that is not seen waits until it is)
         continue;
       }
@@ -192,7 +246,12 @@
       fights.puts.set(at, puts + 1);
       put(at, spot, dark);
     }
-    if (fights.gaveUp) for (const at of NAMES) drop(at);
+    if (fights.gaveUp) {
+      for (const at of NAMES) {
+        drop(at);
+        watch(at, null);
+      }
+    }
     tell(fights.gaveUp ? [] : found);
   }
 
@@ -222,7 +281,7 @@
       drop(m.at);
       const was = asked.get(m.at);
       asked.delete(m.at);
-      if (was?.page === page()) none(m.at);
+      if (was?.page === pageOf(m.at)) none(m.at);
       schedule();
     }
   });

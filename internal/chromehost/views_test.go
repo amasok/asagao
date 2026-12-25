@@ -146,6 +146,61 @@ func TestPageKinds(t *testing.T) {
 	}
 }
 
+// With of "project" (version 2), page is the project whose list is behind the detail of a
+// task, and none where the address names no project. Any other of is refused, and so is of
+// without an address.
+func TestPageOfProject(t *testing.T) {
+	ask := func(args string) []string {
+		return serve(t, sampleStore().options(), frame(`{"v":2,"id":7,"lang":"ja","cmd":"page","args":`+args+`}`))
+	}
+	for url, want := range map[string]string{
+		"https://app.asana.com/1/1/project/" + sampleProject + "/task/" + sampleTask:                sampleProject,
+		"https://app.asana.com/1/1/project/" + sampleProject + "/task/" + sampleTask + "/f":         sampleProject,
+		"https://app.asana.com/1/1/project/" + sampleProject + "/task/" + sampleAbsent:              sampleProject,
+		"https://app.asana.com/1/1/project/" + sampleProject + "/task/" + sampleTask + "/comment/5": sampleProject,
+		"https://app.asana.com/0/" + sampleProject + "/" + sampleTask + "/f":                        sampleProject,
+		"https://app.asana.com/1/1/project/" + sampleProject + "/list/77":                           sampleProject,
+		"https://app.asana.com/0/" + sampleProject + "/board":                                       sampleProject,
+		"https://app.asana.com/0/0/" + sampleTask + "/f":                                            "",
+		"https://app.asana.com/1/1/task/" + sampleTask:                                              "",
+		"https://app.asana.com/1/1/inbox/2/item/" + sampleTask + "/story/4":                         "",
+		"https://app.asana.com/1/1/home":                                                            "",
+		"https://app.asana.com.evil.example/1/1/project/" + sampleProject + "/task/" + sampleTask:   "",
+		"https://app.asana.com/1/1/project/" + sampleProject + "/task/" + sampleDeskTask:            "",
+		"": "",
+	} {
+		b, _ := json.Marshal(map[string]string{"url": url, "of": "project"})
+		got := ask(string(b))
+		var m struct {
+			OK   bool
+			Data pageData
+		}
+		if len(got) != 1 || json.Unmarshal([]byte(got[0]), &m) != nil || !m.OK {
+			t.Fatalf("%s: %s", url, got)
+		}
+		switch {
+		case want == "" && (m.Data.Kind != pageNone || m.Data.Project != nil || m.Data.Task != nil):
+			t.Errorf("%s: %s, want none", url, got)
+		case want != "" && (m.Data.Kind != pageProject || m.Data.Project == nil || m.Data.Project.GID != want || m.Data.Task != nil):
+			t.Errorf("%s: %s, want the project %s", url, got, want)
+		}
+	}
+	// the same project as its own page gives, whichever task is open before it
+	list := ask(`{"url":"https://app.asana.com/1/1/project/` + sampleProject + `/list","of":"project"}`)
+	plain := ask(`{"url":"https://app.asana.com/1/1/project/` + sampleProject + `/list"}`)
+	for _, g := range []string{sampleTask, sampleOther, sampleAbsent} {
+		if got := ask(`{"url":"https://app.asana.com/1/1/project/` + sampleProject + `/task/` + g + `","of":"project"}`); got[0] != list[0] || got[0] != plain[0] {
+			t.Errorf("behind the task %s: %s\nwant %s", g, got, list)
+		}
+	}
+	for _, args := range []string{`{"of":"project"}`, `{"url":"https://app.asana.com/0/1/2","of":"task"}`, `{"url":"https://app.asana.com/0/1/2","of":""}`,
+		`{"url":"https://app.asana.com/0/1/2","of":null,"x":1}`, `{"url":"https://app.asana.com/0/1/2","of":["project"]}`, `{"url":"https://app.asana.com/0/1/2","of":"Project"}`} {
+		if got := ask(args); len(got) != 1 || got[0] != unread(7, "bad_request") {
+			t.Errorf("%s: %s", args, got)
+		}
+	}
+}
+
 // What Asana's page shows by itself is not given.
 func TestPageLeavesAsanasTextOut(t *testing.T) {
 	for _, name := range []string{"page-task", "page-project"} {

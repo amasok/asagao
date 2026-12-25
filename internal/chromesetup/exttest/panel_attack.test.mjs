@@ -240,7 +240,7 @@ test("covered and seen again many times while a poll waits: one poll, and polls 
   assert.equal(p.host.count("poll"), asked);
   const port = p.chrome.ports[0];
   delete p.host.say.poll;
-  port.onMessage.fire({ v: 1, id: port.sent.at(-1).id, ok: true, data: sample("poll") });
+  port.onMessage.fire({ v: 2, id: port.sent.at(-1).id, ok: true, data: sample("poll") });
   await calm();
   await p.after(5 * POLL);
   assert.equal(p.host.count("poll"), asked + 5);
@@ -299,7 +299,7 @@ test("an answer to page of a broken shape leaves a line, no element, and gets we
     p.host.say.page = () => undefined;
     await p.go(OTHER);
     const port = p.chrome.ports[0];
-    port.onMessage.fire({ v: 1, id: port.sent.at(-1).id, ok: true, data });
+    port.onMessage.fire({ v: 2, id: port.sent.at(-1).id, ok: true, data });
     await calm();
     assert.ok(p.main.includes("更新できませんでした"), JSON.stringify(data));
     assert.ok(!p.main.includes("ログイン画面"), JSON.stringify(data));

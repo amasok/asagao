@@ -66,6 +66,33 @@ func ProjectGIDFromURL(s string) (string, bool) {
 	return g, true
 }
 
+// taskInProjectURLRE is a whole task URL that names the project the task was opened in: the
+// old form ".../0/<project>/<task>" and the new ".../1/<workspace>/project/<project>/task/
+// <task>", with what taskURLFullRE lets follow. The project is group 1 or group 2.
+var taskInProjectURLRE = regexp.MustCompile(`^https://app\.asana\.com/(?:0/([0-9]{1,32})/[0-9]{1,32}|1/[0-9]{1,32}/project/([0-9]{1,32})/task/[0-9]{1,32})(?:/comment/[0-9]{1,32})?(?:/f)?` + urlTail)
+
+// ProjectOfURL returns the gid of the project the task URL s was opened in: the list behind
+// the task's detail (Issue #436). It is false when s is no task URL (TaskGIDFromURL), and
+// when it names no project: My Tasks (".../0/0/<task>"), the inbox, ".../1/<workspace>/task/
+// <task>".
+func ProjectOfURL(s string) (string, bool) {
+	if _, ok := TaskGIDFromURL(s); !ok {
+		return "", false
+	}
+	m := matchURL(taskInProjectURLRE, s)
+	if m == nil {
+		return "", false
+	}
+	g := m[1]
+	if g == "" {
+		g = m[2]
+	}
+	if strings.Trim(g, "0") == "" {
+		return "", false
+	}
+	return g, true
+}
+
 func matchURL(re *regexp.Regexp, s string) []string {
 	if len(s) > MaxURLBytes {
 		return nil

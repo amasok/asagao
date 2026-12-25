@@ -4,7 +4,7 @@
 export const HOST = "io.github.amasok.asagao";
 
 // The version of the messages (internal/chromehost, protocolVersion).
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 // How long an answer is waited for: longer than the host lets a command take.
 export const TIMEOUT = 12_000;

@@ -30,8 +30,13 @@ const Origin = "chrome-extension://" + ExtensionID + "/"
 
 // protocolVersion is the version of the messages. It goes up when what is there changes
 // its meaning or goes, and when a command or an argument is added; not for a new item of an
-// answer, which the extension ignores.
-const protocolVersion = 1
+// answer, which the extension ignores. 2 added the argument "of" of page (Issue #436).
+const protocolVersion = 2
+
+// oldestProtocol is the oldest version still taken: since it, commands and arguments were
+// only added. An extension of an earlier asagao goes on working, and is answered in the
+// version it asked in (it takes no other).
+const oldestProtocol = 1
 
 // commandTimeout is how long one command may take.
 const commandTimeout = 10 * time.Second
@@ -78,6 +83,7 @@ var commands = []command{
 
 // request is a message of the extension, checked.
 type request struct {
+	v    int // the version of the messages it is in, which the answer is in too
 	id   int64
 	lang string // "ja" or "en"
 	cmd  string
@@ -130,7 +136,7 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, opt Options) error 
 		h.asked++
 		if errors.Is(err, errTooLarge) {
 			h.log("", CodeTooLarge)
-			return h.write(out, "", failure(0, CodeTooLarge))
+			return h.write(out, "", failure(request{}, CodeTooLarge))
 		}
 		if err != nil {
 			return nil // it ended, between two messages or within one
@@ -153,7 +159,7 @@ func (h *host) write(out io.Writer, name string, res response) error {
 	err := writeMessage(out, res)
 	if errors.Is(err, errTooLarge) {
 		h.log(name, CodeTooLarge)
-		err = writeMessage(out, failure(res.ID, CodeTooLarge))
+		err = writeMessage(out, failure(request{v: res.V, id: res.ID}, CodeTooLarge))
 	}
 	if err != nil {
 		return errors.New("the answer could not be written")
@@ -168,7 +174,7 @@ func (h *host) answer(ctx context.Context, body []byte) (string, response) {
 	if err != nil {
 		code := codeOf(err, nil)
 		h.log("", code)
-		return "", failure(r.id, code)
+		return "", failure(r, code)
 	}
 	for _, c := range commands {
 		if c.name != r.cmd {
@@ -177,7 +183,7 @@ func (h *host) answer(ctx context.Context, body []byte) (string, response) {
 		if c.writes {
 			if h.asked != 1 {
 				h.log(c.name, CodeBadRequest)
-				return c.name, failure(r.id, CodeBadRequest)
+				return c.name, failure(r, CodeBadRequest)
 			}
 			h.last = true // (it limits its own time)
 		} else {
@@ -194,12 +200,12 @@ func (h *host) answer(ctx context.Context, body []byte) (string, response) {
 			if !h.gone.Load() { // (what was stopped did not fail)
 				h.log(c.name, code)
 			}
-			return c.name, failure(r.id, code)
+			return c.name, failure(r, code)
 		}
-		return c.name, response{V: protocolVersion, ID: r.id, OK: true, Data: data}
+		return c.name, response{V: r.v, ID: r.id, OK: true, Data: data}
 	}
 	h.log("", CodeUnknownCommand)
-	return "", failure(r.id, CodeUnknownCommand)
+	return "", failure(r, CodeUnknownCommand)
 }
 
 // run runs c over the store, opened first if it is not. The version of the store is looked
@@ -256,19 +262,26 @@ func (h *host) log(name string, code Code) {
 	fmt.Fprintf(h.opt.Log, "asagao chrome host: %s: %s\n", name, code)
 }
 
-func failure(id int64, code Code) response {
+// failure is the answer to r that says code, in the version r asked in: the present one when
+// that is not known, or is none the host takes.
+func failure(r request, code Code) response {
 	e := &errorBody{Code: code}
 	if code == CodeProtocol {
 		e.Supported = protocolVersion
 	}
-	return response{V: protocolVersion, ID: id, Error: e}
+	v := r.v
+	if v < oldestProtocol || v > protocolVersion {
+		v = protocolVersion
+	}
+	return response{V: v, ID: r.id, Error: e}
 }
 
 // maxID is the largest id: the largest whole number JavaScript counts exactly to.
 const maxID = 1<<53 - 1
 
-// parseRequest checks the message body. Its error is CodeProtocol for another version of the
-// messages, looked at before anything else (its other items may be new), else
+// parseRequest checks the message body. Its error is CodeProtocol for a version of the
+// messages the host does not take (oldestProtocol to protocolVersion), looked at before
+// anything else (its other items may be new), else
 // CodeBadRequest; the request has the id then too, when it could be read.
 func parseRequest(body []byte) (request, error) {
 	var r request
@@ -284,9 +297,11 @@ func parseRequest(body []byte) (request, error) {
 	if !ok || !digits(v) {
 		return r, CodeBadRequest
 	}
-	if string(v) != fmt.Sprint(protocolVersion) {
+	n, ok := wholeNumber(v)
+	if !ok || n < oldestProtocol || n > protocolVersion {
 		return r, CodeProtocol
 	}
+	r.v = int(n)
 	for k := range items {
 		switch k {
 		case "v", "id", "lang", "cmd", "args":

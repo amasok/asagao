@@ -27,13 +27,13 @@
 
 ## 2. プロジェクトのページとサイドバー (design.md 2・6・7 章、design-view.md 2・4 章)
 
-- [ ] 2.1 **先に実機で確かめる**: design-check.mdの「段 2」の行
-- [ ] 2.2 `internal/domain/commitref/url.go`: `ProjectOfURL`
-- [ ] 2.3 `internal/chromehost/host.go`: `protocolVersion` 2 と `oldestProtocol` 1 (`parseRequest`、`answer`・`failure` は聞かれた版で答える)。`page.go`: `of`。`host_test.go`・`views_test.go` と `testdata` の見本
-- [ ] 2.4 `extension/host.js`: `PROTOCOL` 2。`inline.js`: `PLACES` に `project`・`side`。`inline-worker.js`: `project` は `page {of}`、`side` は `local`
-- [ ] 2.5 `extension/inline-page.js`・`views.js`・`inline.css`: 2 つの画面、畳む (`inlineFolded`)。`panel.js`: プロジェクトの案内
-- [ ] 2.6 `options.html`・`pages.js`: `inlineProject`・`inlineSide`
-- [ ] 2.7 テスト (版の 4 通りの組を含む)、`docs/chrome.md`。実機でカンプの in-project・in-side と照合
+- [x] 2.1 **先に実機で確かめる**: design-check.mdの「段 2」の行
+- [x] 2.2 `internal/domain/commitref/url.go`: `ProjectOfURL`
+- [x] 2.3 `internal/chromehost/host.go`: `protocolVersion` 2 と `oldestProtocol` 1 (`parseRequest`、`answer`・`failure` は聞かれた版で答える)。`page.go`: `of`。`host_test.go`・`views_test.go` と `testdata` の見本
+- [x] 2.4 `extension/host.js`: `PROTOCOL` 2。`inline.js`: `PLACES` に `project`・`side`。`inline-worker.js`: `project` は `page {of}`、`side` は `local`
+- [x] 2.5 `extension/inline-page.js`・`views.js`・`inline.css`: 2 つの画面、畳む (`inlineFolded`)。`panel.js`: プロジェクトの案内
+- [x] 2.6 `options.html`・`pages.js`: `inlineProject`・`inlineSide`
+- [x] 2.7 テスト (版の 4 通りの組を含む)、`docs/chrome.md`。実機でカンプの in-project・in-side と照合
 
 ## 3. その場で書く (design-write.md、design.md 7・10 章)
 

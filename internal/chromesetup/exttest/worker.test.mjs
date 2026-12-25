@@ -37,7 +37,7 @@ async function worker({ browser = fakeBrowser(), say = sample("poll") } = {}) {
       assert.equal(m.cmd, "poll");
       const said = typeof w.say === "function" ? await w.say() : w.say;
       if (said === "unreachable") throw new Error("Specified native messaging host not found.");
-      return typeof said === "string" ? { v: 1, id: 1, ok: false, error: { code: said } } : { v: 1, id: 1, ok: true, data: said };
+      return typeof said === "string" ? { v: 2, id: 1, ok: false, error: { code: said } } : { v: 2, id: 1, ok: true, data: said };
     },
   });
   Object.assign(w, fakeWorker(chrome), { chrome });
@@ -62,7 +62,7 @@ test("the alarm counts what awaits the user", async () => {
   await w.browser.local.set({ [READ]: { end: "answered", at: NOW } });
   await calm();
   assert.deepEqual([w.icon.text, w.asked], ["5", 1]);
-  w.say = { rev: "2", turn: { replies: 0, approvals: 0, answers: [] } };
+  w.say = { rev: "1", turn: { replies: 0, approvals: 0, answers: [] } };
   await w.alarm();
   assert.equal(w.icon.text, "");
   assert.equal(w.icon.title, "asagao を開く");

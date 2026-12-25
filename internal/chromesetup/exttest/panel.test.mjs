@@ -188,7 +188,7 @@ test("another page takes the place of the one before, and a late answer does not
   assert.ok(!p.main.includes("ログイン画面"), "the page before stayed");
   delete p.host.say.page;
   await p.go(PROJECT);
-  port.onMessage.fire({ v: 1, id: late.id, ok: true, data: sample("page-task-other") });
+  port.onMessage.fire({ v: 2, id: late.id, ok: true, data: sample("page-task-other") });
   await calm();
   assert.ok(p.main.includes("Web サイト改修") && !p.main.includes("手元で調べる"));
 });
@@ -212,7 +212,7 @@ test("it is read again when the revision or the counts change, or a minute went 
   p.host.rev = "2";
   await p.after(POLL);
   assert.equal(p.host.count("page"), 2);
-  p.host.say.poll = () => ({ rev: "2", turn: { ...sample("poll").turn, replies: 0 } });
+  p.host.say.poll = () => ({ rev: "1", turn: { ...sample("poll").turn, replies: 0 } });
   await p.after(2 * POLL);
   assert.equal(p.host.count("page"), 3);
   await p.after(REREAD);
@@ -264,7 +264,7 @@ test("started anew once before anything is said; the guide when that is no bette
     // an earlier asagao that ran on: the one started anew answers
     const p = await open();
     const first = p.chrome.ports[0];
-    p.host.say.poll = (_, port) => (port === first ? code : { rev: "2", turn: {} });
+    p.host.say.poll = (_, port) => (port === first ? code : { rev: "1", turn: {} });
     await p.after(POLL);
     assert.ok(p.main.includes("ログイン画面"), code);
     assert.ok(first.disconnected);
@@ -399,7 +399,7 @@ test("an answer that comes after it was hidden shows nothing", async () => {
     const port = p.chrome.ports[0];
     const { id } = port.sent.at(-1);
     await p.press("隠す");
-    port.onMessage.fire({ v: 1, id, ok: true, data: sample({ hello: "hello", poll: "poll", page: "page-task" }[cmd]) });
+    port.onMessage.fire({ v: 2, id, ok: true, data: sample({ hello: "hello", poll: "poll", page: "page-task" }[cmd]) });
     await calm();
     await p.after(RETRY);
     nothingShown(p, cmd);
@@ -619,11 +619,85 @@ test("no frame inside the page of a task that has something local: the panel say
 });
 
 test("nothing is said of the frame where there is nothing local, or no task", async () => {
-  for (const url of [OTHER.replace("2/f", "3/f"), PROJECT, "https://example.com/"]) {
-    const p = await open({ url });
+  const unplaced = sample("page-project"); // (local things on its Asana tasks only: no frame is there for those)
+  Object.assign(unplaced.project, { sections: [], tasks_total: 0 });
+  const views = ["", "/overview", "/calendar", "/timeline/77", "/list/77/x"].map((v) => PROJECT.replace("/list", v)); // (no list, no board)
+  for (const [url, page] of [[OTHER.replace("2/f", "3/f")], [PROJECT, unplaced], ...views.map((v) => [v, sample("page-project")]), ["https://example.com/"]]) {
+    const host = newHost();
+    if (page) host.say.page = page;
+    const p = await open({ url, host });
     p.chrome.tab.status = "complete";
     await p.browser.session.set({ "placed:7": [] });
     await p.after(POLL + INSIDE_WAIT * 2);
     assert.equal(p.by("notice").textContent, "", url);
+  }
+});
+
+test("no frame above the list of a project that has local tasks placed in it: the panel says so, for the list and the board only", async () => {
+  for (const url of [PROJECT, `${PROJECT}/77`, PROJECT.replace("/list", "/board"), "https://app.asana.com/0/1200000000000009/list"]) {
+    const host = newHost();
+    host.say.page = sample("page-project");
+    const p = await open({ url, host });
+    const notice = () => p.by("notice").textContent;
+    p.chrome.tab.status = "complete";
+    await p.browser.session.set({ "placed:7": ["task", "side"] });
+    await p.after(POLL + INSIDE_WAIT - 1000);
+    assert.equal(notice(), "", url);
+    await p.after(3000);
+    assert.ok(notice().includes("このページには欄を置けませんでした。"), `${url}: ${notice()}`);
+    await p.browser.session.set({ "placed:7": ["project"] });
+    await calm();
+    assert.equal(notice(), "", url);
+    // "don't show" turns the frame above the list off, and not the one in the detail of a task
+    await p.browser.session.set({ "placed:7": [] });
+    await p.after(INSIDE_WAIT + 1000);
+    await p.press("出さない");
+    assert.deepEqual(p.browser.local.data, { inlineProject: false });
+    assert.equal(notice(), "");
+    await p.after(INSIDE_WAIT + 1000);
+    assert.equal(notice(), "", "turned off: nothing is missed");
+  }
+  // with the frame of the task turned off, the one of the project is still spoken of; and the other way round
+  const p = await open({ url: PROJECT });
+  p.chrome.tab.status = "complete";
+  await p.browser.local.set({ inlineTask: false });
+  await p.after(POLL + INSIDE_WAIT + 1000);
+  assert.ok(p.by("notice").textContent.includes("読み込み直すと"), p.by("notice").textContent);
+  const q = await open();
+  q.chrome.tab.status = "complete";
+  await q.browser.local.set({ inlineProject: false });
+  await q.after(POLL + INSIDE_WAIT + 1000);
+  assert.ok(q.by("notice").textContent.includes("読み込み直すと"));
+});
+
+test("a local project pressed in the sidebar's frame: the panel goes to what is local with that project chosen", async () => {
+  const p = await open();
+  const local = sample("local");
+  const asked = [];
+  Object.assign(p.host.say, { local, project: (args) => (asked.push(args.gid), sample("project")) });
+  const { session } = p.browser;
+  const second = local.projects[1].gid;
+  await session.set({ goto: { windowId: 1, kind: "local", gid: second, at: Date.now() } });
+  await calm();
+  assert.ok(p.main.includes(local.projects[0].name) && p.main.includes("ローカルの動き"), p.main);
+  assert.deepEqual(asked, [second], "the one pressed, not the first");
+  assert.equal(session.data.goto, undefined);
+  // already there: the other one is chosen
+  await session.set({ goto: { windowId: 1, kind: "local", gid: local.projects[0].gid, at: Date.now() } });
+  await calm();
+  assert.deepEqual(asked, [second, local.projects[0].gid]);
+  // "more": what is local, with what was chosen left as it is
+  await p.press("このページ");
+  await session.set({ goto: { windowId: 1, kind: "local", at: Date.now() } });
+  await calm();
+  assert.deepEqual(asked.at(-1), local.projects[0].gid);
+  assert.ok(p.main.includes("ローカルの動き"));
+  // a gid that is not of something local chooses nothing
+  for (const gid of ["1200000000000009", "desk:../x", { gid: second }, 5]) {
+    const before = asked.length;
+    await p.press("このページ");
+    await session.set({ goto: { windowId: 1, kind: "local", gid, at: Date.now() } });
+    await calm();
+    assert.ok(asked.slice(before).every((g) => g === local.projects[0].gid), JSON.stringify(gid));
   }
 });

@@ -194,8 +194,16 @@ func serveFrom(t *testing.T, opt Options, in io.Reader) []string {
 	return got
 }
 
+// fails is the failure that answers a message of version 1 (as the messages of these tests
+// are, but where they say otherwise).
 func fails(id int, code string) string {
 	return fmt.Sprintf(`{"v":1,"id":%d,"ok":false,"error":{"code":"%s"}}`, id, code)
+}
+
+// unread is the failure that answers a message whose version could not be read, or is none
+// the host takes: it is in the host's own.
+func unread(id int, code string) string {
+	return fmt.Sprintf(`{"v":2,"id":%d,"ok":false,"error":{"code":"%s"}}`, id, code)
 }
 
 const pollMsg = `{"v":1,"id":7,"lang":"ja","cmd":"poll"}`
@@ -206,7 +214,7 @@ func TestServeRefuses(t *testing.T) {
 		return s + strings.Repeat(" ", n-len(s)-1) + "}"
 	}
 	protocol := func(id int) string {
-		return fmt.Sprintf(`{"v":1,"id":%d,"ok":false,"error":{"code":"protocol","supported":1}}`, id)
+		return fmt.Sprintf(`{"v":2,"id":%d,"ok":false,"error":{"code":"protocol","supported":2}}`, id)
 	}
 	for name, tc := range map[string]struct {
 		in   string
@@ -216,15 +224,15 @@ func TestServeRefuses(t *testing.T) {
 		"length cut":       {frame(pollMsg)[:3], nil},
 		"body cut":         {frame(pollMsg)[:20], nil},
 		"length only":      {frame(pollMsg)[:4], nil},
-		"4 GB":             {"\xff\xff\xff\xff" + pollMsg, []string{fails(0, "too_large")}},
-		"one too many":     {frame(big(maxRequest+1)) + frame(pollMsg), []string{fails(0, "too_large")}},
-		"empty":            {frame(""), []string{fails(0, "bad_request")}},
-		"not JSON":         {frame("{"), []string{fails(0, "bad_request")}},
-		"null":             {frame("null"), []string{fails(0, "bad_request")}},
-		"array":            {frame("[1]"), []string{fails(0, "bad_request")}},
-		"not UTF-8":        {frame(`{"v":1,"id":7,"lang":"ja","cmd":"` + "\xff" + `"}`), []string{fails(0, "bad_request")}},
-		"trailing":         {frame(pollMsg + "x"), []string{fails(0, "bad_request")}},
-		"two in one":       {frame(pollMsg + pollMsg), []string{fails(0, "bad_request")}},
+		"4 GB":             {"\xff\xff\xff\xff" + pollMsg, []string{unread(0, "too_large")}},
+		"one too many":     {frame(big(maxRequest+1)) + frame(pollMsg), []string{unread(0, "too_large")}},
+		"empty":            {frame(""), []string{unread(0, "bad_request")}},
+		"not JSON":         {frame("{"), []string{unread(0, "bad_request")}},
+		"null":             {frame("null"), []string{unread(0, "bad_request")}},
+		"array":            {frame("[1]"), []string{unread(0, "bad_request")}},
+		"not UTF-8":        {frame(`{"v":1,"id":7,"lang":"ja","cmd":"` + "\xff" + `"}`), []string{unread(0, "bad_request")}},
+		"trailing":         {frame(pollMsg + "x"), []string{unread(0, "bad_request")}},
+		"two in one":       {frame(pollMsg + pollMsg), []string{unread(0, "bad_request")}},
 		"unknown item":     {frame(`{"v":1,"id":7,"lang":"ja","cmd":"poll","x":1}`), []string{fails(7, "bad_request")}},
 		"other case":       {frame(`{"v":1,"id":7,"lang":"ja","CMD":"poll"}`), []string{fails(7, "bad_request")}},
 		"no lang":          {frame(`{"v":1,"id":7,"cmd":"poll"}`), []string{fails(7, "bad_request")}},
@@ -236,15 +244,18 @@ func TestServeRefuses(t *testing.T) {
 		"id 2^53":          {frame(`{"v":1,"id":9007199254740992,"lang":"ja","cmd":"poll"}`), []string{fails(0, "bad_request")}},
 		"id 1.5":           {frame(`{"v":1,"id":1.5,"lang":"ja","cmd":"poll"}`), []string{fails(0, "bad_request")}},
 		"id text":          {frame(`{"v":1,"id":"7","lang":"ja","cmd":"poll"}`), []string{fails(0, "bad_request")}},
-		"no v":             {frame(`{"id":7,"lang":"ja","cmd":"poll"}`), []string{fails(7, "bad_request")}},
-		"v text":           {frame(`{"v":"1","id":7,"lang":"ja","cmd":"poll"}`), []string{fails(7, "bad_request")}},
-		"v 2 first":        {frame(`{"v":2,"id":7,"new":[1]}`), []string{protocol(7)}},
+		"no v":             {frame(`{"id":7,"lang":"ja","cmd":"poll"}`), []string{unread(7, "bad_request")}},
+		"v text":           {frame(`{"v":"1","id":7,"lang":"ja","cmd":"poll"}`), []string{unread(7, "bad_request")}},
+		"v 3 first":        {frame(`{"v":3,"id":7,"new":[1]}`), []string{protocol(7)}},
+		"v 0":              {frame(`{"v":0,"id":7,"lang":"ja","cmd":"poll"}`), []string{protocol(7)}},
+		"v 1.0":            {frame(`{"v":1.0,"id":7,"lang":"ja","cmd":"poll"}`), []string{unread(7, "bad_request")}},
+		"v 2 unknown item": {frame(`{"v":2,"id":7,"lang":"ja","cmd":"poll","x":1}`), []string{unread(7, "bad_request")}},
 		"v huge":           {frame(`{"v":99999999999999999999999,"id":7}`), []string{protocol(7)}},
 		"unknown command":  {frame(`{"v":1,"id":7,"lang":"ja","cmd":"Poll"}`), []string{fails(7, "unknown_command")}},
 		"empty command":    {frame(`{"v":1,"id":7,"lang":"ja","cmd":""}`), []string{fails(7, "unknown_command")}},
 		"arguments":        {frame(`{"v":1,"id":7,"lang":"ja","cmd":"poll","args":{"x":1}}`), []string{fails(7, "bad_request")}},
 		"arguments null":   {frame(`{"v":1,"id":7,"lang":"ja","cmd":"hello","args":null}`), []string{fails(7, "bad_request")}},
-		"goes on after it": {frame("{") + frame(`{"v":1,"id":8,"lang":"ja","cmd":"x"}`), []string{fails(0, "bad_request"), fails(8, "unknown_command")}},
+		"goes on after it": {frame("{") + frame(`{"v":1,"id":8,"lang":"ja","cmd":"x"}`), []string{unread(0, "bad_request"), fails(8, "unknown_command")}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := serve(t, (&fakeStore{}).options(), tc.in)
@@ -293,6 +304,40 @@ func TestCommands(t *testing.T) {
 	want := []string{"hello false", "poll false", "page false", "local false", "project false", "task false", "queue false", "answer false", "pull_task true"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("commands = %v, want %v", got, want)
+	}
+}
+
+// An extension of the version before (design.md 7 of chrome-inline) goes on: it is answered
+// in its own version, which is the only one it takes, also when a command fails and in one
+// process with messages of the other. What version 2 added is not there for it.
+func TestAnswersInTheVersionAsked(t *testing.T) {
+	list := "https://app.asana.com/0/" + sampleProject + "/list"
+	ask := func(v int, id int, cmd, args string) string {
+		if args != "" {
+			args = `,"args":` + args
+		}
+		return frame(fmt.Sprintf(`{"v":%d,"id":%d,"lang":"ja","cmd":"%s"%s}`, v, id, cmd, args))
+	}
+	of := `{"url":"` + list + `","of":"project"}`
+	got := serve(t, sampleStore().options(), ask(1, 1, "hello", "")+ask(2, 2, "hello", "")+ask(1, 3, "nope", "")+ask(2, 4, "nope", "")+
+		ask(1, 5, "page", urlArgs(list))+ask(2, 6, "page", urlArgs(list))+ask(1, 7, "page", of)+ask(2, 8, "page", of)+ask(3, 9, "hello", "")+ask(1, 10, "poll", ""))
+	if len(got) != 10 {
+		t.Fatalf("%d answers: %s", len(got), got)
+	}
+	for i, want := range []string{
+		`{"v":1,"id":1,"ok":true,`, `{"v":2,"id":2,"ok":true,`,
+		`{"v":1,"id":3,"ok":false,"error":{"code":"unknown_command"}}`, `{"v":2,"id":4,"ok":false,"error":{"code":"unknown_command"}}`,
+		`{"v":1,"id":5,"ok":true,"data":{"kind":"project"`, `{"v":2,"id":6,"ok":true,"data":{"kind":"project"`,
+		`{"v":1,"id":7,"ok":false,"error":{"code":"bad_request"}}`, `{"v":2,"id":8,"ok":true,"data":{"kind":"project"`,
+		`{"v":2,"id":9,"ok":false,"error":{"code":"protocol","supported":2}}`, `{"v":1,"id":10,"ok":true,`,
+	} {
+		if !strings.HasPrefix(got[i], want) {
+			t.Errorf("answer %d: %s\nwant %s…", i+1, got[i], want)
+		}
+	}
+	// but for the version, the two are answered the same
+	if a, b := got[4], strings.Replace(strings.Replace(got[5], `"v":2`, `"v":1`, 1), `"id":6`, `"id":5`, 1); a != b {
+		t.Errorf("version 1: %s\nversion 2: %s", a, b)
 	}
 }
 

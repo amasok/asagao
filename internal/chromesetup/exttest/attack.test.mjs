@@ -12,7 +12,7 @@ const file = (name) => readFileSync(new URL(`../extension/${name}`, import.meta.
 const is = (code) => (e) => e instanceof HostError && e.code === code;
 
 test("an answer that is no answer fails what waits for it, never resolves it", async () => {
-  for (const data of [{}, { ok: true }, { ok: 1, v: 1 }, { ok: true, v: "1" }, { ok: false, v: 1, error: null }, { ok: false, v: 1, error: "busy" }]) {
+  for (const data of [{}, { ok: true }, { ok: 1, v: 2 }, { ok: true, v: "2" }, { ok: false, v: 2, error: null }, { ok: false, v: 2, error: "busy" }]) {
     const chrome = fakeChrome();
     const asked = connect(chrome, { lang: "ja" }).send("hello");
     chrome.ports[0].onMessage.fire({ id: 1, ...data });
@@ -35,7 +35,7 @@ test("answers after close or after the end are dropped", async () => {
   const c = connect(chrome, { lang: "ja" });
   const asked = c.send("hello");
   c.close();
-  chrome.ports[0].onMessage.fire({ v: 1, id: 1, ok: true, data: "late" });
+  chrome.ports[0].onMessage.fire({ v: 2, id: 1, ok: true, data: "late" });
   await assert.rejects(asked, is("unreachable"));
   c.close();
 });
@@ -51,7 +51,7 @@ test("once: a late answer after the time is up changes nothing", async () => {
   let answer;
   const chrome = fakeChrome({ native: () => new Promise((resolve) => (answer = resolve)) });
   await assert.rejects(once(chrome, { lang: "en", timeout: 5 }, "poll"), is("timeout"));
-  answer({ v: 1, id: 1, ok: true, data: 1 });
+  answer({ v: 2, id: 1, ok: true, data: 1 });
   await settled();
 });
 
@@ -74,7 +74,7 @@ test("asagao cannot be started: the page says so, and asking again works once it
   assert.equal(state(document), "unreachable");
   document.getElementById("again").click();
   await settled();
-  chrome.ports[1].onMessage.fire({ v: 1, id: 1, ok: true, data: { version: "1", extension: "x" } });
+  chrome.ports[1].onMessage.fire({ v: 2, id: 1, ok: true, data: { version: "1", extension: "x" } });
   await settled();
   assert.equal(state(document), "connected");
 });
@@ -86,10 +86,10 @@ test("an old port that ends after it was asked again says nothing", async () => 
   await settled();
   document.getElementById("again").click();
   await settled();
-  chrome.ports[1].onMessage.fire({ v: 1, id: 1, ok: true, data: { version: "1", extension: "x" } });
+  chrome.ports[1].onMessage.fire({ v: 2, id: 1, ok: true, data: { version: "1", extension: "x" } });
   await settled();
   chrome.ports[0].onDisconnect.fire(chrome.ports[0]);
-  chrome.ports[0].onMessage.fire({ v: 1, id: 1, ok: false, error: { code: "old_store" } });
+  chrome.ports[0].onMessage.fire({ v: 2, id: 1, ok: false, error: { code: "old_store" } });
   await settled();
   assert.equal(state(document), "connected");
 });
@@ -100,7 +100,7 @@ test("what asagao said before it ended by itself stays", async () => {
     const document = page();
     start(document, chrome);
     await settled();
-    chrome.ports[0].onMessage.fire({ v: 1, id: 1, ok: false, error: { code } });
+    chrome.ports[0].onMessage.fire({ v: 2, id: 1, ok: false, error: { code } });
     await settled();
     chrome.ports[0].die();
     await settled();
@@ -111,7 +111,7 @@ test("what asagao said before it ended by itself stays", async () => {
   const document = page();
   start(document, chrome);
   await settled();
-  chrome.ports[0].onMessage.fire({ v: 1, id: 1, ok: true, data: { version: "1", extension: "x" } });
+  chrome.ports[0].onMessage.fire({ v: 2, id: 1, ok: true, data: { version: "1", extension: "x" } });
   chrome.ports[0].die();
   await settled();
   assert.equal(state(document), "unreachable");
@@ -131,7 +131,7 @@ test("every page has the elements its script looks for", () => {
 });
 
 test("the service worker: the icon opens the panel, setup.html is opened only when added, and hidden, all is cleared", async () => {
-  const native = async () => ({ v: 1, id: 1, ok: true, data: sample("poll") });
+  const native = async () => ({ v: 2, id: 1, ok: true, data: sample("poll") });
   const chrome = fakeBrowser().open({ native });
   const w = fakeWorker(chrome);
   try {

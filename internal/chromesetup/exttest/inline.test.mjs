@@ -97,7 +97,7 @@ test("a mark that goes away takes the frame with it, and brings it back when it 
 });
 
 test("no frame where the service worker lets none, gives no answer, or has nothing to show", async () => {
-  for (const say of [{ show: [] }, { show: undefined }, { show: "task" }, { show: ["side", "project"] }, { put: false }, { put: undefined }, { put: "yes" }, { put: 1 }]) {
+  for (const say of [{ show: [] }, { show: undefined }, { show: "task" }, { show: ["later", "__proto__"] }, { put: false }, { put: undefined }, { put: "yes" }, { put: 1 }]) {
     const p = await open({ say });
     assert.equal(p.page.frames().length, 0, JSON.stringify(say));
     assert.equal(p.page.drawn(), p.before);
@@ -299,4 +299,166 @@ test("an answer that comes after the page moved on puts nothing for the page bef
   answers[1]({ put: false });
   await after(300);
   assert.equal(page.frames().length, 0);
+});
+
+// ---- The page of a project and the sidebar (design.md 2.1, design-view.md 2)
+
+const LIST = "https://app.asana.com/1/1/project/9/list/77";
+const TOOLBAR = ".PageToolbarStructure";
+const frameOf = (p, at) => p.page.frames().find((f) => f.src.split("#")[1].split(",")[0] === at);
+const projects = (p) => p.page.find(".SidebarProjectsSection");
+
+test("above the list: one frame right after the toolbar of the page of a project, and nothing else changes", async () => {
+  const p = await open({ url: LIST, say: { show: ["project"] } });
+  const [frame, ...more] = p.page.frames();
+  assert.ok(frame && more.length === 0);
+  assert.equal(frame.previousElementSibling, p.page.find(TOOLBAR));
+  assert.equal(frame.nextElementSibling, p.page.find(".SpreadsheetGridScroller"), "the list comes below it");
+  assert.equal(frame.src, "chrome-extension://dynamic/inline.html#project");
+  assert.equal(frame.title, "inlineTitle");
+  assert.equal(p.page.drawn(), p.before);
+  assert.deepEqual(p.chrome.sent, [{ type: "inline" }, { type: "ready", at: "project" }, { type: "placed", at: ["project"] }]);
+  // the toolbar as the last in its part: the frame is still right after it
+  const q = await open({ url: LIST, say: { show: ["project"] }, change: (page) => page.find(".SpreadsheetGridScroller").remove() });
+  assert.equal(q.page.frames()[0].previousElementSibling, q.page.find(TOOLBAR));
+  assert.equal(q.page.frames()[0].nextElementSibling, null);
+});
+
+test("in the sidebar: one frame right after the group that has the projects, and nothing else changes", async () => {
+  const p = await open({ say: { show: ["side"] } });
+  const [frame, ...more] = p.page.frames();
+  assert.ok(frame && more.length === 0);
+  assert.equal(frame.previousElementSibling, projects(p));
+  assert.equal(frame.parentNode, p.page.find(".SidebarModesSection"));
+  assert.equal(frame.src, "chrome-extension://dynamic/inline.html#side");
+  assert.equal(p.page.drawn(), p.before);
+  assert.deepEqual(p.chrome.sent, [{ type: "inline" }, { type: "ready", at: "side" }, { type: "placed", at: ["side"] }]);
+});
+
+test("the three places each have their frame, and each only where the service worker has something to show", async () => {
+  const all = await open({ say: { show: ["task", "project", "side"] } });
+  assert.deepEqual(all.page.frames().map((f) => f.src.split("#")[1]).sort(), ["project", "side", "task"]);
+  assert.deepEqual(all.placed(), ["task", "project", "side"]);
+  assert.equal(all.page.drawn(), all.before);
+  const chrome = scriptChrome((m) => (m.type === "inline" ? { show: ["task", "project", "side"] } : m.type === "ready" ? { put: m.at === "side" } : undefined));
+  const page = asanaPage();
+  runInline(page, chrome, TASK);
+  await after(300);
+  assert.deepEqual(page.frames().map((f) => f.src.split("#")[1]), ["side"]);
+});
+
+test("a mark of the list or of the sidebar missing, or two of one: nothing is put there, and nothing is asked", async () => {
+  const marks = {
+    project: {
+      "no main part": (p) => (p.find(".FullWidthPageStructureWithDetailsOverlay-mainContent").className = "PageNext"),
+      "the main part is not seen": (p) => (p.find(".FullWidthPageStructureWithDetailsOverlay-mainContent").shown = false),
+      "two main parts": (p) => p.body.append(p.find(".FullWidthPageStructureWithDetailsOverlay-mainContent").copy()),
+      "no toolbar": (p) => (p.find(TOOLBAR).className = "PageToolbar"),
+      "two toolbars": (p) => p.find(".SpreadsheetGridScroller").append(p.h("div", "PageToolbarStructure")),
+      "the toolbar is outside the main part": (p) => p.body.append(p.find(TOOLBAR)),
+    },
+    side: {
+      "no group": (p) => (p.find(".SidebarProjectsSection").className = "SidebarProjectsSection"),
+      "the group is no nav": (p) => (p.find(".SidebarProjectsSection").tagName = "div"),
+      "no link to a project in a group": (p) => p.find(".SidebarProjectsSection").children.splice(0),
+      "two groups with projects (as the favorites)": (p) => p.find(".SidebarCollapsibleSection").append(p.h("a", "", { href: "/1/1/project/11/list" })),
+      "links without an address": (p) => p.find(".SidebarProjectsSection").children.forEach((a) => (a.attrs = {})),
+    },
+  };
+  for (const [at, cases] of Object.entries(marks)) {
+    for (const [name, change] of Object.entries(cases)) {
+      const p = await open({ url: LIST, say: { show: [at] }, change });
+      await after(1000);
+      assert.equal(p.page.frames().length, 0, name);
+      assert.equal(p.page.drawn(), p.before, name);
+      assert.deepEqual(p.chrome.sent, [{ type: "inline" }, { type: "placed", at: [] }], name);
+    }
+  }
+});
+
+test("a task of the list is opened and closed: the frame above the list stays as it is, and nothing is asked", async () => {
+  const p = await open({ url: LIST, say: { show: ["project"] } });
+  const frame = p.page.frames()[0];
+  for (const url of [TASK, OTHER, LIST]) {
+    p.location.href = url;
+    p.page.find(".TaskPaneBody").replaceWith(p.page.find(".TaskPaneBody").copy()); // (the detail is made anew)
+    await after(300);
+    assert.deepEqual(p.page.frames(), [frame], url);
+  }
+  assert.equal(p.asked("ready").length, 1);
+  // the toolbar made anew with the frame still after it: the frame stays (it reads anew itself)
+  p.location.href = "https://app.asana.com/1/1/project/10/list";
+  p.page.find(TOOLBAR).replaceWith(p.page.find(TOOLBAR).copy());
+  await after(300);
+  assert.deepEqual([p.page.frames(), p.asked("ready").length], [[frame], 1]);
+  // the whole part made anew, on the page of another project: it is asked about that one
+  p.location.href = "https://app.asana.com/1/1/project/11/list";
+  p.worker.put = false;
+  const main = p.page.find(".FullWidthPageStructureWithDetailsOverlay-mainContent");
+  main.replaceWith(main.copy());
+  await after(300);
+  assert.equal(p.asked("ready").length, 2);
+  assert.equal(p.page.frames().length, 0);
+});
+
+test("the sidebar is asked about once, whatever page the tab goes to", async () => {
+  const p = await open({ say: { show: ["side"], put: false } });
+  for (const url of [OTHER, LIST, "https://app.asana.com/1/1/home"]) {
+    p.location.href = url;
+    remake(p.page);
+    await after(300);
+  }
+  assert.equal(p.asked("ready").length, 1);
+  p.worker.put = true;
+  await after(60_000);
+  assert.equal(p.asked("ready").length, 2, "again after a minute");
+  assert.equal(p.page.frames().length, 1);
+  // taken away by Asana on another page, it is put again without asking
+  p.location.href = TASK;
+  p.page.frames()[0].remove();
+  await after(300);
+  assert.deepEqual([p.asked("ready").length, p.page.frames().length], [2, 1]);
+});
+
+test("a sidebar folded to less than 160px has no frame; wide again, it has, and that is no fight", async () => {
+  const p = await open({ say: { show: ["side"] } });
+  for (let i = 0; i < 8; i++) {
+    projects(p).resize(159);
+    await after(300);
+    assert.equal(p.page.frames().length, 0, `narrow ${i}`);
+    projects(p).resize(160);
+    await after(300);
+    assert.equal(p.page.frames().length, 1, `wide ${i}`);
+  }
+  assert.equal(p.asked("ready").length, 1, "what there is to show did not change");
+  assert.deepEqual(p.placed(), ["side"], "the place is there all along");
+  assert.equal(p.page.drawn(), p.before);
+  // narrow from the first: nothing is asked until it is wide
+  const q = await open({ say: { show: ["side"] }, change: (page) => (page.find(".SidebarProjectsSection").width = 48) });
+  assert.deepEqual([q.page.frames().length, q.asked("ready").length], [0, 0]);
+  projects(q).resize(240);
+  await after(300);
+  assert.deepEqual([q.page.frames().length, q.asked("ready").length], [1, 1]);
+  // the extension gone: the width is not watched any more
+  q.chrome.runtime.id = undefined;
+  q.page.body.append(q.page.h("div", "x"));
+  await after(300);
+  assert.equal(q.page.resizes.length, 0);
+});
+
+test("the frames above the list and in the sidebar take their height, and go when there is nothing to show", async () => {
+  const p = await open({ url: LIST, say: { show: ["project", "side"] } });
+  p.chrome.tell({ type: "size", at: "project", height: 170 });
+  p.chrome.tell({ type: "size", at: "side", height: 96 });
+  assert.deepEqual([frameOf(p, "project").style.height, frameOf(p, "side").style.height], ["170px", "96px"]);
+  p.chrome.tell({ type: "size", at: "project", height: 0 });
+  await after(300);
+  assert.deepEqual(p.page.frames().map((f) => f.src.split("#")[1]), ["side"]);
+  p.chrome.tell({ type: "size", at: "side", height: 0 });
+  await after(300);
+  assert.equal(p.page.frames().length, 0);
+  assert.equal(p.asked("ready").length, 2, "the same page is not asked about again at once");
+  // in the dark, each frame has the colors of where it is
+  const q = await open({ url: LIST, say: { show: ["project", "side"] }, change: (page) => page.theme(true) });
+  assert.deepEqual(q.page.frames().map((f) => f.src.split("#")[1]).sort(), ["project,dark", "side,dark"]);
 });

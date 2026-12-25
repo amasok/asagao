@@ -60,7 +60,7 @@ func TestPullTaskRefuses(t *testing.T) {
 		"a URL":          {pullMsg(`{"url":"https://app.asana.com/0/0/1"}`), bad},
 		"an item more":   {pullMsg(`{"gid":"1","force":true}`), bad},
 		"after another":  {frame(pollMsg) + pullMsg(`{"gid":"1"}`) + frame(pollMsg), []string{"", fails(7, "bad_request"), ""}},
-		"after a broken": {frame(`{`) + pullMsg(`{"gid":"1"}`), []string{fails(0, "bad_request"), fails(7, "bad_request")}},
+		"after a broken": {frame(`{`) + pullMsg(`{"gid":"1"}`), []string{unread(0, "bad_request"), fails(7, "bad_request")}},
 	} {
 		opt := f.options()
 		opt.PullTask = func(_ context.Context, g string) error { t.Errorf("%s: asked for %s", name, g); return nil }

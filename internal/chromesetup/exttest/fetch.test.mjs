@@ -39,7 +39,7 @@ async function open(at = url(ABSENT), { browser = fakeBrowser(), ui = "ja" } = {
     async answer(code) {
       const { port, id, gid } = p.pulls.at(-1);
       if (!code) p.kept.add(gid);
-      port.onMessage.fire(code ? { v: 1, id, ok: false, error: { code } } : { v: 1, id, ok: true, data: {} });
+      port.onMessage.fire(code ? { v: 2, id, ok: false, error: { code } } : { v: 2, id, ok: true, data: {} });
       if (!port.disconnected) port.die(); // (the host ends once it answered)
       await calm();
     },

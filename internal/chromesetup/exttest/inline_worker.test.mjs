@@ -10,19 +10,22 @@ import { ID, OWN, fakeBrowser, fakeChrome, sample, settled } from "./fakes.mjs";
 const TASK = "https://app.asana.com/1/1/project/9/task/1200000000000001";
 const OTHER = "https://app.asana.com/1/1/project/9/task/1200000000000002";
 const NONE = "https://app.asana.com/1/1/project/9/task/1200000000000003";
+const LIST = "https://app.asana.com/1/1/project/9/list";
+const INBOX = "https://app.asana.com/1/1/inbox/2/item/1200000000000001";
 const TAB = { id: 7, windowId: 3, url: TASK };
 
 // The senders, as Chrome names them.
 const script = (tab = TAB) => ({ id: ID, frameId: 0, origin: "https://app.asana.com", url: tab.url, tab });
-const frame = (tab = TAB) => ({ id: ID, frameId: 5, origin: OWN.origin, url: `${OWN.origin}/inline.html#task`, tab });
+const frame = (tab = TAB, at = "task") => ({ id: ID, frameId: 5, origin: OWN.origin, url: `${OWN.origin}/inline.html#${at}`, tab });
 
 beforeEach(() => {
   mock.timers.reset();
   mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2026-12-24T09:00:00Z") });
 });
 
-// start serves, with a host that answers as asagao does. asked are the addresses it was
-// asked about; hold makes it wait until release is called.
+// start serves, with a host that answers as asagao does. asked is what it was asked: the
+// command and the address, with " of project" where the project of the address was asked
+// for, or "local"; hold makes it wait until release is called.
 function start() {
   const chrome = fakeBrowser().open();
   const w = { chrome, asked: [], told: [], waiting: [], hold: false, fail: null };
@@ -37,11 +40,14 @@ function start() {
   };
   chrome.tabs.sendMessage = async (id, m, options) => void w.told.push([id, m, options]);
   const answer = (url) => sample({ [TASK]: "page-task", [OTHER]: "page-task-other" }[url] ?? "page-none");
+  // (the project of an address is the one in it, as internal/chromehost reads it)
+  const project = (url) => (/\/project\/9(\/|$)/.test(url) ? ("project" in w ? w.project : sample("page-project")) : sample("page-none"));
   serve(chrome, async (cmd, args) => {
-    w.asked.push(`${cmd} ${args.url}`);
+    w.asked.push(cmd === "local" ? `local${args === undefined ? "" : " with arguments"}` : `${cmd} ${args.url}${args.of ? ` of ${args.of}` : ""}`);
     if (w.hold) await new Promise((resolve) => w.waiting.push(resolve));
     if (w.fail) throw Object.assign(new Error(w.fail), { code: w.fail });
-    return answer(args.url);
+    if (cmd === "local") return "local" in w ? w.local : sample("local");
+    return args.of === "project" ? project(args.url) : answer(args.url);
   });
   // send is what the sender gets for m: "nobody" when it is not answered at all.
   w.send = async (m, sender) => {
@@ -109,16 +115,23 @@ test("nobody is answered, and each is answered only what it may ask", async () =
 test("the content script learns where a frame may be: nowhere while hidden, or with the setting off, or when that is not known", async () => {
   const w = start();
   const { local, session } = w.chrome.storage;
-  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: ["task"] });
+  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: ["task", "project", "side"] });
   await local.set({ inlineTask: false });
+  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: ["project", "side"] });
+  await local.set({ inlineProject: false, inlineSide: false });
   assert.deepEqual(await w.send({ type: "inline" }, script()), { show: [] });
-  await local.set({ inlineTask: true, hidden: true });
+  await local.set({ inlineSide: true });
+  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: ["side"] });
+  assert.deepEqual(await w.send({ type: "ready", at: "project" }, script()), { put: false });
+  assert.deepEqual(await w.send({ type: "read", at: "project" }, frame(TAB, "project")), { off: true, tabId: 7, windowId: 3 });
+  assert.deepEqual(w.asked, []);
+  await local.set({ inlineTask: true, inlineProject: true, hidden: true });
   assert.deepEqual(await w.send({ type: "inline" }, script()), { show: [] });
   await local.set({ hidden: false });
   await session.set({ hidden: true }); // (hidden by a panel that could not write it)
   assert.deepEqual(await w.send({ type: "inline" }, script()), { show: [] });
   await session.remove("hidden");
-  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: ["task"] });
+  assert.deepEqual(await w.send({ type: "inline" }, script()), { show: ["task", "project", "side"] });
   local.fail.get = true;
   assert.deepEqual(await w.send({ type: "inline" }, script()), { show: [] });
   assert.deepEqual(await w.send({ type: "ready", at: "task" }, script()), { put: false });
@@ -132,7 +145,7 @@ test("ready: only whether there is something local on the page of the tab", asyn
   w.chrome.tab.url = NONE;
   assert.deepEqual(await w.send({ type: "ready", at: "task", url: TASK, gid: "1200000000000001" }, script({ ...TAB, url: `${NONE}?focus=true#x` })), { put: false });
   assert.deepEqual(w.asked, [`page ${TASK}`, `page ${NONE}`]);
-  for (const at of ["side", "project", undefined, "__proto__", ["task"]]) assert.deepEqual(await w.send({ type: "ready", at }, script()), { put: false });
+  for (const at of ["later", undefined, "__proto__", "toString", ["task"]]) assert.deepEqual(await w.send({ type: "ready", at }, script()), { put: false });
   w.fail = "no_store";
   assert.deepEqual(await w.send({ type: "ready", at: "task" }, script({ ...TAB, url: NONE })), { put: false });
   assert.equal(w.asked.length, 3);
@@ -143,7 +156,7 @@ test("read: the frame names no address, and gets what there is for the page of i
   const got = await w.send({ type: "read", at: "task", url: OTHER, gid: "1200000000000002", tabId: 9 }, frame());
   assert.deepEqual(got, { page: sample("page-task"), tabId: 7, windowId: 3 });
   assert.deepEqual(w.asked, [`page ${TASK}`]);
-  for (const at of ["side", undefined, "__proto__"]) assert.equal(await w.send({ type: "read", at }, frame()), undefined);
+  for (const at of ["later", undefined, "__proto__", "toString"]) assert.equal(await w.send({ type: "read", at }, frame()), undefined);
   w.fail = "busy";
   assert.deepEqual(await w.send({ type: "read", at: "task" }, frame()), { error: "busy", tabId: 7, windowId: 3 });
   w.fail = { not: "a code" };
@@ -245,7 +258,7 @@ test("the height goes to the page of the tab only (frame 0), within bounds", asy
   for (const height of [0, 1, 212, MAX_HEIGHT]) await w.send({ type: "size", at: "task", height }, frame());
   assert.deepEqual(w.told, [0, 1, 212, MAX_HEIGHT].map((height) => [7, { type: "size", at: "task", height }, { frameId: 0 }]));
   w.told.length = 0;
-  for (const m of [{ at: "task", height: MAX_HEIGHT + 1 }, { at: "task", height: -1 }, { at: "task", height: 1.5 }, { at: "task", height: "10" }, { at: "task" }, { at: "side", height: 10 }, { height: 10 }]) {
+  for (const m of [{ at: "task", height: MAX_HEIGHT + 1 }, { at: "task", height: -1 }, { at: "task", height: 1.5 }, { at: "task", height: "10" }, { at: "task" }, { at: "later", height: 10 }, { height: 10 }]) {
     await w.send({ type: "size", ...m, text: "名前" }, frame());
   }
   assert.deepEqual(w.told, []);
@@ -256,8 +269,8 @@ test("where a frame could be put is kept by tab, the names only, until the tab i
   const { session } = w.chrome.storage;
   await w.send({ type: "placed", at: ["task"] }, script());
   assert.deepEqual(session.data, { "placed:7": ["task"] });
-  await w.send({ type: "placed", at: ["side", "task", "task", "名前", { gid: "1" }, 5] }, script({ ...TAB, id: 8 }));
-  assert.deepEqual(session.data["placed:8"], ["task"]);
+  await w.send({ type: "placed", at: ["side", "task", "task", "名前", { gid: "1" }, 5, "later"] }, script({ ...TAB, id: 8 }));
+  assert.deepEqual(session.data["placed:8"], ["task", "side"]);
   for (const at of [[], "task", undefined, { 0: "task", length: 1 }]) {
     await w.send({ type: "placed", at }, script());
     assert.deepEqual(session.data["placed:7"], [], JSON.stringify(at));
@@ -278,18 +291,28 @@ test("hidden, shown again, a setting changed, something local changed: the pages
   assert.deepEqual(await told(), [7, 8].map((id) => [id, { type: "inline", show: [] }, { frameId: 0 }]));
   assert.deepEqual(w.queried, { url: "https://app.asana.com/*" });
   await local.set({ hidden: false });
-  assert.deepEqual(await told(), [7, 8].map((id) => [id, { type: "inline", show: ["task"] }, { frameId: 0 }]));
+  assert.deepEqual(await told(), [7, 8].map((id) => [id, { type: "inline", show: ["task", "project", "side"] }, { frameId: 0 }]));
   // a panel that could not write it says so: whatever the storage has by now, no frame stays
   w.chrome.runtime.onMessage.fire({ type: "hide", unsaved: true }, OWN, () => {});
   assert.deepEqual((await told()).map(([, m]) => m.show), [[], []]);
   // (but not when the content script says so)
   w.chrome.runtime.onMessage.fire({ type: "hide" }, script(), () => {});
   assert.deepEqual(await told(), []);
+  const rest = ["project", "side"];
   await local.set({ inlineTask: false });
+  assert.deepEqual((await told()).map(([, m]) => m.show), [rest, rest]);
+  await local.set({ inlineProject: false });
+  assert.deepEqual((await told()).map(([, m]) => m.show), [["side"], ["side"]]);
+  await local.set({ inlineSide: false });
   assert.deepEqual((await told()).map(([, m]) => m.show), [[], []]);
-  await local.set({ inlineTask: true });
+  await local.set({ inlineTask: true, inlineProject: true });
+  await local.set({ inlineSide: true });
+  await told();
   await session.set({ rev: "2" });
-  assert.deepEqual((await told()).map(([, m]) => m.show), [["task"], ["task"], ["task"], ["task"]]);
+  const all = ["task", "project", "side"];
+  assert.deepEqual((await told()).map(([, m]) => m.show), [all, all]);
+  await local.set({ inlineFolded: true }); // (the frames see that themselves)
+  assert.deepEqual(await told(), []);
   await local.set({ badge: false });
   await session.set({ turn: {}, goto: {}, "placed:7": [] });
   assert.deepEqual(await told(), []);
@@ -333,4 +356,110 @@ test("the border: nothing of what asagao has reaches the content script, whateve
     [...new Set(all.match(/"\w+":/g))].sort(),
     ['"at":', '"frameId":', '"height":', '"put":', '"show":', '"type":'],
   );
+});
+
+// ---- The page of a project and the sidebar (design.md 3.3 and 7, design-view.md 2)
+
+const projectFrame = (tab = TAB) => frame(tab, "project");
+const sideFrame = (tab = TAB) => frame(tab, "side");
+
+test("above the list: the project of the tab's address is asked for, also behind an open task, and only local tasks placed there count", async () => {
+  const w = start();
+  assert.deepEqual(await w.send({ type: "ready", at: "project" }, script()), { put: true });
+  assert.deepEqual(await w.send({ type: "read", at: "project", url: OTHER, of: "task", gid: "9" }, projectFrame()), { page: sample("page-project"), tabId: 7, windowId: 3 });
+  assert.deepEqual(w.asked, [`page ${TASK} of project`], "the frame has what ready read");
+  w.chrome.tab.url = LIST;
+  assert.deepEqual(await w.send({ type: "read", at: "project" }, projectFrame({ ...TAB, url: `${LIST}?x=1` })), { page: sample("page-project"), tabId: 7, windowId: 3 });
+  assert.deepEqual(w.asked.at(-1), `page ${LIST} of project`);
+  // an address that names no project (the inbox): nothing is put
+  w.chrome.tab.url = INBOX;
+  assert.deepEqual(await w.send({ type: "ready", at: "project" }, script({ ...TAB, url: INBOX })), { put: false });
+  assert.deepEqual(w.asked.at(-1), `page ${INBOX} of project`);
+  // no local task placed in it: what is local on Asana's tasks of it is the panel's
+  w.chrome.tab.url = LIST;
+  w.project = sample("page-project");
+  Object.assign(w.project.project, { sections: [], tasks_total: 0 });
+  assert.ok(w.project.project.anchored_total > 0);
+  assert.deepEqual(await w.send({ type: "ready", at: "project" }, script({ ...TAB, url: LIST })), { put: false });
+  for (const data of [sample("page-task"), sample("local"), null, { kind: "project" }, { kind: "project", project: { tasks_total: "3" } }]) {
+    w.project = data;
+    assert.deepEqual(await w.send({ type: "ready", at: "project" }, script({ ...TAB, url: LIST })), { put: false }, JSON.stringify(data).slice(0, 60));
+  }
+});
+
+test("above the list: the answer of the page before is not given once the tab went on", async () => {
+  const w = start();
+  w.hold = true;
+  const first = w.begin({ type: "read", at: "project" }, projectFrame());
+  await settled();
+  w.chrome.tab.url = OTHER; // (another task of the same list: still another address)
+  await w.release();
+  assert.deepEqual(first.got, { moved: true, tabId: 7, windowId: 3 });
+  w.hold = false;
+  assert.deepEqual(await w.send({ type: "read", at: "project" }, projectFrame({ ...TAB, url: OTHER })), { page: sample("page-project"), tabId: 7, windowId: 3 });
+});
+
+test("the sidebar: what is local is asked for, whatever the address, and stays the answer when the tab goes on", async () => {
+  const w = start();
+  assert.deepEqual(await w.send({ type: "ready", at: "side" }, script()), { put: true });
+  assert.deepEqual(await w.send({ type: "read", at: "side", url: OTHER, gid: "desk:00000000000000a1" }, sideFrame()), { local: sample("local"), tabId: 7, windowId: 3 });
+  assert.deepEqual(w.asked, ["local"], "with no argument, and once");
+  w.hold = true;
+  const read = w.begin({ type: "read", at: "side" }, sideFrame());
+  await settled();
+  w.chrome.tab.url = INBOX;
+  await w.release();
+  assert.deepEqual(read.got, { local: sample("local"), tabId: 7, windowId: 3 }, "the address changed: the same holds");
+  // the tab left Asana, or is closed, meanwhile: nothing is given
+  const left = w.begin({ type: "read", at: "side" }, sideFrame({ ...TAB, url: INBOX }));
+  await settled();
+  w.chrome.tab.url = "https://evil.example/";
+  await w.release();
+  assert.deepEqual(left.got, { moved: true, tabId: 7, windowId: 3 });
+  w.hold = false;
+  w.chrome.tab.url = TASK;
+  // no local project: nothing is put (what was done lately is the panel's)
+  w.local = sample("local");
+  Object.assign(w.local, { projects: [], projects_total: 0 });
+  assert.ok(w.local.activity.length > 0);
+  assert.deepEqual(await w.send({ type: "ready", at: "side" }, script()), { put: false });
+  for (const data of [sample("page-task"), null, { projects: "2" }, {}]) {
+    w.local = data;
+    assert.deepEqual(await w.send({ type: "ready", at: "side" }, script()), { put: false }, JSON.stringify(data).slice(0, 60));
+  }
+});
+
+test("each place has its own count of how often asagao is started, and its own answer", async () => {
+  const w = start();
+  for (let i = 0; i < PER_MINUTE; i++) {
+    w.chrome.tab.url = `${LIST}/${i}`;
+    await w.send({ type: "read", at: "project" }, projectFrame({ ...TAB, url: w.chrome.tab.url }));
+  }
+  w.chrome.tab.url = `${LIST}/x`;
+  assert.deepEqual(await w.send({ type: "read", at: "project" }, projectFrame({ ...TAB, url: w.chrome.tab.url })), { busy: true, tabId: 7, windowId: 3 });
+  w.chrome.tab.url = TASK;
+  assert.deepEqual(await w.send({ type: "read", at: "side" }, sideFrame()), { local: sample("local"), tabId: 7, windowId: 3 });
+  assert.deepEqual(await w.send({ type: "read", at: "task" }, frame()), { page: sample("page-task"), tabId: 7, windowId: 3 });
+  for (const at of ["project", "side"]) {
+    await w.send({ type: "size", at, height: 120 }, frame(TAB, at));
+    assert.deepEqual(w.told.at(-1), [7, { type: "size", at, height: 120 }, { frameId: 0 }]);
+  }
+});
+
+test("the border, with the three places: the content script gets the names of the places, yes or no, and heights", async () => {
+  const w = start();
+  const got = [];
+  for (const at of ["task", "project", "side"]) {
+    got.push(await w.send({ type: "ready", at }, script()), await w.send({ type: "placed", at: [at] }, script()));
+    await w.send({ type: "read", at }, frame(TAB, at));
+    await w.send({ type: "size", at, height: 200 }, frame(TAB, at));
+  }
+  got.push(await w.send({ type: "inline" }, script()));
+  await w.chrome.storage.session.set({ rev: "9" });
+  for (let i = 0; i < 5; i++) await settled();
+  const reached = JSON.stringify([got, w.told]);
+  const words = [sample("page-task"), sample("page-project"), sample("local")].flatMap((d) => JSON.stringify(d).match(/"(?:name|text|by|gid|at)":"[^"]+"/g)).map((s) => JSON.parse(`{${s}}`)).flatMap(Object.values);
+  assert.ok(words.length > 20);
+  for (const s of words) assert.ok(!reached.includes(s), s);
+  assert.deepEqual(got.filter((g) => g !== undefined), [{ put: true }, { put: true }, { put: true }, { show: ["task", "project", "side"] }]);
 });
