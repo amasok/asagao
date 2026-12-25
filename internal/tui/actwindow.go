@@ -39,6 +39,9 @@ type actWindow struct {
 	// waiting: opened on a row of what waits (waiting.go), not on the list's
 	waiting bool
 	pull    *readmodel.PullDetail // windowOut: the pull request chosen, which o opens
+	// sub: windowOut: the subtask the detail's cursor was on when it was opened, which
+	// its p row alone is about (explain.go)
+	sub *readmodel.TaskSummary
 
 	cursor, top int
 	search      pickerSearch

@@ -25,7 +25,12 @@ func (m *Model) openOut() tea.Cmd {
 		}
 		return m.showAct(&actWindow{kind: windowOut, loaded: true})
 	}
-	return m.openAct(windowOut)
+	sub := m.explainSubtask() // (as the cursor is now: it may move while the window is open)
+	cmd := m.openAct(windowOut)
+	if w := m.act; w != nil && w.kind == windowOut && !w.bulk {
+		w.sub = sub
+	}
+	return cmd
 }
 
 // copyTargetOf is what copying t gives.
@@ -114,6 +119,9 @@ func (m *Model) outRows() []windowRow {
 	}
 	if len(w.tasks) == 0 {
 		return rows
+	}
+	if r, ok := m.explainRow(w); ok { // (the user's own command: explain.go)
+		rows = append(rows, r)
 	}
 	images := windowRow{key: "i", label: tWinImages.In(l)}
 	files := windowRow{key: "a", label: tWinAttachments.In(l)}

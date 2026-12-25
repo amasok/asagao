@@ -13,6 +13,7 @@
 | [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 14 |
 | [chrome-extension](specs/chrome-extension/spec.md) | Asana を開いている Chrome の横のサイドパネルに、この PC にだけあるもの (ローカルのサブタスク・会話、結び付けた PR) と、利用者を待ってい… | 20 |
 | [docs-and-help](specs/docs-and-help/spec.md) | How asagao's help and documents are written and kept true: the CLI help, the fir… | 3 |
+| [explain-command](specs/explain-command/spec.md) | 利用者が `config.toml` の `[explain] command` に置いた自分のコマンドで、タスクの説明 (自分で作ったページなど) を開く領域… | 7 |
 | [git-link](specs/git-link/spec.md) | コミットメッセージに書いたタスクの参照 (`#<gid>`、`asana#<gid か custom ID>`) を読み、そのタスクにコミットを記録するコメント… | 8 |
 | [github-pr-review](specs/github-pr-review/spec.md) | Asana のタスクとローカルのタスク (`desk:`、Issue #263) に結び付いた GitHub のプルリクエストを読み取りだけで取り、そのレビュー… | 27 |
 | [github-projects](specs/github-projects/spec.md) | GitHub Projects (v2) を読んで見せる振る舞いの基準 (Issue #105)。設定 `[github] projects` に書いた Pro… | 10 |
@@ -207,6 +208,20 @@ How asagao's help and documents are written and kept true: the CLI help, the fir
 - 文書の CLI のコマンドとフラグを実装とずらさない
 
 詳細: [specs/docs-and-help/spec.md](specs/docs-and-help/spec.md)
+
+## explain-command — explain-command Specification
+
+利用者が `config.toml` の `[explain] command` に置いた自分のコマンドで、タスクの説明 (自分で作ったページなど) を開く領域。 担うのは、設定の検査、gid だけを渡して端末と秘密なしで動かすこと、結果を 1 行で知らせること、TUI の `o p` と CLI の `asagao explain` の入り口。 説明の中身を作ること・コマンドを止めること・端末の中で読むコマンドに端末を渡すことは担わない。MCP と Chrome 拡張には入り口を置かず、エージェントからは動かさない。
+
+- 設定のコマンドにタスクの gid だけを渡して動かす
+- 説明のコマンドの設定を確かめてから使う
+- 説明のコマンドに端末と秘密を渡さない
+- 説明のコマンドの結果は 1 行だけ出す
+- 説明のコマンドを同時に動かす数を限る
+- TUI の `o p` で説明を開く
+- CLI の `asagao explain` で説明を開く
+
+詳細: [specs/explain-command/spec.md](specs/explain-command/spec.md)
 
 ## git-link — git-link Specification
 

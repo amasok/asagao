@@ -332,7 +332,7 @@ $ asagao task list --where github --project amasok/1
 | `chrome status [--browser <browser>]` | Say whether the extension can call asagao, and how to put it right. Changes nothing |
 | `open [--task <T>] [--project <P>] [--view <V>] [--approval <ID>] [--approvals] [--approvals-lane <lane>] [--lane <lane> \| --to <pid>] [--folder <F>] [--list]` | Hand the running TUI a place to open ([`asagao open`](#asagao-open)) |
 | `quit [--lane <lane> \| --to <pid>]` | End a running TUI, only when nothing is being written ([`asagao quit`](#asagao-quit)) |
-| `explain <gid>` | Open the explanation of a task with `[explain] command` of the settings (your own command). Only the gid is handed to it (an Asana task URL is read as its gid). An agent cannot run it |
+| `explain <gid>` | Open the explanation of a task with `[explain] command` of the settings (your own command). Only the gid is handed to it (an Asana task URL is read as its gid). An agent cannot run it ([`asagao explain`](#asagao-explain)) |
 | `api <path> [-X method] [-f/-F key=value] [--input]` | Call Asana's API directly ([Calling the API directly](#calling-the-api-directly)). It does not go through the cache or the outbox |
 
 ### `asagao open`
@@ -457,6 +457,36 @@ while read -r lane; do
   asagao quit --lane "$lane" && start_tab "$lane"   # only on 0
 done
 ```
+
+### `asagao explain`
+
+Opens the explanation of a task with `[explain] command` of the settings ([Open a task's explanation with your own command](setup.md#open-a-tasks-explanation-with-your-own-command-optional)), as `o p` does in the TUI.
+
+```
+$ asagao explain 1210512345678901
+$ echo $?
+0
+$ asagao explain desk:0123456789abcdef
+the explanation cannot be opened: page for desk:0123456789abcdef not found
+$ echo $?
+1
+```
+
+- It takes one gid (digits only, or `desk:…` for a local task; an Asana task URL is read as its gid). Only its form is checked. The local cache is not read and Asana is not asked: it runs for a task the cache lacks too (whether there is an explanation is the command's to say).
+- The command gets no terminal. Its standard input is empty and its standard output is dropped. There are no flags (no `--json` either).
+
+| Result | What is written (standard error) | Exit code |
+|---|---|---|
+| The command ended with 0 | nothing | 0 |
+| It has not ended after 10 seconds (it is not stopped) | `the explain command is still running (it is not stopped)` | 0 |
+| The waiting was stopped with Ctrl-C (the command is not stopped) | nothing | 0 |
+| The command ended other than with 0, or is not found | `the explanation cannot be opened: ` and the first line of the command's standard error (how it ended, when there is none) | 1 |
+| There is no `[explain]` | `there is no [explain] command in config.toml` | 1 |
+| The gid is not of the right form (`local:…`, `gh:…` and so on) | `the gid is not of the right form (digits, or desk:…)` | 1 |
+| Others can write the settings file | that reason | 1 |
+| Called from inside an agent | that an agent cannot run it, with the name of the environment variable that told (as in `(CLAUDECODE is set)`) | 1 |
+
+Whether it is inside an agent is told by the environment in which the writer is `cli:agent` (`ASAGAO_ACTOR=agent`, `CLAUDECODE`, `GEMINI_CLI`; [The writer](agents.md#the-writer-asagao_actor)). That is what the caller says of itself, so it is no guard ([Using asagao from AI agents](agents.md#open-a-tasks-explanation-with-your-own-command-explain)).
 
 ### Delete commands and confirmation (`rm` / `delete`, `--yes`)
 

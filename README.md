@@ -27,6 +27,7 @@
 - **Redact people's names** (#169). `--redact` (CLI) and `redact` (MCP) take people's names and gids out of the JSON before it is shared.
 - **GitHub PRs and Projects next to the tasks**, with a warning when a task's PR field and its linked PRs disagree (#167). You can comment on a Project's issues and PRs too.
 - **Ask an agent about a task** (#173) from the TUI (`@`), the CLI (`asagao task ask`) or MCP (the `ask_task` prompt).
+- **Open a task's explanation with your own command** (#445): a command you put in `[explain]` is handed the gid and nothing else, from the TUI (`o p`) or the CLI (`asagao explain`) ([settings](docs/en/setup.md#open-a-tasks-explanation-with-your-own-command-optional)).
 - **Beside Asana in Chrome** (#367). A side panel shows the local subtasks, conversation and PRs of the task that is open, and what waits for your reply or approval ([the Chrome extension](docs/en/chrome.md)).
 - **Edit in your editor.** Task descriptions are written in Markdown in `$EDITOR` and converted to Asana's rich text. Images are shown in the terminal where it can.
 - **English and Japanese.** The TUI, the CLI and MCP follow the locale (Japanese when `LANG` starts with `ja`, English otherwise), or `[ui] language` in the config file and `ASAGAO_LANG` ([Display language](docs/en/setup.md#display-language)). CLI help and the descriptions of MCP's tools are in English.

@@ -150,7 +150,7 @@ The changes AI (MCP, the CLI) writes to Asana and GitHub are not sent at once: t
 approval = "required"   # "off" by default; settings that cannot be read, a wrong value or settings others can write count as required
 ```
 
-"Settings others can write" also covers these: the settings folder (`~/.config/asagao`) is a link, is not yours, or its group or anyone can write it (remove that with `chmod go-w`); a folder on the way to it (including where a link on the way is) can be changed by someone else; `config.toml` is a symbolic link. Then it counts as required even when there is no `config.toml`, and `[agent] command` and `[audit] file` are not used either (if your dotfiles make `config.toml` a link, put the real file there).
+"Settings others can write" also covers these: the settings folder (`~/.config/asagao`) is a link, is not yours, or its group or anyone can write it (remove that with `chmod go-w`); a folder on the way to it (including where a link on the way is) can be changed by someone else; `config.toml` is a symbolic link. Then it counts as required even when there is no `config.toml`, and `[agent] command`, `[explain] command` and `[audit] file` are not used either (if your dotfiles make `config.toml` a link, put the real file there).
 
 To make the MCP server always queue its writes, register it with `asagao mcp --require-approval` (the settings cannot turn it off). For one agent's environment only, put `ASAGAO_REQUIRE_APPROVAL=1` in its environment, from settings of yours that the agent cannot write (it works for the CLI; for the MCP server, put it in the `env` of its registration or use `--require-approval`). You approve them under "Awaiting approval" in the TUI's `!` ([Changes not sent yet and conflicts](tui.md#changes-not-sent-yet-and-conflicts)). Agents can only read their state, with `asagao approval list|show` and MCP's `list_approvals` and `get_approval`: they can neither approve nor discard. What it guards and what it cannot are in [Approve the writes before they are sent](agents.md#approve-the-writes-before-they-are-sent-write-approval).
 
@@ -289,6 +289,30 @@ Linux (logrotate): give the owner and the permissions with `create`. Do not use 
     create 0600 <you> <group>
 }
 ```
+
+## Open a task's explanation with your own command (optional)
+
+If you have a command that opens a page explaining a task (HTML you made yourself, say), put it in the settings: the TUI's `o p` ([Open the explanation](tui.md#copying)) and `asagao explain <gid>` ([CLI](cli.md#asagao-explain)) then run it with the task's gid. Nothing is set by default, and then there is neither the row nor anything to run.
+
+```toml
+# ~/.config/asagao/config.toml
+[explain]
+command = ["my-explain", "open", "{gid}"]
+```
+
+- **Write it as an array.** No shell is used (`|`, `>`, `$HOME` and `*` are plain characters). The first word is a bare name (looked for in PATH), an absolute path, or `~/…`.
+- **Only `{gid}` is replaced.** Every `{gid}` in the second word and after becomes the gid, also inside a word (`"--task={gid}"`, `"/Users/me/pages/{gid}.html"`). `{name}` and the like are handed as they are. The task's name, description and URL are put neither in the arguments, nor in the environment, nor on the standard input.
+- `~/` becomes your home only in the first word. **Write paths in the arguments as absolute paths** (`~/…` in an argument arrives as it is).
+- **The gid handed** is either digits only (1 to 32 of them: `1210512345678901`) or, for a local task, `desk:` and 16 lower-case hexadecimal digits (`desk:0123456789abcdef`). It never starts with `-` and has no space, `/` or `.`. The `:` of `desk:` is yours to replace in the command if it goes into a file name or a URL. It is not for a task not sent yet (`local:…`) or a GitHub item (`gh:…`).
+- **A mistake in the setting** is told when asagao starts, and it stops (a line starting with `explain.command:`): written as a string (`write it as an array`), an empty array, no `{gid}` anywhere, `{gid}` in the first word, a relative path such as `./x` as the first word, more than 32 words or one longer than 1024 bytes.
+- **How it is run**: it gets no terminal (it runs in a new session, so it is not for a command that is read inside the terminal, like `less`; it is for one that opens a browser or a viewer and ends at once). Its standard input is empty and its standard output is dropped. Its folder is the one asagao was started in. Only when it ends other than with 0, the first line of its standard error that is not empty is shown, without control characters and up to 200 characters (the first 4 KiB are read).
+- **Environment variables not handed**: the same as for the command of `[agent]`. Those whose name starts with `ASANA_`, `ASAGAO_` or `OP_`, or ends with `_TOKEN`, `_KEY`, `_SECRET`, `_PASSWORD` and the like (`GH_TOKEN` and so on), `SSH_AUTH_SOCK`, and those whose value has a URL with a password are not handed. `PATH`, `HOME`, `LANG`, `XDG_*` and the rest are. If the command needs a key of its own, it has to read it itself. An asagao called from inside the command does not get `ASAGAO_LANG` or `ASAGAO_ACTOR`, and if the token is given by `ASANA_TOKEN` alone, it can only read the cache.
+- After **10 seconds** asagao stops waiting and says "The explain command is still running (it is not stopped)". The command is not stopped, and lives on when asagao ends.
+- **At most 4** run at once (those not ended yet count). A fifth is not run.
+- A command that starts a program which stays and writes a lot to its standard error should drop that itself (what `2>/dev/null` does; asagao keeps the standard error it gets in a temporary file, whose size it cannot limit).
+- The settings are read once, when asagao starts. After changing them with the TUI open, open it again.
+- Only this `config.toml` decides the command: `.asana.json`, what a task holds, the CLI's flags, the environment and MCP cannot. It is not used when others can write the settings file ([settings others can write](#approve-ais-writes-before-they-are-sent-optional)). MCP and the Chrome extension have no tool that runs it ([Using it from AI agents](agents.md#open-a-tasks-explanation-with-your-own-command-explain)).
+- It works on unix (macOS and Linux) only.
 
 ## Environment variables
 

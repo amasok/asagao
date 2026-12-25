@@ -331,7 +331,7 @@ $ asagao task list --where github --project amasok/1
 | `chrome status [--browser <ブラウザ>]` | 拡張から呼べるかを調べ、直し方を出す。何も変えない |
 | `open [--task <T>] [--project <P>] [--view <V>] [--approval <ID>] [--approvals] [--approvals-lane <レーン>] [--lane <レーン> \| --to <pid>] [--folder <F>] [--list]` | 動いている TUI に開く先を渡す（[`asagao open`](#asagao-open)） |
 | `quit [--lane <レーン> \| --to <pid>]` | 動いている TUI を、書きかけが無いときだけ終わらせる（[`asagao quit`](#asagao-quit)） |
-| `explain <gid>` | タスクの説明を、設定の `[explain] command`（自分のコマンド）で開く。渡すのは gid だけ（Asana のタスクの URL も gid に読み替える）。エージェントからは動かせない |
+| `explain <gid>` | タスクの説明を、設定の `[explain] command`（自分のコマンド）で開く。渡すのは gid だけ（Asana のタスクの URL も gid に読み替える）。エージェントからは動かせない（[`asagao explain`](#asagao-explain)） |
 | `api <パス> [-X メソッド] [-f/-F key=value] [--input]` | Asana の API を直接呼ぶ（[API を直接呼ぶ](#api-を直接呼ぶ)）。キャッシュと outbox を通らない |
 
 ### `asagao open`
@@ -456,6 +456,36 @@ while read -r lane; do
   asagao quit --lane "$lane" && start_tab "$lane"   # 0 のときだけ起こし直す
 done
 ```
+
+### `asagao explain`
+
+タスクの説明を、設定の `[explain] command`（[タスクの説明を自分のコマンドで開く](setup.md#タスクの説明を自分のコマンドで開く任意)）で開きます。TUI の `o p` と同じ動きです。
+
+```
+$ asagao explain 1210512345678901
+$ echo $?
+0
+$ asagao explain desk:0123456789abcdef
+説明を開けません: page for desk:0123456789abcdef not found
+$ echo $?
+1
+```
+
+- 引数は gid 1 つです（数字だけか、ローカルのタスクの `desk:…`。Asana のタスクの URL は gid に読み替えます）。形だけを確かめます。ローカルのキャッシュは読まず、Asana にもつなぎません。キャッシュに無いタスクでも動かせます（説明があるかは、コマンドが決めます）。
+- コマンドには端末を渡しません。標準入力は空で、標準出力は捨てます。フラグはありません（`--json` も）。
+
+| 結果 | 出すもの（標準エラー） | 終了コード |
+|---|---|---|
+| コマンドが 0 で終わった | なし | 0 |
+| 10 秒たっても終わらない（コマンドは止めない） | `説明のコマンドがまだ動いています (止めません)` | 0 |
+| Ctrl-C で待つのをやめた（コマンドは止めない） | なし | 0 |
+| コマンドが 0 以外で終わった・見つからない | `説明を開けません: ` と、コマンドの標準エラーの最初の 1 行（無ければ終わり方） | 1 |
+| `[explain]` が無い | `config.toml に [explain] command がありません` | 1 |
+| gid の形が違う（`local:…`・`gh:…` など） | `gid の形が正しくありません (数字か desk:…)` | 1 |
+| 設定ファイルをほかの人が書ける | その理由 | 1 |
+| エージェントの中から呼んだ | エージェントからは動かせないという文と、見分けた環境変数の名前（`(CLAUDECODE が入っています)` のように） | 1 |
+
+エージェントの中かどうかは、書き手が `cli:agent` になる環境（`ASAGAO_ACTOR=agent`・`CLAUDECODE`・`GEMINI_CLI`。[書き手](agents.md#書き手asagao_actor)）で見分けます。自己申告なので、守りではありません（[AI エージェントから使う](agents.md#タスクの説明を自分のコマンドで開くexplain)）。
 
 ### 削除のコマンドと確認（`rm` / `delete`・`--yes`）
 

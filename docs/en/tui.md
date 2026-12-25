@@ -394,7 +394,7 @@ The keys are **verbs**. On every screen the same verb is the same key, and it ac
 | `[` / `]` | Previous / next | A heading in the list, a column on the board, a period in the timeline and calendar, a tab in the detail, a question in a conversation |
 | `{` / `}` | Width | The detail narrower / wider. On the board the columns, in the timeline a day |
 | `-` / `_` / `+` | Fold | This heading / all / open all (`+` is also `=`) |
-| `o` | Open or copy | `o o` browser, `o u` URL, `o l` Markdown link, `o g` gid, `o i` images, `o a` attachments ([Copying](#copying)) |
+| `o` | Open or copy | `o o` browser, `o u` URL, `o l` Markdown link, `o g` gid, `o i` images, `o a` attachments; with `[explain]` set, `o p` opens the explanation ([Copying](#copying)) |
 
 ### Ask and decide
 
@@ -856,6 +856,22 @@ Select a task and press `o` to open the window "Open or copy". It acts on the de
 - Whether asagao runs on the far side of SSH is told by `SSH_CONNECTION` and `SSH_TTY` when it starts. In a tmux or screen started on the machine itself and reattached to later over SSH, they are not there, so what is copied goes to the clipboard of that machine (the one tmux or screen runs on) too (and so when `sudo` dropped the SSH variables).
 - Inside tmux, OSC 52 needs `set -g set-clipboard on` in tmux's settings.
 - The old `y` no longer copies (pressing it tells the new key).
+
+**Open the explanation (`o p`)**: only when the settings have `[explain] command` ([Open a task's explanation with your own command](setup.md#open-a-tasks-explanation-with-your-own-command-optional)), a `p` row is shown under the `g` row. On its right is the name of the command it runs. Without the setting there is no row and no hint.
+
+```
+│ g  Copy the gid                        1210512345678901  │
+│ p  Open the explanation                      my-explain  │
+│ i  View the images                                    2  │
+```
+
+- `p` closes the window and runs the command, handing it the task's gid and nothing else. The status line says `Opening the explanation…`, and that goes away when the command ends with 0 (nothing is said).
+- When it ends other than with 0, the first line the command wrote to its standard error is shown, as `The explanation cannot be opened: page for 1210512345678901 not found`. When it wrote nothing: `The explanation cannot be opened: my-explain ended with 3`; when there is no such command: `The explanation cannot be opened: my-explain is not found`.
+- When it has not ended after 10 seconds, the line says `The explain command is still running (it is not stopped)` and the TUI stops waiting. The command is not stopped. The TUI works as before, and the command lives on when the TUI is closed. If it ends other than with 0 later, the line above is shown then.
+- At most 4 run at once. A fifth is not run: `4 explain commands are running; wait for one to end`.
+- It is about the task under the cursor in the list (the subtask, on the row of a subtask opened there), and the detail's task in the detail. With the detail's cursor on a subtask's row (a local subtask of the "⌂ Local" tab too), the `p` row alone is about that subtask: it is named `Open the subtask's explanation` and has the subtask's name on its right (decided by the cursor when `o` was pressed; the other rows stay about the detail's task).
+- A local task is handed as `desk:…`, as it is.
+- When it cannot be chosen (the row is dim, with the reason on its right): a task not sent yet (`a task not sent to Asana yet`; its gid changes when it is sent), a GitHub item or PR (`not for GitHub's items`), several marked tasks (`one at a time`), a settings file others can write (`not used: others can write the settings file`). On a project of the sidebar there is no row.
 
 ### 3 See them your way
 

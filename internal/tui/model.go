@@ -83,6 +83,9 @@ type Deps struct {
 	DeskPoll time.Duration
 	// Agent is [agent] of the settings, to ask about a task (ask.go, Issue #173).
 	Agent AgentDeps
+	// Explain is [explain] of the settings, the user's own command that o p runs for a
+	// task (explain.go, Issue #445).
+	Explain ExplainDeps
 	// Lang is the display language (#184; the zero value is Japanese).
 	Lang i18n.Lang
 	// Audit is the record of the writes (Issue #190; nil: none): what it cannot write is
@@ -425,6 +428,8 @@ type Model struct {
 	bulkDeskSkipped int
 	// copySeq numbers the copies (copy.go): only the last one's result is told.
 	copySeq int
+	// explaining counts the commands of o p still waited for (explain.go).
+	explaining int
 	// githubHeld is why GitHub's changes wait, as the last send said (ghwrite.go).
 	githubHeld struct{ held, until string }
 	// githubPush is the TUI's send of GitHub's changes (ghwrite.go): one running at a time,
