@@ -58,7 +58,7 @@ When agents labelled their approvals with a lane (`asagao mcp --lane <lane>`, `A
 Open an approval's content and press "Change": each write gets inputs for its fields (what the TUI's table of `e` does. Texts and dates are typed; for a person, a project, a section, a task, a tag or an option, type its gid or pick it from "Options").
 
 1. Change a field's value, mark a field "Do not send", add a field or a write with "+ Add a field or a write" (a tag, a follower, a project, a dependency, a custom field, a parent, a move), or take a write out with "Take this write out".
-2. "Check the changes" shows the fields that change (before → after) and the writes taken out (those of the same group, and those that name what one taken out makes (a task, a section, an option, …), go with them). Nothing changes yet.
+2. "Check the changes" shows the fields that change (before → after) and the writes taken out (those of the same group, and those that name what one taken out makes (a task, a section, an option, …), and those that set a value of a custom field one taken out adds to the project, go with them). Nothing changes yet.
 3. "Save with a passkey" and your touch save all the changes at once. If one is refused, nothing changes.
 4. Once saved, the approval's screen is made again. **It is not approved yet.** Look at the new content (`✎` and the AI values) and approve it with a passkey as usual.
 

@@ -2,6 +2,8 @@ package mcpserver
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -219,25 +221,29 @@ type SendToAsanaInput struct {
 // A send with its confirm is let through only with those arguments, while the store reads
 // the same (app.ErrDeskSendChanged otherwise).
 type asanaShown struct {
-	args     SendToAsanaInput // (asanaArgs)
-	subtasks bool
-	task     *app.DeskSendShown
-	project  *app.DeskProjectSendShown
+	args    string // (asanaArgs)
+	task    *app.DeskSendShown
+	project *app.DeskProjectSendShown
 }
 
-// asanaArgs is in as a dry run and its send are compared: without dry_run and confirm,
-// and with include_subtasks as what it means (subtasks).
-func asanaArgs(in SendToAsanaInput) (args SendToAsanaInput, subtasks bool) {
-	subtasks = in.IncludeSubtasks == nil || *in.IncludeSubtasks
-	in.IncludeSubtasks, in.DryRun, in.Confirm = nil, false, ""
-	return in, subtasks
+// asanaArgs is a hash of in as a dry run and its send are compared: without dry_run and
+// confirm, and with include_subtasks as what it means. A hash, for what a confirm keeps
+// is bounded whatever the agent passed (maxConfirms).
+func asanaArgs(in SendToAsanaInput) string {
+	subtasks := in.IncludeSubtasks == nil || *in.IncludeSubtasks
+	in.IncludeSubtasks, in.DryRun, in.Confirm = &subtasks, false, ""
+	b, err := json.Marshal(in)
+	if err != nil {
+		panic(err) // (strings and booleans)
+	}
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
 }
 
 // confirmSend keeps what a dry run of in told (task or project) and returns its confirm.
 func (s *Server) confirmSend(in SendToAsanaInput, task *app.DeskSendShown, project *app.DeskProjectSendShown) (string, error) {
-	args, subtasks := asanaArgs(in)
 	return s.asanaConfirms.put(confirm{task: in.GID,
-		asana: &asanaShown{args: args, subtasks: subtasks, task: task, project: project}}, s.Now())
+		asana: &asanaShown{args: asanaArgs(in), task: task, project: project}}, s.Now())
 }
 
 // shownSend is what the dry run of in.Confirm told; an error when the confirm is not one
@@ -253,7 +259,7 @@ func (s *Server) shownSend(in SendToAsanaInput) (*asanaShown, error) {
 	if !ok || v.asana == nil {
 		return nil, i18n.Errorf(tErrSendAsanaConfirm)
 	}
-	if args, subtasks := asanaArgs(in); args != v.asana.args || subtasks != v.asana.subtasks {
+	if asanaArgs(in) != v.asana.args {
 		return nil, i18n.Errorf(tErrSendAsanaConfirm)
 	}
 	return v.asana, nil

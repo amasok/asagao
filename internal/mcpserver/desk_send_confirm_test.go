@@ -152,3 +152,34 @@ func TestSendToAsanaConfirmChangedProject(t *testing.T) {
 	mustCall(t, cs, "send_to_asana", map[string]any{"gid": lone.TaskGID, "project": "新居", "dry_run": true}, &dry)
 	refused(map[string]any{"gid": p.ProjectGID, "confirm": dry.Confirm}, "this confirm does not let the send through")
 }
+
+// What a confirm keeps of the arguments is a hash: an argument of megabytes passed to a
+// dry run stays in no table (maxConfirms bounds how many, this how much each).
+func TestSendToAsanaConfirmKeepsNoArguments(t *testing.T) {
+	a := SendToAsanaInput{GID: "desk:0000000000000001", Team: strings.Repeat("x", 1<<20)}
+	if n := len(asanaArgs(a)); n != 64 {
+		t.Fatalf("asanaArgs is %d characters, want a SHA-256", n)
+	}
+	yes, no := true, false
+	same := func(x, y SendToAsanaInput) bool { return asanaArgs(x) == asanaArgs(y) }
+	b := a
+	b.IncludeSubtasks, b.DryRun, b.Confirm = &yes, true, "c"
+	if !same(a, b) {
+		t.Error("include_subtasks: true, dry_run and confirm make other arguments of the same send")
+	}
+	for what, change := range map[string]func(*SendToAsanaInput){
+		"gid": func(x *SendToAsanaInput) { x.GID = "desk:0000000000000002" }, "project": func(x *SendToAsanaInput) { x.Project = "p" },
+		"section": func(x *SendToAsanaInput) { x.Section = "s" }, "parent": func(x *SendToAsanaInput) { x.Parent = "t" },
+		"my_tasks": func(x *SendToAsanaInput) { x.MyTasks = true }, "team": func(x *SendToAsanaInput) { x.Team = "t" },
+		"include_subtasks":    func(x *SendToAsanaInput) { x.IncludeSubtasks = &no },
+		"include_comments":    func(x *SendToAsanaInput) { x.IncludeComments = true },
+		"include_links":       func(x *SendToAsanaInput) { x.IncludeLinks = true },
+		"with_subtask_fields": func(x *SendToAsanaInput) { x.WithSubtaskFields = true },
+	} {
+		c := a
+		change(&c)
+		if same(a, c) {
+			t.Errorf("%s: another value is the same send", what)
+		}
+	}
+}

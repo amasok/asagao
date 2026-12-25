@@ -387,7 +387,7 @@ func (s *Store) DeskPlanProjectSend(ctx context.Context, g string) (readmodel.De
 // planProjectSendTx is DeskPlanProjectSend of project p in q. Its tasks go to the Asana
 // project an earlier send made, when there is one (their Target).
 func planProjectSendTx(ctx context.Context, q dbQuerier, p readmodel.DeskProjectRow) (readmodel.DeskProjectSendPlan, error) {
-	out := readmodel.DeskProjectSendPlan{Name: p.Name}
+	out := readmodel.DeskProjectSendPlan{Name: p.Name, SentTo: p.SentTo}
 	var err error
 	if out.Sections, err = deskSections(ctx, q, p.GID); err != nil {
 		return out, err
