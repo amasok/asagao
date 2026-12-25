@@ -17,6 +17,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write # the short-lived certificate that signs the attestation
+  attestations: write
 
 # Two tags pushed one after the other must not write the tap at the same time.
 concurrency:
@@ -45,3 +47,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+      # Signed proof that this workflow built these files, for `gh attestation verify`.
+      # The binaries have no Apple signature, so this is how to check where they come from.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*_checksums.txt
