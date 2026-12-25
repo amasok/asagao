@@ -318,6 +318,14 @@ CLI に `--json` を付けたとき、エラーは標準エラーの最後の行
 - **WHEN** 新しい道具を登録し、名前の一覧に足さない
 - **THEN** テストが失敗する
 
+### Requirement: 道具名と同じ綴りの値には接頭辞を付けない
+`write_batch` の説明・引数の説明・案内の欄・エラーの中の `op` の値 (`create_task` など) は、道具の名前ではなく渡す値なので、`--tool-prefix` を付けても替えない (MUST。「案内の文の道具名を見える名前に合わせる」の例外)。`op` は接頭辞の付いた値を受け付けない。
+根拠: Issue #437
+
+#### Scenario: write_batch の op の値
+- **WHEN** `--tool-prefix asagao_` で、`asagao_write_batch` の説明か、知らない `op` のエラーに並ぶ値を、そのまま `op` に入れて呼ぶ
+- **THEN** どの値も受け付ける (接頭辞は付いていない)
+
 ### Requirement: ローカルへの書き込みを許すフックと接頭辞
 `asagao hook allow-local-only --tool-prefix <P>` は、`mcp__<登録名>__<P>` を外した残りで規則を引き、P で始まらない名前は許さない (MUST)。`--tool-prefix` なしのフックは、接頭辞の付いた名前を何も許さない (いつもの確認になる)。値が誤りなら何も出力せず、標準エラーに 1 行出して終了コード 1 で終わる。docs/mcp.md に、接頭辞を付けたら Claude Code の permissions (特に deny) とフックの `--tool-prefix` を書き直すことを書く。
 根拠: Issue #258 (design.md 4 章)

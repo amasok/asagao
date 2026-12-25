@@ -218,7 +218,11 @@ func TestToolPrefixVisibleText(t *testing.T) {
 			set(s)
 			texts := visibleTexts(t, connect(t, s))
 			for what, text := range texts {
-				if l := leaks(text); len(l) > 0 {
+				l := leaks(text)
+				if tool, ok := strings.CutPrefix(what, "tool zz_"); ok { // its values, not tools (Issue #437)
+					l = slices.DeleteFunc(l, func(name string) bool { return slices.Contains(toolValues[tool], name) })
+				}
+				if len(l) > 0 {
 					t.Errorf("%v %s: %s names %v without the prefix:\n%s", lang, mode, what, l, text)
 				}
 			}
