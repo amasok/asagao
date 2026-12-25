@@ -16,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -109,7 +110,20 @@ func (p ToolPrefix) InternalTool(name string) (string, bool) {
 //   - a name without "_" (sync, standup) only as `name`, in backquotes;
 //   - not after "asagao " (a command: `asagao sync`), not after / \ ~ . - " = and not
 //     before / \ - " = (a path, a value quoted with %q, custom_fields=…), and not in 「」.
-func (p ToolPrefix) Text(s string) string {
+func (p ToolPrefix) Text(s string) string { return p.text(s, nil) }
+
+// toolValues are, by tool (internal name), the values of its arguments that are spelled
+// as tools: in what the tool says (its description, its schema, its results and errors)
+// they are the values to give, not tools to call, so they get no prefix (Issue #437).
+var toolValues = map[string][]string{"write_batch": app.BatchOps}
+
+// textOf is Text for what the tool (internal name) says: its toolValues stay.
+func (p ToolPrefix) textOf(tool string) func(string) string {
+	return func(s string) string { return p.text(s, toolValues[tool]) }
+}
+
+// text is Text, with the words of keep as they are.
+func (p ToolPrefix) text(s string, keep []string) string {
 	if p.p == "" {
 		return s
 	}
@@ -146,7 +160,7 @@ func (p ToolPrefix) Text(s string) string {
 			for j < len(s) && isNameByte(s[j]) {
 				j++
 			}
-			if quoted == 0 && textWords[s[i:j]] && !keptName(s, i, j) {
+			if quoted == 0 && textWords[s[i:j]] && !slices.Contains(keep, s[i:j]) && !keptName(s, i, j) {
 				b.WriteString(p.p)
 			}
 			b.WriteString(s[i:j])
@@ -286,6 +300,7 @@ func (w *jsonRewriter) str(s string) {
 func (s *Server) publicNames(next mcp.MethodHandler) mcp.MethodHandler {
 	p := s.ToolPrefix
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		text := p.Text // for a call, its tool's (textOf)
 		switch r := req.(type) {
 		case *mcp.CallToolRequest:
 			if r.Params == nil {
@@ -298,6 +313,7 @@ func (s *Server) publicNames(next mcp.MethodHandler) mcp.MethodHandler {
 				return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: fmt.Sprintf("unknown tool %q", r.Params.Name)}
 			}
 			r.Params.Name = name
+			text = p.textOf(name)
 		case *mcp.GetPromptRequest:
 			if r.Params == nil {
 				break
@@ -313,7 +329,7 @@ func (s *Server) publicNames(next mcp.MethodHandler) mcp.MethodHandler {
 			// The result is not read: it may be a typed nil (a list with a wrong cursor, say).
 			switch req.(type) {
 			case *mcp.CallToolRequest, *mcp.GetPromptRequest:
-				err = p.textErr(err)
+				err = textErr(err, text)
 			}
 			return res, err
 		}
@@ -338,7 +354,7 @@ func (s *Server) publicNames(next mcp.MethodHandler) mcp.MethodHandler {
 			r.Prompts = prompts
 		case *mcp.CallToolResult:
 			if r != nil {
-				p.publicResult(r)
+				publicResult(r, text)
 			}
 		}
 		return res, err
@@ -356,11 +372,12 @@ func (s *Server) publicTool(t *mcp.Tool) *mcp.Tool {
 	}
 	p := s.ToolPrefix
 	c := *t
+	text := p.textOf(t.Name)
 	c.Name = p.Public(t.Name)
-	c.Description = p.Text(t.Description)
+	c.Description = text(t.Description)
 	if t.InputSchema != nil {
 		if b, err := json.Marshal(t.InputSchema); err == nil {
-			if out, changed, err := rewriteJSON(b, schemaKeys, false, p.Text); err == nil && changed {
+			if out, changed, err := rewriteJSON(b, schemaKeys, false, text); err == nil && changed {
 				c.InputSchema = json.RawMessage(out)
 			}
 		}
@@ -392,13 +409,13 @@ func (p ToolPrefix) publicPrompt(pr *mcp.Prompt) *mcp.Prompt {
 // publicResult names the tools in the result of a call by their public names: an error's
 // text, or the fields that guide the agent (design.md 3.3) in the structured content and
 // in the text that is the same JSON. Other texts (an attachment's name and path, the
-// record's note, already through Text) stay.
-func (p ToolPrefix) publicResult(r *mcp.CallToolResult) {
+// record's note, already through Text) stay. text is the tool's textOf.
+func publicResult(r *mcp.CallToolResult, text func(string) string) {
 	if r.IsError {
 		for i, c := range r.Content {
 			if tc, ok := c.(*mcp.TextContent); ok {
 				n := *tc
-				n.Text = p.Text(tc.Text)
+				n.Text = text(tc.Text)
 				r.Content[i] = &n
 			}
 		}
@@ -415,7 +432,7 @@ func (p ToolPrefix) publicResult(r *mcp.CallToolResult) {
 		}
 		orig = b
 	}
-	out, changed, err := rewriteJSON(orig, guideKeys, true, p.Text)
+	out, changed, err := rewriteJSON(orig, guideKeys, true, text)
 	if err != nil || !changed {
 		return
 	}
@@ -429,12 +446,13 @@ func (p ToolPrefix) publicResult(r *mcp.CallToolResult) {
 	}
 }
 
-// textErr is err with its text through Text: a JSON-RPC error keeps its code and data.
-func (p ToolPrefix) textErr(err error) error {
+// textErr is err with its text through text (Text, or a tool's textOf): a JSON-RPC error
+// keeps its code and data.
+func textErr(err error, text func(string) string) error {
 	if e, ok := err.(*jsonrpc.Error); ok {
 		c := *e
-		c.Message = p.Text(e.Message)
+		c.Message = text(e.Message)
 		return &c
 	}
-	return &localizedError{msg: p.Text(err.Error()), err: err}
+	return &localizedError{msg: text(err.Error()), err: err}
 }

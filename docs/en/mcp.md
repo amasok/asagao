@@ -677,6 +677,7 @@ The names of the tools and prompts get a prefix, only as the client sees them (`
   - The values of `--allow-write` (`--allow-write add_comment`). Written with the prefix, it is refused with a sentence to write the name without it.
   - `tool` in the record of the writes ([The record of the writes](#the-record-of-the-writes)).
   - `tool` and the contents of the items of `list_approvals` and `get_approval`.
+  - The values of `write_batch`'s `op` (`create_task` and so on). They are values, not tool names, so `write_batch`'s description and errors name them without the prefix too. A value with the prefix is not accepted.
 - The tool names in the instructions, in the descriptions of the tools and prompts, and in the text of errors and `note` are the prefixed ones (the names the agent calls). Commands such as `asagao sync`, paths and quoted values are not changed.
 - Give the same value to the hook that allows local-only writes without asking ([Permission settings](#permission-settings-claude-code)): `asagao hook allow-local-only --tool-prefix asagao_`. In sbx, the server name Claude Code sees is the gateway's, so set `matcher` and `--server` to it too.
 
