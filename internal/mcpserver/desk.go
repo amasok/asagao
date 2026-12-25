@@ -176,14 +176,15 @@ func stringArgs(v any) []string {
 
 func (s *Server) addDeskTools(srv *mcp.Server) {
 	addTool(s, srv, specOf("send_to_asana"), &mcp.Tool{
-		Description: "Send a local-only (desk:) task, with its subtasks, to Asana, where other people see it; or send a local-only project " +
-			"as a new Asana project with all of its tasks (online only). Use it only when the user asks for it, " +
-			"and call it with dry_run first to show the user what would be sent. A task needs exactly one of project (with section), " +
-			"parent or my_tasks; nothing is guessed, except that a task placed in an Asana project or under an Asana task goes there " +
-			"when none is given. Its local custom field values go with it where the destination has those fields; the others " +
-			"(dropped_fields) and, unless with_subtask_fields, those of tasks that become subtasks stay in its memo task. " +
-			"moved lists where each desk: gid went (use those Asana gids from then on); kept_local what stayed on this computer. " +
-			"Calling it again returns the first send with note \"already sent\"."}, s.sendToAsana)
+		Description: "Send a local-only (desk:) task, with its subtasks, to Asana, where other people see it; or a local-only project " +
+			"as a new Asana project with all of its tasks (online only). Use it only when the user asks, " +
+			"and call it with dry_run first to show the user what would be sent, then with its confirm. " +
+			"A task needs exactly one of project (with section), " +
+			"parent or my_tasks; nothing is guessed, but a task placed in an Asana project or under an Asana task goes there " +
+			"when none is given. Its local custom field values go where the destination has those fields; the others " +
+			"(dropped_fields) and, unless with_subtask_fields, those of subtasks stay in its memo task. " +
+			"moved lists where each desk: gid went (use those gids from then on); kept_local what stayed local. " +
+			"Calling it again returns the first send."}, s.sendToAsana)
 	addTool(s, srv, specOf("copy_to_local"), &mcp.Tool{
 		Description: "Copy an Asana task, with its subtasks and comments (as Markdown), into a local-only project " +
 			"(project, default \"作業メモ\" or \"Work notes\"), e.g. to work on notes about it. Asana is not changed. Returns the new desk: gid and " +
@@ -200,15 +201,62 @@ type SendToAsanaInput struct {
 	Project         string `json:"project,omitempty" jsonschema:"for a task: the Asana project (gid or name) to put it in"`
 	Section         string `json:"section,omitempty" jsonschema:"for a task: section of project (gid or exact name; default: its first)"`
 	Parent          string `json:"parent,omitempty" jsonschema:"for a task: the Asana task (gid) to make it a subtask of"`
-	MyTasks         bool   `json:"my_tasks,omitempty" jsonschema:"for a task: put it in my My Tasks (default workspace, assigned to me) instead of a project"`
+	MyTasks         bool   `json:"my_tasks,omitempty" jsonschema:"for a task: put it in My Tasks (default workspace, assigned to me) instead of a project"`
 	Team            string `json:"team,omitempty" jsonschema:"for a local-only project: the team (gid or name) of the Asana project it becomes"`
-	IncludeSubtasks *bool  `json:"include_subtasks,omitempty" jsonschema:"send the task's subtasks too (default true; false keeps them on this computer)"`
-	IncludeComments bool   `json:"include_comments,omitempty" jsonschema:"send the comments too (default false: they stay on this computer)"`
+	IncludeSubtasks *bool  `json:"include_subtasks,omitempty" jsonschema:"send the task's subtasks too (default true; false keeps them local)"`
+	IncludeComments bool   `json:"include_comments,omitempty" jsonschema:"send the comments too (default false: they stay local)"`
 	DryRun          bool   `json:"dry_run,omitempty" jsonschema:"only tell what would be sent (the tasks, the number of comments and how each starts); change nothing"`
 	// Issue #313: the Asana tasks listed in the local project by reference.
-	IncludeLinks bool `json:"include_links,omitempty" jsonschema:"for a local-only project: also put the Asana tasks it lists by reference into the new Asana project, in the section of the same name (default false: they are only taken off it)"`
+	IncludeLinks bool `json:"include_links,omitempty" jsonschema:"for a local-only project: also put the Asana tasks it lists by reference into the new Asana project, in the section of the same name (default false: only taken off it)"`
 	// Issue #151 段 4: the local values of the tasks that go as Asana subtasks.
-	WithSubtaskFields bool `json:"with_subtask_fields,omitempty" jsonschema:"also send the local custom field values of the tasks that become Asana subtasks, putting them in the project of those fields too (default false: kept in the memo task)"`
+	WithSubtaskFields bool `json:"with_subtask_fields,omitempty" jsonschema:"also send the local custom field values of tasks that become Asana subtasks, putting them in those fields' project too (default false: kept in the memo task)"`
+	// Issue #442: what is sent is what the dry run told.
+	Confirm string `json:"confirm,omitempty" jsonschema:"the dry run's confirm: sends only what it told (same arguments)"`
+}
+
+// asanaShown is what a dry run of send_to_asana told (Issue #442): the arguments it was
+// called with, and the fingerprint of what the store read then (a task's, or a project's).
+// A send with its confirm is let through only with those arguments, while the store reads
+// the same (app.ErrDeskSendChanged otherwise).
+type asanaShown struct {
+	args     SendToAsanaInput // (asanaArgs)
+	subtasks bool
+	task     *app.DeskSendShown
+	project  *app.DeskProjectSendShown
+}
+
+// asanaArgs is in as a dry run and its send are compared: without dry_run and confirm,
+// and with include_subtasks as what it means (subtasks).
+func asanaArgs(in SendToAsanaInput) (args SendToAsanaInput, subtasks bool) {
+	subtasks = in.IncludeSubtasks == nil || *in.IncludeSubtasks
+	in.IncludeSubtasks, in.DryRun, in.Confirm = nil, false, ""
+	return in, subtasks
+}
+
+// confirmSend keeps what a dry run of in told (task or project) and returns its confirm.
+func (s *Server) confirmSend(in SendToAsanaInput, task *app.DeskSendShown, project *app.DeskProjectSendShown) (string, error) {
+	args, subtasks := asanaArgs(in)
+	return s.asanaConfirms.put(confirm{task: in.GID,
+		asana: &asanaShown{args: args, subtasks: subtasks, task: task, project: project}}, s.Now())
+}
+
+// shownSend is what the dry run of in.Confirm told; an error when the confirm is not one
+// given for this send (another task, other arguments, too old), nil without a confirm.
+func (s *Server) shownSend(in SendToAsanaInput) (*asanaShown, error) {
+	if in.Confirm == "" {
+		return nil, nil
+	}
+	if in.DryRun {
+		return nil, i18n.Errorf(tErrConfirmNotDryRun)
+	}
+	v, ok := s.asanaConfirms.peek(in.Confirm, in.GID, s.Now())
+	if !ok || v.asana == nil {
+		return nil, i18n.Errorf(tErrSendAsanaConfirm)
+	}
+	if args, subtasks := asanaArgs(in); args != v.asana.args || subtasks != v.asana.subtasks {
+		return nil, i18n.Errorf(tErrSendAsanaConfirm)
+	}
+	return v.asana, nil
 }
 
 type SendToAsanaOutput struct {
@@ -226,6 +274,9 @@ type SendToAsanaOutput struct {
 	// Progress is how many of a local project's tasks are sent ("12/12").
 	Progress string               `json:"progress,omitempty"`
 	DryRun   *app.DeskSendPreview `json:"dry_run,omitempty"`
+	// Confirm is a dry run's: given back with the same arguments, the send sends only
+	// what the dry run told (Issue #442).
+	Confirm string `json:"confirm,omitempty"`
 	// DroppedFields are the local custom field values not sent (kept in the memo task);
 	// SubtaskProjects the projects subtasks were put in to have theirs.
 	DroppedFields   []readmodel.DeskDroppedField   `json:"dropped_fields,omitempty"`
@@ -246,11 +297,22 @@ func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in Sen
 	if err != nil {
 		return nil, SendToAsanaOutput{}, err
 	}
+	shown, err := s.shownSend(in)
+	if err != nil {
+		return nil, SendToAsanaOutput{}, err
+	}
 	if kind == app.DeskKindProject {
-		return s.sendProject(ctx, in)
+		return s.sendProject(ctx, in, shown)
 	}
 	if in.Team != "" {
 		return nil, SendToAsanaOutput{}, i18n.Errorf(tErrSendTaskTeam)
+	}
+	var taskShown *app.DeskSendShown
+	if shown != nil {
+		if shown.task == nil { // (a project's confirm: the gid is a task's now)
+			return nil, SendToAsanaOutput{}, i18n.Errorf(tErrSendAsanaConfirm)
+		}
+		taskShown = shown.task
 	}
 	d := s.usecases(ctx).Desk(s.Now)
 	var check app.DeskChecker // offline: nil (a typed nil would look online)
@@ -261,12 +323,16 @@ func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in Sen
 	}
 	res, err := d.Send(ctx, app.DeskSendInput{GID: in.GID, Project: in.Project, Section: in.Section, Parent: in.Parent,
 		MyTasks: in.MyTasks, IncludeSubtasks: in.IncludeSubtasks == nil || *in.IncludeSubtasks,
-		IncludeComments: in.IncludeComments, DryRun: in.DryRun, WithSubtaskFields: in.WithSubtaskFields}, check)
+		IncludeComments: in.IncludeComments, DryRun: in.DryRun, WithSubtaskFields: in.WithSubtaskFields, Shown: taskShown}, check)
 	if err != nil {
 		return nil, SendToAsanaOutput{}, err
 	}
 	if res.DryRun != nil {
-		return nil, SendToAsanaOutput{Moved: []readmodel.DeskMove{}, Kept: []string{}, DryRun: res.DryRun,
+		tok, err := s.confirmSend(in, res.DryRun.Shown, nil)
+		if err != nil {
+			return nil, SendToAsanaOutput{}, err
+		}
+		return nil, SendToAsanaOutput{Moved: []readmodel.DeskMove{}, Kept: []string{}, DryRun: res.DryRun, Confirm: tok,
 			Note: tNoteSendDryRun.In(s.Lang)}, nil
 	}
 	out := SendToAsanaOutput{TaskGID: res.TaskGID, Moved: res.Moved, Kept: res.Kept(), DroppedFields: res.DroppedFields,
@@ -336,7 +402,7 @@ func (s *Server) pushSent(ctx context.Context, out *SendToAsanaOutput, from stri
 
 // sendProject is send_to_asana for a local project: made in Asana right away (online only),
 // its tasks queued and pushed.
-func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.CallToolResult, SendToAsanaOutput, error) {
+func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput, shown *asanaShown) (*mcp.CallToolResult, SendToAsanaOutput, error) {
 	if in.Project != "" || in.Section != "" || in.Parent != "" || in.MyTasks {
 		return nil, SendToAsanaOutput{}, i18n.Errorf(tErrSendProjectArgs)
 	}
@@ -351,6 +417,12 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 	if in.DryRun {
 		// what the send would refuse (Issue #296): a task the user must check
 		if err := s.usecases(ctx).Desk(s.Now).CheckAgentSendProject(ctx, in.GID); err != nil {
+			return nil, SendToAsanaOutput{}, err
+		}
+		// The fingerprint is read before what is told: a change made between the two reads
+		// refuses the send (told the newer, sent only as the older), never lets it through.
+		whole, err := s.usecases(ctx).Desk(s.Now).PreviewProjectSend(ctx, in.GID)
+		if err != nil {
 			return nil, SendToAsanaOutput{}, err
 		}
 		tasks, err := s.query().ListTasksWhere(ctx, app.TaskList{Filter: readmodel.TaskFilter{ProjectGID: in.GID}, Where: app.WhereLocal})
@@ -387,8 +459,19 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 				note += tNoteLinksNotSent.F(s.Lang, p.Links)
 			}
 		}
-		return nil, SendToAsanaOutput{ProjectGID: in.GID, Moved: []readmodel.DeskMove{}, Kept: []string{}, DryRun: p,
+		tok, err := s.confirmSend(in, nil, whole.Shown)
+		if err != nil {
+			return nil, SendToAsanaOutput{}, err
+		}
+		return nil, SendToAsanaOutput{ProjectGID: in.GID, Moved: []readmodel.DeskMove{}, Kept: []string{}, DryRun: p, Confirm: tok,
 			Note: note}, nil
+	}
+	var projectShown *app.DeskProjectSendShown
+	if shown != nil {
+		if shown.project == nil { // (a task's confirm)
+			return nil, SendToAsanaOutput{}, i18n.Errorf(tErrSendAsanaConfirm)
+		}
+		projectShown = shown.project
 	}
 	syncer, err := s.asana(ctx)
 	if err != nil {
@@ -399,7 +482,7 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput) (*mcp.Cal
 		return nil, SendToAsanaOutput{}, fmt.Errorf("team: %w", err)
 	}
 	res, err := s.usecases(ctx).Desk(s.Now).SendProject(ctx, app.DeskSendProjectInput{GID: in.GID, Team: team, IncludeComments: in.IncludeComments,
-		IncludeLinks: in.IncludeLinks}, syncer)
+		IncludeLinks: in.IncludeLinks, Shown: projectShown}, syncer)
 	if err != nil && res.ProjectGID == "" {
 		return nil, SendToAsanaOutput{}, err
 	}

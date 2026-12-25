@@ -50,12 +50,14 @@ var (
 	pinTimeRe     = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z`)
 	pinDurationRe = regexp.MustCompile(`"duration_ns": \d+`)
 	pinDeskRe     = regexp.MustCompile(`(desk|local):[0-9a-f]{16}`)
+	pinConfirmRe  = regexp.MustCompile(`"confirm": "[a-z2-7]{22}"`)
 )
 
 // pinNorm replaces the values that differ from run to run.
 func pinNorm(s string) string {
 	s = pinDurationRe.ReplaceAllString(s, `"duration_ns": 0`)
 	s = pinTimeRe.ReplaceAllString(s, "TIME")
+	s = pinConfirmRe.ReplaceAllString(s, `"confirm": "CONFIRM"`)
 	seen := map[string]string{}
 	count := map[string]int{}
 	return pinDeskRe.ReplaceAllStringFunc(s, func(g string) string {
@@ -355,6 +357,7 @@ func TestPinSendToAsana(t *testing.T) {
 		dry[k] = v
 	}
 	pinEq(t, "send_to_asana dry_run", pinTool(t, cs, "send_to_asana", dry), `{
+  "confirm": "CONFIRM",
   "dry_run": {
     "assignee": "not_sent",
     "comments": [
@@ -380,7 +383,7 @@ func TestPinSendToAsana(t *testing.T) {
   },
   "kept_local": [],
   "moved": [],
-  "note": "dry run: nothing was sent. Show the user what would be sent before sending it",
+  "note": "dry run: nothing was sent. Show the user what would be sent, then send it with the same arguments and this confirm (within 10 minutes; refused when what would be sent changed meanwhile)",
   "sent": false
 }`)
 	if w := pinRequests(fake.requests(), true); len(w) != 0 {

@@ -71,8 +71,11 @@ var (
 	tErrSendGitHubProject   = i18n.New("project を渡してください: 送り先の GitHub の Project (owner/number) です", "project is required: the GitHub project (owner/number) to send it to")
 	tErrSendGitHubTaskOnly  = i18n.New("send_to_github で送るのはローカルだけのタスクで、プロジェクトは送れません", "send_to_github sends a local-only task, not a project")
 	tErrConfirmNotDryRun    = i18n.New("confirm は送るときのもので、下見 (dry run) には使いません", "confirm is for the send, not for a dry run")
-	tErrSendGitHubNothing   = i18n.New("send_to_github: 送るものがありません", "send_to_github: nothing to send")
-	tErrConfirmGitHubFirst  = i18n.New(
+	tErrSendAsanaConfirm    = i18n.New(
+		"この confirm では送れません (10 分を過ぎた、別のタスクのもの、または dry_run のときと引数が違います)。何も送っていません。send_to_asana を dry_run: true で呼び直し、送るものを利用者に見せてから、同じ引数と返ってきた confirm で送ってください",
+		"this confirm does not let the send through (older than 10 minutes, given for another task, or the arguments are not those of its dry run). Nothing was sent. Call send_to_asana with dry_run: true again, show the user what would be sent, then send with the same arguments and the confirm it returned")
+	tErrSendGitHubNothing  = i18n.New("send_to_github: 送るものがありません", "send_to_github: nothing to send")
+	tErrConfirmGitHubFirst = i18n.New(
 		"先に send_to_github を dry_run: true で呼び、送るものを利用者に見せてから、同じ引数と返ってきた confirm でもう一度呼んでください (confirm は 10 分のあいだ 1 回だけ使え、送るものが変わると使えなくなります)",
 		"call send_to_github with dry_run: true first, show the user what would be sent, then call it again with the same arguments and the confirm it returned (a confirm lasts 10 minutes, is used once, and is no longer valid when what would be sent changed)")
 	tErrCommentDryRunConfirm = i18n.New("dry_run と confirm は一緒には使えません: 先に dry_run、そのあと返ってきた confirm で送ってください", "dry_run and confirm do not go together: dry_run first, then send with its confirm")

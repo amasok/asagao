@@ -154,6 +154,8 @@ type Server struct {
 	// are the confirms its dry runs gave.
 	githubSends    callWindow
 	githubConfirms confirms // (add_comment's on a GitHub item too)
+	// asanaConfirms are the confirms the dry runs of send_to_asana gave (Issue #442).
+	asanaConfirms confirms
 	// githubComments counts add_comment's comments on GitHub items (githubCommentsPerHour).
 	githubComments callWindow
 	// Lang is the language of the notes and errors of the results (#184; the zero value is

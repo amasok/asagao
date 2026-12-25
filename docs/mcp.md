@@ -169,7 +169,7 @@ tools = ["core", "view"]
 | `create_section` / `move_section` / `delete_section` | セクションを作成 / 並べ替え / 削除（ローカルのプロジェクトにも使える。削除は `dry_run` で確かめられる） |
 | `create_project` / `update_project` | プロジェクトを作る（`team`。`local_only: true` でローカルのプロジェクト、オフラインでも可） / 説明・オーナー・日付・色を変える（オフラインでも積む。開始日 `start_on` は有料プランの機能で、402 のあと 24 時間は断る。送ったあとの 402 では開始日だけを外して残りを送る）、アーカイブ・メンバー（オンラインのみ）。ローカルのプロジェクトは `name`・`notes`・`color`・`archived` |
 | `update_tag` / `delete_tag` | タグの名前・色を変える / タグを削除（すべてのタスクから外れる。`dry_run` で付いているタスクの数を見せ、利用者に聞いてから）。プランで使えなければ出ない |
-| `send_to_asana` | ローカルのタスク（サブタスクごと）かプロジェクトを Asana に上げる。利用者に頼まれたときだけ、先に `dry_run` で見せる（[下の説明](#send_to_asana)） |
+| `send_to_asana` | ローカルのタスク（サブタスクごと）かプロジェクトを Asana に上げる。利用者に頼まれたときだけ、先に `dry_run` で見せ、返った `confirm` を付けて送る（[下の説明](#send_to_asana)） |
 | `send_to_github` | ローカルのタスクを GitHub の Project の下書きか、設定 `repos` のリポジトリの Issue にする。利用者に頼まれたときだけ、先に `dry_run` で見せ、返った `confirm` を付けて送る（[下の説明](#send_to_github)） |
 | `copy_to_local` | Asana のタスクをローカルに写す（Asana は変えない。[下の説明](#copy_to_local)） |
 | `delete_local_project` | ローカルのプロジェクトを中のものごと削除（Asana は探さない。[下の説明](#delete_local_project)） |
@@ -397,7 +397,7 @@ Asana のタスクで作業するとき、細かい手順や途中のメモは A
 
 ### `send_to_asana`
 
-ローカルのタスク（サブタスクごと）かローカルのプロジェクトを Asana に上げます。ほかの人に見えるようになるので、**利用者に頼まれたときだけ**使い、先に `dry_run: true` で上げるものを利用者に見せます。
+ローカルのタスク（サブタスクごと）かローカルのプロジェクトを Asana に上げます。ほかの人に見えるようになるので、**利用者に頼まれたときだけ**使い、先に `dry_run: true` で上げるものを利用者に見せてから、同じ引数に返った `confirm` を付けて呼びます。
 
 | 引数 | 型 | 意味 |
 |---|---|---|
@@ -411,7 +411,9 @@ Asana のタスクで作業するとき、細かい手順や途中のメモは A
 | `include_links` | bool | 既定 false。ローカルのプロジェクトを上げるとき、参照で並べた Asana のタスクを新しいプロジェクトの同じ名前のセクションにも入れる（Asana に送る）。false なら外すだけ。キャッシュに無いものは入れずに外す |
 | `with_subtask_fields` | bool | 既定 false。Asana のサブタスクになるタスクのローカルのカスタムフィールドの値も送る（そのフィールドのプロジェクトにも入れる）。false の値はメモのタスクに残す |
 | `dry_run` | bool | 上げるタスク（`gid`・`name`・種類の `resource_subtype`）と、コメントの数と各コメントの先頭だけを返す。担当と前提の扱い（`assignee`・`dependencies_sent`・`dependencies_kept`）も返す |
+| `confirm` | string | `dry_run` が返した確認札（10 分のあいだ使える）。同じ引数で、上げるものが `dry_run` のときのままのときだけ上げる |
 
+- **流れ**: `dry_run: true` で呼ぶ → 返った中身を利用者に見せる → 同じ引数に `confirm` を付けて呼ぶ。`dry_run` のあとに上げるもの（タスク・サブタスク・値・前提、`include_comments` のときはコメント、プロジェクトなら名前・セクション・参照も）が変わっていたら、何も送らずに断るので、`dry_run` からやり直します。引数が違う・10 分を過ぎた・別のタスクの `confirm` も断ります。`confirm` はこのサーバーが動いているあいだだけ使えます。`confirm` を付けない呼び出しは今までどおり上げますが、見せたものと上げるものが同じとは限らないので、`confirm` を付けてください。`confirm` は利用者の同意ではありません。
 - タスクを上げるときは `project`・`parent`・`my_tasks` のどれか 1 つを必ず指定します。`.asana.json` などからは推測しません。Asana のプロジェクトに置いた・Asana のタスクに付けたローカルのタスクだけは、省くと置いたところ（プロジェクトとセクション、付けた先のタスク）に上げます。置いたタスクはいつもサブタスクごとです。
 - ローカルのカスタムフィールドの値は、行き先で使えるものを一緒に送ります。送らない値は `dropped_fields`（`dry_run` でも）に `reason`（`not_in_destination`・`option_not_usable`・`read_only`・`detached`・`subtask`・`other_project`）付きで返り、上げ終えるとメモのタスクに残ります。`with_subtask_fields` で入れたプロジェクトは `subtask_projects` に返ります。Asana が値のせいで断ると、タスクはローカルに戻ります。
 - 返り値: `{"task_gid": "<上げた先の gid>", "sent": true, "moved": [{"from": "desk:…", "to": "120…"}], "kept_local": [...]}`。オフラインなら `task_gid` は `local:…`・`sent: false` で、次の同期で送ります。`moved` はローカルの gid ごとの行き先（サブタスクも）、`kept_local` はローカルに残したもの（上げなかったサブタスクとコメント）。残したコメントは、上げ終えたときにローカルの「「<名前>」のメモ」に移ります。
@@ -720,8 +722,8 @@ Asana tasks from a local cache that asagao keeps in sync.
   add_dependencies. Only the user completes, deletes, sends or reassigns such a task, or takes
   it off the task waiting on it; you are refused, as you are for a task waiting on it.
 - Put a task in Asana only when other people should see it, or the user asks. send_to_asana
-  moves a local-only task to Asana; show the user its dry_run first, and never send drafts
-  on your own. Comments stay local unless include_comments is true.
+  moves a local-only task to Asana; show the user its dry_run first, send with its confirm,
+  and never send drafts on your own. Comments stay local unless include_comments is true.
 - Custom fields: to add a pull request URL (or any text) to a text field, use update_task's
   append_custom_fields; it does not overwrite what others added. update_task's confirm is a
   hash of the change, not the user's approval: never pass it as if they agreed.
@@ -788,8 +790,8 @@ Asana tasks from a local cache that asagao keeps in sync.
   add_dependencies. Only the user completes, deletes, sends or reassigns such a task, or takes
   it off the task waiting on it; you are refused, as you are for a task waiting on it.
 - Put a task in Asana only when other people should see it, or the user asks. send_to_asana
-  moves a local-only task to Asana; show the user its dry_run first, and never send drafts
-  on your own. Comments stay local unless include_comments is true.
+  moves a local-only task to Asana; show the user its dry_run first, send with its confirm,
+  and never send drafts on your own. Comments stay local unless include_comments is true.
 - Custom fields: to add a pull request URL (or any text) to a text field, use update_task's
   append_custom_fields; it does not overwrite what others added. update_task's confirm is a
   hash of the change, not the user's approval: never pass it as if they agreed.

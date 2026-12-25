@@ -122,7 +122,7 @@ MCP:
 2. `create_task {"name": "Write a test that reproduces it", "parent": "desk:a1…"}` (`parent` is local, so no `local_only`)
 3. `update_task {"gid": "desk:b2…", "completed": true}` (as you go)
 4. To find them again after a compact: `list_tasks {"where": "local", "completion": "incomplete"}` (`changed_by` tells which are yours)
-5. When done, `delete_task {"gid": "desk:a1…"}`. If the user asks, `send_to_asana {"gid": "desk:a1…", "project": "New home", "dry_run": true}` → show the user → call it without `dry_run`
+5. When done, `delete_task {"gid": "desk:a1…"}`. If the user asks, `send_to_asana {"gid": "desk:a1…", "project": "New home", "dry_run": true}` → show the user → call it with the same arguments and the `confirm` it returned (without `dry_run`)
 
 ### Finding them again after a compact
 

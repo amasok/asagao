@@ -44,6 +44,7 @@ var errConfirmFirst = i18n.Errorf(tErrConfirmGitHubFirst)
 // confirm is what a dry run's confirm was given for.
 type confirm struct {
 	task, digest   string
+	asana          *asanaShown // send_to_asana's: what its dry run told (nil for GitHub's)
 	given, expires time.Time
 	n              uint64 // the order given in: breaks ties of expires (a clock that does not move)
 }
@@ -57,6 +58,11 @@ type confirms struct {
 
 // give makes a confirm for sending task with digest, until now + ttl.
 func (c *confirms) give(task, digest string, now time.Time) (string, error) {
+	return c.put(confirm{task: task, digest: digest}, now)
+}
+
+// put keeps v (its task, and what it was given for) as a confirm, until now + ttl.
+func (c *confirms) put(v confirm, now time.Time) (string, error) {
 	b := make([]byte, 14)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
@@ -78,8 +84,22 @@ func (c *confirms) give(task, digest string, now time.Time) (string, error) {
 		delete(c.m, oldest)
 	}
 	c.n++
-	c.m[tok] = confirm{task: task, digest: digest, given: now, expires: now.Add(app.GitHubDryRunTTL), n: c.n}
+	v.given, v.expires, v.n = now, now.Add(app.GitHubDryRunTTL), c.n
+	c.m[tok] = v
 	return tok, nil
+}
+
+// peek is the confirm tok was given as for sending task, not expired at now (as claim),
+// left in place: for a send that made again is the first one (send_to_asana), so that its
+// confirm stays good while it lasts.
+func (c *confirms) peek(tok, task string, now time.Time) (confirm, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	v, ok := c.m[tok]
+	if !ok || len(tok) != confirmLen || now.Before(v.given) || !now.Before(v.expires) || v.task != task {
+		return confirm{}, false
+	}
+	return v, true
 }
 
 // claim takes tok out when it is a confirm given for sending task, not expired at now (nor

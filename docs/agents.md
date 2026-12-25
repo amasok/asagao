@@ -122,7 +122,7 @@ MCP:
 2. `create_task {"name": "再現テストを書く", "parent": "desk:a1…"}`（`parent` がローカルなので `local_only` は要らない）
 3. `update_task {"gid": "desk:b2…", "completed": true}`（進むたびに）
 4. compact の後で見つけ直す: `list_tasks {"where": "local", "completion": "incomplete"}`（`changed_by` で自分のものが分かる）
-5. 終わったら `delete_task {"gid": "desk:a1…"}`。ユーザーに頼まれたら `send_to_asana {"gid": "desk:a1…", "project": "新居", "dry_run": true}` → ユーザーに見せる → `dry_run` なしで呼ぶ
+5. 終わったら `delete_task {"gid": "desk:a1…"}`。ユーザーに頼まれたら `send_to_asana {"gid": "desk:a1…", "project": "新居", "dry_run": true}` → ユーザーに見せる → 同じ引数に、返った `confirm` を付けて呼ぶ（`dry_run` は外す）
 
 ### compact の後で見つけ直す
 
