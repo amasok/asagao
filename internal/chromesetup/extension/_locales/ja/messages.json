@@ -535,5 +535,57 @@
   },
   "optionsChange": {
     "message": "変える"
+  },
+  "inlineTitle": {
+    "message": "asagao のローカルの欄 (自分だけに見えます)"
+  },
+  "inlineLabel": {
+    "message": "asagao のローカルの欄"
+  },
+  "inlineOnlyYou": {
+    "message": "自分だけに見えます"
+  },
+  "inlineAll": {
+    "message": "パネルで全部見る"
+  },
+  "inlineSee": {
+    "message": "パネルで見る"
+  },
+  "inlineMore": {
+    "message": "続きはパネルで"
+  },
+  "inlineRest": {
+    "message": "ほかに $N$ 件",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "inlinePulls": {
+    "message": "結び付けた PR $N$ 件",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "inlineFailed": {
+    "message": "このページには欄を置けませんでした。Asana の画面が変わったようです。中身はここで見られます。"
+  },
+  "inlineOff": {
+    "message": "出さない"
+  },
+  "inlineReload": {
+    "message": "Asana のページを読み込み直すと、ページの中にも出ます。"
+  },
+  "optionsInline": {
+    "message": "Asana のページの中"
+  },
+  "optionsInlineTask": {
+    "message": "タスクの詳細に出す"
+  },
+  "optionsInlineTaskText": {
+    "message": "ローカルのサブタスクと会話を、Asana のタスクの詳細の中 (コメントの上) に出します。中身は拡張の枠の中にあり、Asana の側からは読めません。枠があることと高さは見えます"
   }
 }

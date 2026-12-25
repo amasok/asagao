@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
 
-import { POLL, REREAD, RETRY, SLOW, start } from "../extension/panel.js";
+import { GOTO_FRESH, INSIDE_WAIT, POLL, REREAD, RETRY, SLOW, start } from "../extension/panel.js";
 import { fakeBrowser, panelDocument, realTexts, sample, settled } from "./fakes.mjs";
 
 const TASK = "https://app.asana.com/0/0/1200000000000001/f";
@@ -515,4 +515,115 @@ test("the clock set back does not stop the reading each minute", async () => {
   await p.after(POLL);
   set.mock.restore();
   assert.equal(p.host.count("page"), 2);
+});
+
+// ---- With what is inside Asana's page (Issue #436, design-view.md 1 and 4)
+
+test("the number of the last change is left for the frames inside Asana's pages, and only that", async () => {
+  const p = await open();
+  assert.equal(p.browser.session.data.rev, "1");
+  p.host.rev = "2";
+  await p.after(POLL);
+  assert.equal(p.browser.session.data.rev, "2");
+  p.host.say.poll = { ...sample("poll"), rev: { name: "ログイン" } };
+  await p.after(POLL);
+  assert.equal(p.browser.session.data.rev, "2", "only a text is one");
+});
+
+test("it goes where a frame inside Asana's page said to: for its window, within 10 seconds, and not while hidden", async () => {
+  const p = await open();
+  p.host.say.task = sample("task");
+  const { session } = p.browser;
+  const gid = "desk:00000000000000e2";
+  await session.set({ goto: { windowId: 1, kind: "desk", gid, at: Date.now() } });
+  await calm();
+  assert.ok(p.host.calls.includes("task"), "the local task is opened");
+  assert.ok(p.document.button("戻る"));
+  assert.equal(session.data.goto, undefined, "followed once");
+
+  const tasks = p.host.count("task");
+  await session.set({ goto: { windowId: 2, kind: "desk", gid, at: Date.now() } });
+  await calm();
+  assert.deepEqual([p.host.count("task"), session.data.goto.windowId], [tasks, 2], "of another window: left for its panel");
+  await session.set({ goto: { windowId: 1, kind: "page", at: Date.now() - GOTO_FRESH - 1 } });
+  await calm();
+  assert.ok(p.document.button("戻る"), "too old");
+  assert.equal(session.data.goto, undefined);
+  await session.set({ goto: { windowId: 1, kind: "page", at: Date.now() } });
+  await calm();
+  assert.equal(p.document.button("戻る"), undefined, "back to the page");
+  for (const bad of [{ windowId: 1, kind: "desk", gid: "1200000000000001", at: Date.now() }, { windowId: 1, kind: "desk", at: Date.now() }, { windowId: 1, kind: "turn", gid, at: "x" }, "desk", null]) {
+    await session.set({ goto: bad });
+    await calm();
+    assert.equal(p.document.button("戻る"), undefined, JSON.stringify(bad));
+  }
+  assert.equal(p.host.count("task"), tasks);
+
+  await p.press("隠す");
+  await session.set({ goto: { windowId: 1, kind: "desk", gid, at: Date.now() } });
+  await calm();
+  assert.equal(session.data.goto, undefined, "hidden: taken away");
+  assert.equal(p.host.count("task"), tasks, "and not followed");
+
+  // what was said just before the panel opened is followed when it opens
+  const browser = fakeBrowser();
+  await browser.session.set({ goto: { windowId: 1, kind: "desk", gid, at: Date.now() } });
+  const host = newHost();
+  host.say.task = sample("task");
+  const q = await open({ browser, host });
+  assert.ok(q.host.calls.includes("task"));
+  assert.equal(browser.session.data.goto, undefined);
+});
+
+test("no frame inside the page of a task that has something local: the panel says why, after the page had its time", async () => {
+  const p = await open();
+  const { session, local } = p.browser;
+  const notice = () => p.by("notice").textContent;
+  p.chrome.tab.status = "complete";
+  await p.after(POLL + INSIDE_WAIT - 1000);
+  assert.equal(notice(), "");
+  await p.after(3000);
+  assert.ok(notice().includes("Asana のページを読み込み直すと、ページの中にも出ます。"), notice());
+
+  await session.set({ "placed:7": [] });
+  await calm();
+  assert.equal(notice(), "", "it has its time again");
+  await p.after(INSIDE_WAIT + 1000);
+  assert.ok(notice().includes("このページには欄を置けませんでした。Asana の画面が変わったようです。中身はここで見られます。"), notice());
+  await session.set({ "placed:8": ["task"] }); // (another tab's)
+  await calm();
+  assert.ok(notice().includes("置けませんでした"));
+  await session.set({ "placed:7": ["task"] });
+  await calm();
+  assert.equal(notice(), "");
+
+  await session.set({ "placed:7": [] });
+  await p.after(INSIDE_WAIT + 1000);
+  await p.press("出さない");
+  assert.equal(local.data.inlineTask, false);
+  assert.equal(notice(), "", "turned off: nothing is missed");
+  await local.set({ inlineTask: true });
+  await p.after(INSIDE_WAIT + 1000);
+  assert.ok(notice().includes("置けませんでした"));
+
+  // on another screen of the panel, and on a page that is still loading, nothing is said
+  Object.assign(p.host.say, { local: sample("local"), project: sample("project") });
+  await p.press("ローカル");
+  assert.equal(notice(), "");
+  await p.press("このページ");
+  await p.after(INSIDE_WAIT + 1000);
+  assert.ok(notice().includes("置けませんでした"));
+  p.chrome.tab.status = "loading";
+  await p.after(POLL);
+  assert.equal(notice(), "");
+});
+
+test("nothing is said of the frame where there is nothing local, or no task", async () => {
+  for (const url of [OTHER.replace("2/f", "3/f"), PROJECT, "https://example.com/"]) {
+    const p = await open({ url });
+    p.chrome.tab.status = "complete";
+    await p.browser.session.set({ "placed:7": [] });
+    await p.after(POLL + INSIDE_WAIT * 2);
+    assert.equal(p.by("notice").textContent, "", url);
+  }
 });

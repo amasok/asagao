@@ -8,7 +8,7 @@
 
 `--lane <レーン>` を付ける（か環境変数 `ASAGAO_LANE` を置く。フラグが勝つ）と、その呼び出しが積む承認待ちにレーン（絞り込みの目印。英数字で始まり、英数字と `-`・`_`・`.` の 64 文字まで）が付き、`--json` の答えに `lane` が出ます。確かめていない自称です。形が違えば、Asana と GitHub に書くコマンドと `batch run` は何も書かずに終了コード 1、ほかのコマンドは stderr に 1 行出して続けます。承認が要らないときは承認待ちには付きませんが、その呼び出しのローカルの動きの行（`local activity --json`・`watch --jsonl` の `lane`）には、承認が要るかどうかによらず付きます。TUI（コマンドを付けない `asagao`）の `--lane` は、その TUI のレーンです（下と [`asagao open`](#asagao-open)）。`asagao web` には付けられません。TUI と `asagao web` は環境変数を読みません。
 
-タスクの gid（`<gid>`・`--parent` など）とプロジェクト（`<project>`・`--project`）を指す引数には、ブラウザで開いた Asana の URL（`https://app.asana.com/0/<プロジェクト>/<タスク>` など）をそのまま渡せます（`asagao task show https://app.asana.com/0/0/1204567890123456`）。引数の全体が app.asana.com の URL のときだけ gid に読み替え、名前やコメントの文はそのままです。
+タスクの gid（`<gid>`・`--parent` など）とプロジェクト（`<project>`・`--project`）を指す引数には、ブラウザで開いた Asana の URL（`https://app.asana.com/0/<プロジェクト>/<タスク>` など。コメントを指す `…/task/<タスク>/comment/<コメント>` と、受信トレイで開いた `https://app.asana.com/1/<ワークスペース>/inbox/<受信トレイ>/item/<タスク>` の形も）をそのまま渡せます（`asagao task show https://app.asana.com/0/0/1204567890123456`）。引数の全体が app.asana.com の URL のときだけ gid に読み替え、名前やコメントの文はそのままです。
 
 コマンドを付けない `asagao` は TUI を起動します。`--offline`（同期しない）のほか、`--project <P>`・`--view <名前>`・`--task <T>` で始める場所（プロジェクト・名前付きビュー・タスク）を決められます（[始める場所を決める](tui.md#始める場所を決める)）。`--lane <レーン>` は TUI にレーンを付けます（[`asagao open`](#asagao-open) でレーンで渡すため、承認待ちをそのレーンで絞って出すため、その TUI で書いたローカルの動きの行に付けるため）。`asagao --project X task list` のようにコマンドの前に書いた `--project` は、今までどおりそのコマンドの引数です。
 

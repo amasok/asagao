@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { HostError, connect, once } from "../extension/host.js";
 import { connection } from "../extension/lib.js";
 import { start } from "../extension/pages.js";
-import { fakeBrowser, fakeChrome, fakeDocument, fakeWorker, sample, settled } from "./fakes.mjs";
+import { OWN, fakeBrowser, fakeChrome, fakeDocument, fakeWorker, sample, settled } from "./fakes.mjs";
 
 const file = (name) => readFileSync(new URL(`../extension/${name}`, import.meta.url), "utf8");
 const is = (code) => (e) => e instanceof HostError && e.code === code;
@@ -156,7 +156,7 @@ test("the service worker: the icon opens the panel, setup.html is opened only wh
       if (how === "storage") await chrome.storage.local.set({ hidden: true });
       else {
         chrome.storage.session.data.hidden = true;
-        chrome.runtime.onMessage.fire({ type: "hide", unsaved: true }, {}, () => {});
+        chrome.runtime.onMessage.fire({ type: "hide", unsaved: true }, OWN, () => {});
       }
       for (let i = 0; i < 9; i++) await settled();
       assert.equal(w.icon.text, "", how);

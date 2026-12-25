@@ -77,32 +77,42 @@ function setup(document, chrome) {
   document.getElementById("settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
 }
 
-// options sets whether the icon has the number (storage.local "badge", true unless it is
-// false: sw.js reads it), and says which keys open the panel.
+// SETTINGS are the settings of options.html: each a box with the id of its key in
+// storage.local, on unless that is false. "badge" is whether the icon has the number (sw.js
+// reads it), "inlineTask" whether the detail of a task in Asana's page has the frame
+// (inline-worker.js).
+const SETTINGS = ["badge", "inlineTask"];
+
+// options shows the settings and writes them, and says which keys open the panel.
 function options(document, chrome) {
-  const badge = document.getElementById("badge");
+  const boxes = SETTINGS.map((name) => [name, document.getElementById(name)]);
   const unsaved = document.getElementById("unsaved");
   const key = document.getElementById("key");
 
   async function read() {
     try {
-      badge.checked = (await chrome.storage.local.get("badge")).badge !== false;
-      badge.disabled = false;
+      const set = await chrome.storage.local.get(SETTINGS);
+      for (const [name, box] of boxes) {
+        box.checked = set[name] !== false;
+        box.disabled = false;
+      }
     } catch {
-      badge.disabled = true; // (what it is is not known)
+      for (const [, box] of boxes) box.disabled = true; // (what it is is not known)
     }
   }
-  badge.addEventListener("change", async () => {
-    unsaved.hidden = true;
-    try {
-      await chrome.storage.local.set({ badge: badge.checked });
-    } catch {
-      unsaved.hidden = false;
-      read();
-    }
-  });
+  for (const [name, box] of boxes) {
+    box.addEventListener("change", async () => {
+      unsaved.hidden = true;
+      try {
+        await chrome.storage.local.set({ [name]: box.checked });
+      } catch {
+        unsaved.hidden = false;
+        read();
+      }
+    });
+  }
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && changes.badge) read();
+    if (area === "local" && SETTINGS.some((name) => changes[name])) read();
   });
   read();
 

@@ -1,0 +1,245 @@
+/* The frame inside Asana's page (inline.html). The letters are Asana's (14px, system-ui); the
+   colors are held here, light and dark, as the frame is told (Asana's own variables do not
+   reach into it). The frame itself has no background: the page shows around the box. */
+
+:root {
+  color-scheme: light;
+  --ink: #1e1f21;
+  --muted: #6d6e6f;
+  --line: #ecd3e6;
+  --box: #fcf4fa;
+  --band: #c14fa6;
+  --soft: #dfe3ea;
+  --accent: #8a2f78;
+  --accent-bg: #f3d9ec;
+  --warn: #855200;
+  --warn-bg: #fdf0d2;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #f5f4f3;
+  --muted: #a2a0a2;
+  --line: #5b3a63;
+  --box: #2d2230;
+  --soft: #424244;
+  --accent: #f0b3e3;
+  --accent-bg: #4a2a48;
+  --warn: #f1c66b;
+  --warn-bg: #4a3a12;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  background: transparent;
+}
+
+body {
+  margin: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 14px/22px system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", sans-serif;
+  overflow-wrap: anywhere;
+}
+
+h2,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+/* (a block, so that its height is that of what is in it, the space around included) */
+main {
+  display: flow-root;
+}
+
+.inline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 24px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--band);
+  border-radius: 8px;
+  background: var(--box);
+}
+
+.head,
+.row,
+.by {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.head > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--band);
+}
+
+svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+h2 {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.small {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.chip.accent {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.chip.warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--band);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+button.link {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+.row {
+  width: 100%;
+  min-height: 34px;
+}
+
+li + li > .row,
+li.row + li {
+  border-top: 1px solid var(--line);
+}
+
+ul:not(.talk) {
+  border-bottom: 1px solid var(--line);
+}
+
+button.row:hover {
+  background: color-mix(in srgb, var(--band) 8%, transparent);
+}
+
+.mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+}
+
+.mark.done {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--box);
+}
+
+.mark svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+
+.talk {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.comment {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.face {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.face svg {
+  width: 15px;
+  height: 15px;
+}
+
+.said {
+  white-space: pre-wrap;
+}
+
+/* A text is cut after six lines; inline-page.js shows "more in the panel" below one that is. */
+.clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+}

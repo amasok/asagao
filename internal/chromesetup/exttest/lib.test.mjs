@@ -147,10 +147,10 @@ test("what is counted, listed and left out adds up", () => {
 });
 
 test("which page is of a task", () => {
-  for (const url of ["https://app.asana.com/0/0/12/f", "https://app.asana.com/0/9/12", "https://app.asana.com/1/1/project/9/task/12", "https://app.asana.com/1/1/task/12/comment/5"]) {
+  for (const url of ["https://app.asana.com/0/0/12/f", "https://app.asana.com/0/9/12", "https://app.asana.com/1/1/project/9/task/12", "https://app.asana.com/1/1/task/12/comment/5", "https://app.asana.com/1/1/inbox/7/item/12/story/5", "https://app.asana.com/1/1/inbox/7/item/12"]) {
     assert.equal(showsTask(url, "12"), true, url);
   }
-  for (const [url, gid] of [["https://app.asana.com/1/1/project/12/list", "12"], ["https://app.asana.com/0/12/list", "12"], ["https://app.asana.com/0/0/123/f", "12"], [null, "12"], ["https://app.asana.com/1/1/task", undefined]]) {
+  for (const [url, gid] of [["https://app.asana.com/1/1/project/12/list", "12"], ["https://app.asana.com/0/12/list", "12"], ["https://app.asana.com/0/0/123/f", "12"], [null, "12"], ["https://app.asana.com/1/1/inbox/12/item/7/story/5", "12"], ["https://app.asana.com/1/1/inbox/7/item/9/story/12", "12"], ["https://app.asana.com/1/1/task", undefined]]) {
     assert.equal(showsTask(url, gid), false, String(url));
   }
 });

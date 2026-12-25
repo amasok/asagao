@@ -4,12 +4,24 @@
 import { BUILD } from "./build.js";
 import { onHidden, readHidden } from "./hidden.js";
 import { once } from "./host.js";
+import { serve } from "./inline-worker.js";
 import { badge, checkTurn, language, tally } from "./lib.js";
 import { onTurn, readMarks, readTurn, saveTurn, sweepMarks } from "./turn.js";
 
 const ALARM = "poll";
 const EVERY = 1; // minutes between two looks at how much awaits the user
 const AFTER_FAILURE = 15;
+
+// The content script in Asana's pages (inline.js) is not to read or write storage.local (it
+// may by default): there are only what is hidden, the settings and the marks of what was
+// read in it, but one who can write there can show what the user hid. storage.session is
+// closed to it already. It is said each time the service worker starts.
+chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" }).catch(() => {});
+
+const lang = () => language(chrome.i18n.getUILanguage());
+
+// What is shown inside Asana's pages.
+serve(chrome, (cmd, args) => once(chrome, { lang: lang() }, cmd, args));
 
 // The icon opens the panel.
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
@@ -114,7 +126,7 @@ async function look() {
     const asked = Date.now();
     let turn;
     try {
-      const data = await once(chrome, { lang: language(chrome.i18n.getUILanguage()) }, "poll");
+      const data = await once(chrome, { lang: lang() }, "poll");
       turn = checkTurn(data?.turn);
     } catch (e) {
       // for a while only, as when the store is locked: what was counted stays

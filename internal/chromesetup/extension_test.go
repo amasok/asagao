@@ -13,12 +13,15 @@ import (
 // The extension's files (design.md 7.3): what it may do is written here once more, so that
 // none of it grows unseen.
 
-// manifestKeys are the only items the manifest has: content_scripts,
-// web_accessible_resources, optional_permissions and the like are not among them.
+// manifestKeys are the only items the manifest has: optional_permissions and the like are
+// not among them. content_scripts and web_accessible_resources are (Issue #436, ADR 0015),
+// with the values below and no others: one script in Asana's pages, and one page those may
+// have as a frame.
 var manifestKeys = []string{
-	"action", "background", "commands", "content_security_policy", "default_locale", "description",
+	"action", "background", "commands", "content_scripts", "content_security_policy", "default_locale", "description",
 	"externally_connectable", "host_permissions", "icons", "incognito", "key", "manifest_version",
 	"minimum_chrome_version", "name", "options_page", "permissions", "side_panel", "version",
+	"web_accessible_resources",
 }
 
 func TestManifest(t *testing.T) {
@@ -43,9 +46,12 @@ func TestManifest(t *testing.T) {
 		"permissions":             `["nativeMessaging","sidePanel","alarms","storage"]`,
 		"host_permissions":        `["https://app.asana.com/*"]`,
 		"incognito":               `"not_allowed"`,
-		"minimum_chrome_version":  `"120"`,
+		"minimum_chrome_version":  `"130"`, // (use_dynamic_url is read from 130 on)
 		"externally_connectable":  `{"ids":[]}`,
-		"content_security_policy": `{"extension_pages":"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"}`,
+		"content_security_policy": `{"extension_pages":"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors https://app.asana.com"}`,
+		// (all_frames is not there: the script is not in the frames of Asana's pages)
+		"content_scripts":          `[{"matches":["https://app.asana.com/*"],"js":["inline.js"],"run_at":"document_idle"}]`,
+		"web_accessible_resources": `[{"resources":["inline.html"],"matches":["https://app.asana.com/*"],"use_dynamic_url":true}]`,
 	} {
 		var got, exp any
 		if json.Unmarshal(items[k], &got) != nil || json.Unmarshal([]byte(want), &exp) != nil {
@@ -113,11 +119,36 @@ func TestExtensionHasNothingForbidden(t *testing.T) {
 	}
 }
 
+// inPage is what the content script (inline.js) does not use: it runs in Asana's pages, has
+// nothing of what asagao has, and only talks with the service worker (design.md 3.5). A
+// message to the window would reach Asana's own scripts.
+var inPage = regexp.MustCompile(`chrome\s*\.\s*(?:storage|tabs|sidePanel|windows|scripting|alarms|action)\b|connectNative|sendNativeMessage|postMessage|\bimport\b|\bexport\b|localStorage|sessionStorage|indexedDB|document\s*\.\s*cookie|textContent|innerText`)
+
+func TestContentScriptStaysApart(t *testing.T) {
+	b, err := fs.ReadFile(Extension(), "inline.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := inPage.FindString(string(b)); m != "" {
+		t.Errorf("inline.js has %q", m)
+	}
+	for _, s := range []string{"chrome.storage.local.get(k)", "chrome . tabs.query({})", "chrome.runtime.connectNative(h)", "window.postMessage(m)", "import x from 'y'", "e.textContent = name"} {
+		if !inPage.MatchString(s) {
+			t.Errorf("%q is let through", s)
+		}
+	}
+	// it is the only script of the manifest, and the page of the frame brings its own
+	html, err := fs.ReadFile(Extension(), "inline.html")
+	if err != nil || !strings.Contains(string(html), `<script type="module" src="inline-page.js"></script>`) || strings.Contains(string(html), "style.css") {
+		t.Errorf("inline.html: %s (%v)", html, err)
+	}
+}
+
 // The files install writes: all of the repository's, with _locales; and a name of the
 // extension that is nobody's in formerFiles.
 func TestBundle(t *testing.T) {
 	b := theBundle()
-	for _, want := range []string{"manifest.json", "sw.js", "host.js", "panel.html", "setup.html", "_locales/ja/messages.json", "_locales/en/messages.json", "icons/128.png"} {
+	for _, want := range []string{"manifest.json", "sw.js", "host.js", "panel.html", "setup.html", "inline.js", "inline.html", "inline-page.js", "inline-worker.js", "inline.css", "_locales/ja/messages.json", "_locales/en/messages.json", "icons/128.png"} {
 		if !slices.Contains(b.names, want) {
 			t.Errorf("no %s", want)
 		}

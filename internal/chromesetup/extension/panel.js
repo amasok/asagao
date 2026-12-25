@@ -34,6 +34,9 @@ export const SLOW = 300; // what is shown stays that long while another page is 
 export const PULL_TIMEOUT = 80_000; // longer than the host takes to get a task: 60 and 10 seconds, and some
 export const PULL_SLOW = 3000; // after that long, a window may wait for the user
 
+export const GOTO_FRESH = 10_000; // where a frame inside Asana's page said to go is followed that long
+export const INSIDE_WAIT = 5000; // a page of Asana has that long to say where its frame is
+
 // After these, asagao is started anew once before anything is said of it: an asagao that ran
 // on over an upgrade answers so, and the one installed now may do.
 const START_ANEW = ["unreachable", "timeout", "new_store", "old_store"];
@@ -44,7 +47,7 @@ export function start(document, chrome) {
   const lang = language(chrome.i18n.getUILanguage());
   const t = (key, ...args) => chrome.i18n.getMessage(key, args.map(String));
   const [hideButton, status, tabs, notice, main, foot] = ["hide", "status", "tabs", "notice", "main", "foot"].map((id) => document.getElementById(id));
-  const act = { again, reload: () => chrome.runtime.reload(), show, back, copy, openTask, openLocal, openReply, moveTo, readAnswer, choose, unfold, go, pull };
+  const act = { again, reload: () => chrome.runtime.reload(), show, back, copy, openTask, openLocal, openReply, moveTo, readAnswer, choose, unfold, go, pull, inlineOff };
   const views = makeViews(document, { t, lang, act });
 
   document.documentElement.lang = lang;
@@ -61,7 +64,7 @@ export function start(document, chrome) {
   let showFailed = false;
 
   onHidden(chrome, (now, { unsaved: u = false }) => (now ? hide(u) : recheck()));
-  recheck();
+  recheck().then(follow);
 
   // recheck reads whether it is hidden, rather than trust the news of it: that may be of
   // before the user hid it here.
@@ -166,6 +169,12 @@ export function start(document, chrome) {
   let counts = 0;
   let marking; // the answer whose mark was tried last: { key, failed }
 
+  let front; // the tab in front: { id, done (it is loaded) }, null when there is none
+  let inside; // what its page says of the frames in it: { id, places (null: it said nothing), on (the setting) }
+  let lack; // since when a frame is missed in it: { of, at }
+  let lackTimer;
+  let revTold; // the rev the frames were told last
+
   let pulling = null; // the task being got from Asana: { gid, conn, timer, slow }
   let pullFailed = null; // the last one that could not be: { gid, error }
 
@@ -179,9 +188,10 @@ export function start(document, chrome) {
     pulling = pullFailed = null;
     clearTimeout(timer);
     clearTimeout(slow);
+    clearTimeout(lackTimer);
     ticking = connecting = oldWorker = false;
-    hello = helloConn = trouble = lastError = answer = turn = marking = moved = null;
-    target = shownFor = rev = polled = chosen = undefined;
+    hello = helloConn = trouble = lastError = answer = turn = marking = moved = front = inside = lack = null;
+    target = shownFor = rev = polled = chosen = revTold = undefined;
     tab = "page";
     over = [];
     unfolded = false;
@@ -288,6 +298,7 @@ export function start(document, chrome) {
         if (mine !== epoch) return;
       }
       rev = now?.rev;
+      tellRev(rev);
       connecting = false;
       draw();
     } catch (e) {
@@ -541,6 +552,8 @@ export function start(document, chrome) {
       // (as no page of Asana)
     }
     if (mine !== looks || hidden !== false) return;
+    front = Number.isInteger(seen?.id) ? { id: seen.id, done: seen.status === "complete" } : null;
+    seeInside();
     const next = pageURL(seen?.pendingUrl || seen?.url);
     if (next === target) return;
     target = next;
@@ -569,6 +582,82 @@ export function start(document, chrome) {
     stale = connecting = true;
     draw();
     tick();
+  }
+
+  // ---- What is inside Asana's page (inline.js and inline.html)
+
+  // tellRev leaves the number of the last change where the frames inside Asana's pages see
+  // it (storage.session): they read anew when it is another. It says nothing of what changed.
+  function tellRev(r) {
+    if (typeof r !== "string" || r === revTold) return;
+    revTold = r;
+    chrome.storage.session.set({ rev: r }).catch(() => (revTold = undefined));
+  }
+
+  // follow goes where a frame inside Asana's page said to, when the user pressed something
+  // in it: only what was said for this window, a moment ago. Hidden, nothing is followed.
+  async function follow() {
+    if (hidden === undefined) return;
+    try {
+      const { goto } = await chrome.storage.session.get("goto");
+      if (goto === null || typeof goto !== "object") return;
+      const fresh = Math.abs(Date.now() - goto.at) <= GOTO_FRESH;
+      if (fresh && (await chrome.windows.getCurrent()).id !== goto.windowId) return; // (for the panel of another window)
+      await chrome.storage.session.remove("goto");
+      if (!fresh || hidden !== false) return;
+      if (goto.kind === "local") return go("local");
+      go("page");
+      if (goto.kind === "desk") openLocal(goto.gid);
+    } catch {
+      // (it stays where it is)
+    }
+  }
+
+  // seeInside reads where the content script of the page in front could put a frame.
+  async function seeInside() {
+    const of = front;
+    if (!of || hidden !== false) return;
+    const key = `placed:${of.id}`;
+    let now;
+    try {
+      const [session, local] = await Promise.all([chrome.storage.session.get(key), chrome.storage.local.get("inlineTask")]);
+      now = { id: of.id, places: Array.isArray(session[key]) ? session[key] : null, on: local.inlineTask !== false };
+    } catch {
+      return; // (nothing is said of it)
+    }
+    if (front?.id !== of.id || hidden !== false || JSON.stringify(now) === JSON.stringify(inside)) return;
+    inside = now;
+    draw();
+  }
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "session" && changes.goto?.newValue) follow();
+    if (area === "session" ? Object.keys(changes).some((k) => k.startsWith("placed:")) : area === "local" && changes.inlineTask) seeInside();
+  });
+
+  // insideNote is what to say of the frame that is not inside the page in front, null for
+  // nothing: "reload" when the page said nothing of it (it was open before the extension was
+  // loaded), "failed" when it found no place for it. Only for a task that has something
+  // local, with the setting on, and once the page had its time to say it.
+  function insideNote(state) {
+    clearTimeout(lackTimer);
+    const told = state === "task" && tab === "page" && over.length === 0 && shownFor === here().key && front?.done && inside?.id === front.id && inside.on;
+    const note = !told ? null : inside.places === null ? "reload" : inside.places.includes("task") ? null : "failed";
+    if (!note) {
+      lack = null;
+      return null;
+    }
+    const of = `${shownFor} ${JSON.stringify(inside.places)}`; // (what the page says anew has its time again)
+    if (lack?.of !== of) lack = { of, at: Date.now() };
+    const left = INSIDE_WAIT - Math.abs(Date.now() - lack.at);
+    if (left <= 0) return note;
+    lackTimer = setTimeout(draw, left);
+    return null;
+  }
+
+  // inlineOff turns the frame in the detail of a task off (the setting of options.html).
+  function inlineOff() {
+    chrome.storage.local.set({ inlineTask: false }).catch(() => {});
   }
 
   // ---- Getting a task from Asana
@@ -676,6 +765,7 @@ export function start(document, chrome) {
       files: Boolean(hello && connection({ hello, build: BUILD }).reload),
       reload: oldWorker,
       unmarked: Boolean(marking?.failed),
+      inline: guide ? null : insideNote(state),
     }));
     put(foot, views.foot(state, hello?.last_sync));
     views.retime(document);

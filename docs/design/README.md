@@ -29,6 +29,7 @@ DDD の考え方で、ドメイン・アプリケーション層・リポジト�
 | [0012](adr/0012-github-provider.md) | GitHub の提供元は internal/ghsync に置き、Asana は Provider に包み直さない。item_links は使う列だけを足していく |
 | [0013](adr/0013-chrome-extension-host.md) | Chrome 拡張の受け口は internal/chromehost に置き、読むだけの口 (Reader) だけを渡す |
 | [0014](adr/0014-no-sleep-in-tests.md) | テストは固定の時間を待たない。待つのは知らせか、上限つきの見直し (testsupport/poll) だけ |
+| [0015](adr/0015-chrome-inline-frame.md) | Asana のページの中には、拡張の枠だけを置く。中身は拡張のページの中だけ、ページの中のスクリプトには渡さない |
 
 ## 仕様 (OpenSpec)
 
