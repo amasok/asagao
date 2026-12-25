@@ -36,6 +36,7 @@ func wiring() cli.Wiring {
 		Audit:            wire.Audit(),
 		LoginHelp:        wire.LoginHelp,
 		Asker:            wire.Asker,
+		Explainer:        wire.Explainer,
 		Getenv:           os.Getenv,
 
 		WebApprovalEnabled: config.WebApprovalEnabled,

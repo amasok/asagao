@@ -332,6 +332,7 @@ $ asagao task list --where github --project amasok/1
 | `chrome status [--browser <browser>]` | Say whether the extension can call asagao, and how to put it right. Changes nothing |
 | `open [--task <T>] [--project <P>] [--view <V>] [--approval <ID>] [--approvals] [--approvals-lane <lane>] [--lane <lane> \| --to <pid>] [--folder <F>] [--list]` | Hand the running TUI a place to open ([`asagao open`](#asagao-open)) |
 | `quit [--lane <lane> \| --to <pid>]` | End a running TUI, only when nothing is being written ([`asagao quit`](#asagao-quit)) |
+| `explain <gid>` | Open the explanation of a task with `[explain] command` of the settings (your own command). Only the gid is handed to it (an Asana task URL is read as its gid). An agent cannot run it |
 | `api <path> [-X method] [-f/-F key=value] [--input]` | Call Asana's API directly ([Calling the API directly](#calling-the-api-directly)). It does not go through the cache or the outbox |
 
 ### `asagao open`

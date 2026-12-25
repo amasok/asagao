@@ -42,6 +42,7 @@ import (
 	_ "github.com/amasok/asagao/internal/domain/tag"
 	_ "github.com/amasok/asagao/internal/domain/task"
 	_ "github.com/amasok/asagao/internal/domain/timetrack"
+	_ "github.com/amasok/asagao/internal/explain"
 	_ "github.com/amasok/asagao/internal/ghsync"
 	_ "github.com/amasok/asagao/internal/github"
 	_ "github.com/amasok/asagao/internal/gitrepo"
@@ -147,6 +148,8 @@ var noJapanesePackages = []string{
 	"internal/textdiff",
 	// made with no text of its own: whether a process still runs (#372)
 	"internal/procid",
+	// made with pairs from the start: the user's own command of [explain] (#445)
+	"internal/explain",
 	// stage 13: the rest, which had no Japanese to move (i18n's own is its weekdays, frozenVars)
 	"cmd/asagao", "internal/archtest", "internal/i18n", "internal/settings", "internal/termsafe", "internal/testguard",
 	"internal/testsupport/fakeasana", "internal/testsupport/fakegithub", "internal/testsupport/fakehttp",
