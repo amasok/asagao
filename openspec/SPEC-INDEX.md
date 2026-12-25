@@ -6,7 +6,7 @@
 
 | 領域 | 概要 | 要件数 |
 |---|---|---|
-| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントが asagao を使うときの入り口の振る舞いを決める: 作業の文脈 (`.asana.json`・`get_… | 46 |
+| [agent-support](specs/agent-support/spec.md) | Claude Code などの AI エージェントが asagao を使うときの入り口の振る舞いを決める: 作業の文脈 (`.asana.json`・`get_… | 47 |
 | [agent-watch](specs/agent-watch/spec.md) | 開いているエージェントのセッションが、利用者の書き込み・承認の結果・Asana の変更・自分あての頼みごとを待ち (`wait_for_activity`・`a… | 13 |
 | [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスク・木・プロジェクト (TUI では印を付けた 20 件までのタスクも) の中身と質問を 1 つの文章にまとめて、設定 `[a… | 17 |
 | [audit-log](specs/audit-log/spec.md) | Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi… | 8 |
@@ -67,6 +67,7 @@ Claude Code などの AI エージェントが asagao を使うときの入り�
 - MCP の道具名に接頭辞を付ける
 - 接頭辞の形を起動のときに確かめる
 - 案内の文の道具名を見える名前に合わせる
+- 道具名と同じ綴りの値には接頭辞を付けない
 - ローカルへの書き込みを許すフックと接頭辞
 - list_local_activity は読むだけの道具として扱う
 - MCP の sync を取り込むだけにする引数

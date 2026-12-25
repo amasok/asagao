@@ -676,6 +676,7 @@ claude mcp add -s user asana -- asagao mcp --tool-prefix asagao_
   - `--allow-write` の値（`--allow-write add_comment`）。接頭辞付きで書くと、断って、付けない名前を書くよう 1 文足します。
   - 書き込みの記録の `tool`（[書き込みの記録](#書き込みの記録)）。
   - 承認待ちの `list_approvals`・`get_approval` の項目の `tool` と中身。
+  - `write_batch` の `op` の値（`create_task` など）。道具の名前ではなく値なので、`write_batch` の説明とエラーの文でも接頭辞を付けません。接頭辞付きの値は受け付けません。
 - instructions・道具と prompt の説明・エラーや `note` の文の中の道具名は、接頭辞付きの名前になります（エージェントが呼ぶ名前）。`asagao sync` のようなコマンド、パス、引用符の中の値は替えません。
 - ローカルだけの書き込みを確認なしにするフック（[許可の設定](#許可の設定claude-code)）にも、同じ値を `asagao hook allow-local-only --tool-prefix asagao_` で渡します。sbx では、Claude Code に見えるサーバー名が gateway の名前になるので、`matcher` と `--server` もその名前に合わせます。
 
