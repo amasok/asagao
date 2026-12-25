@@ -48,6 +48,14 @@ asagao は、質問と、選んだタスク (Asana のタスクかローカル�
 - **WHEN** asagao の環境に `STRIPE_KEY`・`NPM_AUTH`・`SSH_AUTH_SOCK` があり、コマンドが自分の環境を出力する
 - **THEN** 答えにその 3 つの名前は出ない
 
+### Requirement: 名前の決まった秘密を渡さない
+`[agent] command` を動かすとき、asagao は、名前の終わりからは秘密と分からない、広く使われる道具の秘密の変数 (`PGPASSWORD`・`MYSQL_PWD`・`SQLCMDPASSWORD`・`SNOWSQL_PWD`・`SSHPASS`・`BORG_PASSPHRASE`・`PULUMI_CONFIG_PASSPHRASE`・`RCLONE_CONFIG_PASS`・`DOCKER_AUTH_CONFIG`・`AZURE_STORAGE_CONNECTION_STRING`) も、大文字と小文字を区別せずに外す (MUST)。秘密の置き場所だけを持つ変数 (`PGPASSFILE`・`KUBECONFIG` など) は外さない。
+根拠: Issue #453
+
+#### Scenario: データベースのパスワード
+- **WHEN** asagao の環境に `PGPASSWORD`・`MYSQL_PWD`・`PGHOST` があり、コマンドが自分の環境を出力する
+- **THEN** 答えに `PGPASSWORD` と `MYSQL_PWD` は出ず、`PGHOST` は出る
+
 ### Requirement: エージェント自身の鍵と設定は渡す
 エージェントが答えるのに使う鍵 `ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CODE_OAUTH_TOKEN`・`OPENAI_API_KEY`・`GEMINI_API_KEY` と、Claude Code をゲートウェイ経由で使う設定 `CLAUDE_CODE_SKIP_BEDROCK_AUTH`・`CLAUDE_CODE_SKIP_VERTEX_AUTH`・`CLAUDE_CODE_SKIP_FOUNDRY_AUTH` は、名前が外す形に当たっても、値に関係なく子に渡す (MUST)。
 根拠: Issue #183、Issue #205
