@@ -64,16 +64,29 @@ type anchoredRow struct {
 }
 
 // page is what this computer has about the page the user looks at. A URL of a task in a
-// project is the task's.
+// project is the task's; with the argument of "project" (since version 2) it is the
+// project's whose list is behind the task's detail, and no page when the URL names none.
 func page(ctx context.Context, h *host, r request) (any, error) {
 	var args struct {
 		URL *string `json:"url"`
+		Of  *string `json:"of"`
 	}
 	if err := decodeArgs(r, &args); err != nil {
 		return nil, err
 	}
-	if args.URL == nil {
+	if args.URL == nil || args.Of != nil && (r.v < 2 || *args.Of != pageProject) {
 		return nil, CodeBadRequest
+	}
+	if args.Of != nil {
+		g, ok := commitref.ProjectOfURL(*args.URL)
+		if _, task := commitref.TaskGIDFromURL(*args.URL); !ok && !task {
+			g, ok = commitref.ProjectGIDFromURL(*args.URL)
+		}
+		if !ok {
+			return &pageData{Kind: pageNone}, nil
+		}
+		p, err := h.asanaProject(ctx, g)
+		return &pageData{Kind: pageProject, Project: p}, err
 	}
 	if g, ok := commitref.TaskGIDFromURL(*args.URL); ok {
 		t, err := h.asanaTask(ctx, r, g)

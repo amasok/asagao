@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { HOST, HostError, connect, once } from "../extension/host.js";
+import { HOST, HostError, PROTOCOL, connect, once } from "../extension/host.js";
 import { fakeChrome } from "./fakes.mjs";
 
 const code = (want, supported) => (e) =>
@@ -15,11 +15,11 @@ test("a command gets the answer with its id, in whatever order they come", async
   const page = c.send("page", { url: "x" });
   assert.equal(port.host, HOST);
   assert.deepEqual(port.sent, [
-    { v: 1, id: 1, lang: "ja", cmd: "hello" },
-    { v: 1, id: 2, lang: "ja", cmd: "page", args: { url: "x" } },
+    { v: 2, id: 1, lang: "ja", cmd: "hello" },
+    { v: 2, id: 2, lang: "ja", cmd: "page", args: { url: "x" } },
   ]);
-  port.onMessage.fire({ v: 1, id: 2, ok: true, data: "two" });
-  port.onMessage.fire({ v: 1, id: 1, ok: true, data: "one", more: "ignored" });
+  port.onMessage.fire({ v: 2, id: 2, ok: true, data: "two" });
+  port.onMessage.fire({ v: 2, id: 1, ok: true, data: "one", more: "ignored" });
   assert.equal(await hello, "one");
   assert.equal(await page, "two");
 });
@@ -29,21 +29,32 @@ test("an answer nothing waits for is dropped", async () => {
   const c = connect(chrome, { lang: "en" });
   const [port] = chrome.ports;
   const hello = c.send("hello");
-  port.onMessage.fire({ v: 1, id: 9, ok: true, data: "not mine" });
-  port.onMessage.fire({ v: 1, id: 1, ok: true, data: "mine" });
-  port.onMessage.fire({ v: 1, id: 1, ok: true, data: "again" });
+  port.onMessage.fire({ v: 2, id: 9, ok: true, data: "not mine" });
+  port.onMessage.fire({ v: 2, id: 1, ok: true, data: "mine" });
+  port.onMessage.fire({ v: 2, id: 1, ok: true, data: "again" });
   assert.equal(await hello, "mine");
+});
+
+test("the messages are of version 2, which added the argument of of page", () => {
+  assert.equal(PROTOCOL, 2);
+  const chrome = fakeChrome();
+  const c = connect(chrome, { lang: "ja" });
+  c.send("page", { url: "x", of: "project" }).catch(() => {});
+  assert.deepEqual(chrome.ports[0].sent, [{ v: 2, id: 1, lang: "ja", cmd: "page", args: { url: "x", of: "project" } }]);
+  c.close();
 });
 
 test("the host's errors, and answers that are none", async () => {
   for (const [answer, want, supported] of [
-    [{ v: 1, id: 1, ok: false, error: { code: "old_store" } }, "old_store"],
-    [{ v: 2, id: 1, ok: false, error: { code: "protocol", supported: 2 } }, "protocol", 2],
-    [{ v: 1, id: 1, ok: false, error: { code: "protocol", supported: "2" } }, "protocol"],
-    [{ v: 1, id: 1, ok: false }, "bad_answer"],
-    [{ v: 1, id: 1, ok: false, error: { code: 3 } }, "bad_answer"],
-    [{ v: 2, id: 1, ok: true, data: {} }, "bad_answer"],
-    [{ v: 1, id: 1, ok: "true", data: {} }, "bad_answer"],
+    [{ v: 2, id: 1, ok: false, error: { code: "old_store" } }, "old_store"],
+    [{ v: 2, id: 1, ok: false, error: { code: "protocol", supported: 3 } }, "protocol", 3],
+    [{ v: 1, id: 1, ok: false, error: { code: "protocol", supported: 1 } }, "protocol", 1], // (an asagao of before)
+    [{ v: 2, id: 1, ok: false, error: { code: "protocol", supported: "2" } }, "protocol"],
+    [{ v: 2, id: 1, ok: false }, "bad_answer"],
+    [{ v: 2, id: 1, ok: false, error: { code: 3 } }, "bad_answer"],
+    [{ v: 1, id: 1, ok: true, data: {} }, "bad_answer"], // (in the version before, which the host answers only when asked in it)
+    [{ v: 3, id: 1, ok: true, data: {} }, "bad_answer"],
+    [{ v: 2, id: 1, ok: "true", data: {} }, "bad_answer"],
   ]) {
     const chrome = fakeChrome();
     const asked = connect(chrome, { lang: "ja" }).send("hello");
@@ -53,7 +64,7 @@ test("the host's errors, and answers that are none", async () => {
 });
 
 test("an answer with id 0, or none, is the failure of all that wait", async () => {
-  for (const answer of [{ v: 1, id: 0, ok: false, error: { code: "too_large" } }, { v: 1, ok: false, error: { code: "too_large" } }]) {
+  for (const answer of [{ v: 2, id: 0, ok: false, error: { code: "too_large" } }, { v: 2, ok: false, error: { code: "too_large" } }]) {
     const chrome = fakeChrome();
     const c = connect(chrome, { lang: "ja" });
     const all = [c.send("hello"), c.send("poll")];
@@ -88,19 +99,19 @@ test("no answer in time, then one that comes late", async () => {
   const chrome = fakeChrome();
   const c = connect(chrome, { lang: "ja", timeout: 5 });
   await assert.rejects(c.send("hello"), code("timeout"));
-  chrome.ports[0].onMessage.fire({ v: 1, id: 1, ok: true, data: "late" });
+  chrome.ports[0].onMessage.fire({ v: 2, id: 1, ok: true, data: "late" });
   const poll = c.send("poll");
-  chrome.ports[0].onMessage.fire({ v: 1, id: 2, ok: true, data: "in time" });
+  chrome.ports[0].onMessage.fire({ v: 2, id: 2, ok: true, data: "in time" });
   assert.equal(await poll, "in time");
 });
 
 test("once: one command, its answer or its failure", async () => {
   let sent;
   const answering = (answer) => fakeChrome({ native: async (host, m) => ((sent = [host, m]), answer) });
-  assert.equal(await once(answering({ v: 1, id: 1, ok: true, data: 7 }), { lang: "en" }, "poll"), 7);
-  assert.deepEqual(sent, [HOST, { v: 1, id: 1, lang: "en", cmd: "poll" }]);
+  assert.equal(await once(answering({ v: 2, id: 1, ok: true, data: 7 }), { lang: "en" }, "poll"), 7);
+  assert.deepEqual(sent, [HOST, { v: 2, id: 1, lang: "en", cmd: "poll" }]);
   await assert.rejects(once(answering(undefined), { lang: "en" }, "poll"), code("bad_answer"));
-  await assert.rejects(once(answering({ v: 1, id: 1, ok: false, error: { code: "busy" } }), { lang: "en" }, "poll"), code("busy"));
+  await assert.rejects(once(answering({ v: 2, id: 1, ok: false, error: { code: "busy" } }), { lang: "en" }, "poll"), code("busy"));
   const gone = fakeChrome({ native: async () => Promise.reject(new Error("Specified native messaging host not found.")) });
   await assert.rejects(once(gone, { lang: "en" }, "poll"), code("unreachable"));
   const silent = fakeChrome({ native: () => new Promise(() => {}) });

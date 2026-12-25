@@ -309,7 +309,7 @@ test("not read: not there yet, failed, hidden before it came, covered, or the ma
   const port = hidden.chrome.ports[0];
   const { id } = port.sent.at(-1);
   await hidden.press("隠す");
-  port.onMessage.fire({ v: 1, id, ok: true, data: sample("answer-answered") });
+  port.onMessage.fire({ v: 2, id, ok: true, data: sample("answer-answered") });
   await calm();
   assert.deepEqual(marks(hidden.browser), []);
 
@@ -470,7 +470,7 @@ test("a late answer of a screen left is not shown", async () => {
   const port = p.chrome.ports[0];
   const { id } = port.sent.at(-1);
   await p.tab("あなたの番");
-  port.onMessage.fire({ v: 1, id, ok: true, data: sample("local") });
+  port.onMessage.fire({ v: 2, id, ok: true, data: sample("local") });
   await calm();
   p.has("古い順");
   assert.ok(!p.main.includes("ローカルの動き"));

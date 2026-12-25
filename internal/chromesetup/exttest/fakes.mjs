@@ -123,7 +123,7 @@ export function fakeChrome({ ui = "ja", messages = {}, native, host } = {}) {
             const said = host(m.cmd, m.args, port);
             if (said === undefined) return;
             const res = typeof said === "string" ? { ok: false, error: { code: said } } : { ok: true, data: said };
-            queueMicrotask(() => port.disconnected || port.onMessage.fire({ v: 1, id: m.id, ...res }));
+            queueMicrotask(() => port.disconnected || port.onMessage.fire({ v: 2, id: m.id, ...res }));
           },
           disconnect() {
             port.disconnected = true;
@@ -180,6 +180,7 @@ class Element {
     this.attributes = {};
     this.className = "";
     this.hidden = false;
+    this.style = {};
     this.scrollTop = 0;
     this.on = {};
   }

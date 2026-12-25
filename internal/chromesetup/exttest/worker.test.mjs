@@ -37,7 +37,7 @@ async function worker({ browser = fakeBrowser(), say = sample("poll") } = {}) {
       assert.equal(m.cmd, "poll");
       const said = typeof w.say === "function" ? await w.say() : w.say;
       if (said === "unreachable") throw new Error("Specified native messaging host not found.");
-      return typeof said === "string" ? { v: 1, id: 1, ok: false, error: { code: said } } : { v: 1, id: 1, ok: true, data: said };
+      return typeof said === "string" ? { v: 2, id: 1, ok: false, error: { code: said } } : { v: 2, id: 1, ok: true, data: said };
     },
   });
   Object.assign(w, fakeWorker(chrome), { chrome });

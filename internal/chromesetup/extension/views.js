@@ -81,8 +81,9 @@ export function localize(document, chrome) {
 // makeViews gives the functions that make each view. t is the text of a key; act has what the
 // buttons do: again, reload, show, back, copy(text, button), openTask(gid), pull(gid, event),
 // openLocal(gid), openReply(gid), moveTo(gid), readAnswer({ id, end }), choose(gid), unfold,
-// go(tab), inlineOff. The frame inside Asana's page (inline) has only panel(to), which opens
-// the panel at to: { kind: "page" } or { kind: "desk", gid }.
+// go(tab), inlineOff(place). The frames inside Asana's page (inline, inlineProject,
+// inlineSide) have only panel(to), which opens the panel at to: { kind: "page" }, { kind:
+// "desk", gid } or { kind: "local", gid } (a local project, or none), and fold.
 export function makeViews(document, { t, lang, act }) {
   const dot = lang === "ja" ? " ・ " : " · ";
 
@@ -452,9 +453,9 @@ export function makeViews(document, { t, lang, act }) {
     ];
   }
 
-  // ---- Inside Asana's page (inline.html, design-view.md 1)
+  // ---- Inside Asana's page (inline.html, design-view.md 1 and 2)
 
-  const INLINE = { subtasks: 5, comments: 3 }; // how many of each the frame lists
+  const INLINE = { subtasks: 5, comments: 3, tasks: 5, projects: 8 }; // how many of each a frame lists
 
   const toPanel = (label, to = { kind: "page" }) => button(label, () => act.panel(to), "link");
 
@@ -506,6 +507,76 @@ export function makeViews(document, { t, lang, act }) {
         d.awaiting ? p(t("replyInTUI"), "small more") : null,
         rest > 0 ? line(t("inlineRest", rest)) : null,
         d.pullsTotal > 0 ? line(t("inlinePulls", d.pullsTotal)) : null,
+      ),
+    ];
+  }
+
+  // inlineProject is what the frame above the list of a project shows of d: the first of the
+  // incomplete local tasks placed in it, as the panel orders them, each with its section and
+  // who has it. Folded, only the heading. Nothing when no local task is placed there (what is
+  // local on Asana's tasks is the panel's to show).
+  function inlineProject(d, { folded = false } = {}) {
+    if (!(d.tasksTotal > 0)) return [];
+    const tasks = d.sections.flatMap((s) => s.tasks.map((x) => ({ ...x, section: s.name }))).slice(0, INLINE.tasks);
+    const rest = d.tasksTotal - tasks.length;
+    const fold = button(folded ? "▸" : "▾", () => act.fold(), "fold");
+    fold.setAttribute("aria-expanded", String(!folded));
+    fold.setAttribute("aria-label", folded ? t("inlineUnfold") : t("inlineFold"));
+    fold.dataset.fold = "";
+    const row = (x) =>
+      pressable(
+        isLocal(x.gid) ? () => act.panel({ kind: "desk", gid: x.gid }) : null,
+        { title: named(x.name) },
+        mark(x.completed),
+        said("span", "grow", named(x.name)),
+        x.awaiting ? awaitingChip() : null,
+        said("span", "small", [x.section, who(x.assignee) || t("inlineNoAssignee")].filter(Boolean).join(dot)),
+      );
+    return [
+      el(
+        "section",
+        { className: folded ? "inline strip folded" : "inline strip", attrs: { "aria-label": t("inlineLabel") } },
+        el(
+          "div",
+          { className: "head" },
+          fold,
+          icon("local"),
+          h2(t("local")),
+          chip("accent", t("inlineOnlyYou")),
+          el("span", { className: "muted", textContent: t("inlineProjectCount", d.tasksTotal) }),
+          el("span", { className: "grow" }),
+          toPanel(t("inlineAll")),
+        ),
+        !folded && tasks.length > 0 ? rows(tasks.map(row)) : null,
+        !folded && rest > 0 ? el("p", { className: "small more" }, t("inlineRest", rest), " ", toPanel(t("inlineSee"))) : null,
+      ),
+    ];
+  }
+
+  // inlineSide is what the frame in the sidebar shows of d (what is local): the first of the
+  // local projects, each with how many of its tasks are incomplete. A press opens the panel
+  // with that project chosen. Nothing when there is no local project.
+  function inlineSide(d) {
+    if (d.projects.length === 0) return [];
+    const projects = d.projects.slice(0, INLINE.projects);
+    const rest = d.projectsTotal - projects.length;
+    return [
+      el(
+        "section",
+        { className: "inline side", attrs: { "aria-label": t("inlineSideLabel") } },
+        el("div", { className: "head" }, icon("local"), el("b", { className: "grow", textContent: t("local") }), small(t("inlineOnlyYouShort"))),
+        rows(
+          projects.map((x) =>
+            pressable(
+              isLocal(x.gid) ? () => act.panel({ kind: "local", gid: x.gid }) : null,
+              { title: named(x.name) },
+              icon("local"),
+              said("span", "grow", named(x.name)),
+              small(String(x.open)),
+            ),
+          ),
+        ),
+        rest > 0 ? toPanel(t("inlineRest", rest), { kind: "local" }) : null,
       ),
     ];
   }
@@ -594,6 +665,8 @@ export function makeViews(document, { t, lang, act }) {
   return {
     view,
     inline,
+    inlineProject,
+    inlineSide,
     icon,
     // tabs are the three, of which now is in front; n is how much awaits the user.
     tabs(now, n) {
@@ -619,10 +692,10 @@ export function makeViews(document, { t, lang, act }) {
     // asagao has a newer extension; reload, Chrome still runs the earlier one;
     // unmarked, that the answer was read could not be kept; inline, why nothing is inside
     // Asana's page: "failed" when no place was found for it, "reload" when the page is from
-    // before the extension was loaded.
-    notices({ failed, files, reload, unmarked, inline: inside }) {
+    // before the extension was loaded; place, which place that is ("task" or "project").
+    notices({ failed, files, reload, unmarked, inline: inside, place = "task" }) {
       const out = [];
-      if (inside === "failed") out.push(el("div", { className: "aside" }, p(t("inlineFailed")), button(t("inlineOff"), act.inlineOff, "little")));
+      if (inside === "failed") out.push(el("div", { className: "aside" }, p(t("inlineFailed")), button(t("inlineOff"), () => act.inlineOff(place), "little")));
       if (inside === "reload") out.push(el("div", { className: "aside" }, p(t("inlineReload"))));
       if (unmarked) out.push(el("div", { className: "aside" }, p(t("markFailed"))));
       if (failed) out.push(el("div", { className: "aside" }, p(t("notUpdated"))));

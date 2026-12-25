@@ -1,6 +1,6 @@
 # The Chrome extension (beside Asana)
 
-While you have Asana open in Chrome, a side panel shows what is only on this computer (the subtasks and conversations of [local-only tasks](local.md), and linked PRs) and what waits for your reply or approval. When you open the detail of a task, a "Local" section shows [inside Asana's page](#inside-asanas-page) too. The extension only calls the asagao on the same computer, and has no Asana token.
+While you have Asana open in Chrome, a side panel shows what is only on this computer (the subtasks and conversations of [local-only tasks](local.md), and linked PRs) and what waits for your reply or approval. In the detail of a task, above the list of a project and in the sidebar, a "Local" section shows [inside Asana's page](#inside-asanas-page) too. The extension only calls the asagao on the same computer, and has no Asana token.
 
 ![The side panel. On the left, "This page": the local subtasks, conversation and PR of the task that is open. On the right, "Your turn": what awaits a reply, an answer and what awaits approval, oldest first](../images/en/chrome-panel.png)
 
@@ -64,6 +64,39 @@ When you open the detail of a task in Asana, and only when that task has somethi
 - It is read again when you move to another page, every minute, and, while the panel is open, when something local changes.
 - It follows Asana's light and dark themes.
 
+**The page of a project** has a section above its list (below the toolbar), only when [local tasks are placed](local.md#placing-in-an-asana-project) in that project.
+
+```
+│ + Add task                                  Filter  Sort │ ← Asana
+│ ┃ ▾ ⌂ Local [Only you see this] 3 local tasks placed in this project  See all in the panel │
+│ ┃ ○ Put the texts in a table                Doing · You │
+│ ┃ ○ Find where it is too narrow  [Awaiting reply] Doing · AI │
+│ ┃ ○ Write the release steps           To do · Unassigned │
+│ ▾ Doing                                                  │ ← Asana's list
+```
+
+- The first 5 that are not done (in the panel's order), with the section and who has it on the right. Of the rest it says how many ("2 more"). Pressing a line opens that task in the panel.
+- The list is that much lower. The `▾` of the heading folds the section to the one line of its heading, and it stays folded in every project (press it again to unfold).
+- While a task of the list is open, it goes on showing what is of the project of the list behind it. A page whose URL names no project, such as the inbox or My Tasks, has none.
+- What is local on the project's Asana tasks (subtasks, conversations) is not listed here. The panel's "This page" has it.
+
+**The sidebar** has a section below Asana's projects, only when there are local projects.
+
+```
+│ Projects              │ ← Asana
+│  ■ Website            │
+│  ■ Hiring 2027        │
+│ ┃ ⌂ Local    Only you │ ← the extension
+│ ┃ ▫ Notes          6  │
+│ ┃ ▫ Blog drafts    3  │
+```
+
+- Up to 8, with the number of tasks not done on the right (subtasks count too). Of the rest it says how many ("2 more"); pressing that opens the panel's "Local".
+- Pressing a project opens the panel's "Local" with that project chosen. Asana's page does not move.
+- While the sidebar is folded and narrow, the section does not show.
+
+What is in either section is in a frame of the extension, which Asana's page cannot read. When no place is found for one (Asana's screen was built differently), nothing is put in the page. When it could not be put in the list or the board of a project, the panel says so.
+
 When it does not show:
 
 | The panel says, at the top | What to do |
@@ -112,7 +145,7 @@ Open them from asagao's "Details" in `chrome://extensions`, "Extension options" 
 
 - **Whether it is connected**, and asagao's version.
 - **Show how much awaits you by the icon**: on by default. asagao is called once a minute to keep it right while the panel is closed. When off, the number goes, and asagao is not called while the panel is closed. The number in the panel stays.
-- **Show in the detail of a task** ("Inside Asana's pages"): on by default. When off, nothing is put [inside Asana's page](#inside-asanas-page). It goes from the open pages at once.
+- **Show in the detail of a task**, **Show in the page of a project**, **Show in the sidebar** ("Inside Asana's pages"): each on by default, and turned off by itself. When off, nothing is put at that place [inside Asana's page](#inside-asanas-page). It goes from the open pages at once.
 - **The shortcut**: the key it has now, and a button that opens Chrome's settings.
 
 ## Update
@@ -125,6 +158,8 @@ After you upgrade asagao, open the panel again. When it says "A newer extension 
 The contents are still shown meanwhile.
 
 After the extension is loaded again, load the open Asana pages again too (until then the section inside the page does not show; the panel says so).
+
+**When you upgrade asagao only, and the extension is the one of before, the panel goes on working** (it says "A newer extension is available"). The sections in the page of a project and in the sidebar show once the extension is updated too. The other way round, a newer extension says that asagao is old: upgrade asagao.
 
 **Coming from an extension that did not have it, a section now shows inside Asana's pages too.** The permission Chrome asks for is the same as before (read and change your data on `app.asana.com`), so it asks nothing new, but the extension does more. Turn it off in the [settings](#settings) if you do not want it. Chrome must be 130 or later.
 
@@ -142,7 +177,7 @@ When `XDG_DATA_HOME` is not what it was for the install, the earlier folder is n
 
 - **The extension is not given your token.** All it gets from asagao is what it shows.
 - **Web pages and other extensions cannot call it.** asagao answers this extension only (its ID is `phllaladfgfloaplakgfjpcifjhepdjb`). All the extension reads of Asana's pages is the tab's URL (those of `https://app.asana.com/` only) and how the screen is built, to find the place for the section (whether certain marks are there). It reads no task names or texts.
-- **The extension sends nothing anywhere.** It keeps in Chrome only whether it is hidden, the settings (whether to show the number, whether to show inside Asana's pages), and the marks of the answers read; and, until Chrome is closed, the counts, the number, outcome and time of what you asked, the number of each tab where the section could be put and the name of the place, a number that says something local changed, and where the panel is to go when you press in the section (the window's number, the time, the number of the local task). It keeps no task names or conversations.
+- **The extension sends nothing anywhere.** It keeps in Chrome only whether it is hidden, the settings (whether to show the number, where to show inside Asana's pages, whether the section of a project is folded), and the marks of the answers read; and, until Chrome is closed, the counts, the number, outcome and time of what you asked, the number of each tab where the section could be put and the name of the place, a number that says something local changed, and where the panel is to go when you press in the section (the window's number, the time, the number of the local task or project). It keeps no task names or conversations.
 - **It only reads.** Apart from "Get this task", it changes neither the local data nor Asana, and asks nothing of Asana or GitHub.
 - **All it puts in Asana's page is an empty frame.** What is local (names, texts, who wrote them, times) shows only in pages of the extension (in the frame and in the panel). The frame is a page of the extension that runs in another process: the scripts of Asana's page cannot read into it. The extension's own script in the page is given nothing of it either, only "where a frame may be", "whether there is something to show" and "how high". What is shown is decided by the extension from the tab's URL, not by what the page says.
   - What Asana's page can see: **that the frame is there, where, and how high** (which tells whether there is something local, and roughly how much; the height stops at 640px and the counts and lines are cut, so nothing finer), and that you pressed in it. Turn it off in the [settings](#settings) if you mind.

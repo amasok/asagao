@@ -587,5 +587,40 @@
   },
   "optionsInlineTaskText": {
     "message": "Shows the local subtasks and conversation inside the detail of an Asana task (above the comments). They are in a frame of the extension, which Asana's side cannot read. It can see that the frame is there, and how high it is"
+  },
+  "inlineSideLabel": {
+    "message": "asagao's local projects"
+  },
+  "inlineOnlyYouShort": {
+    "message": "Only you"
+  },
+  "inlineProjectCount": {
+    "message": "$N$ local tasks placed in this project",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "inlineNoAssignee": {
+    "message": "Unassigned"
+  },
+  "inlineFold": {
+    "message": "Fold"
+  },
+  "inlineUnfold": {
+    "message": "Unfold"
+  },
+  "optionsInlineProject": {
+    "message": "Show in the page of a project"
+  },
+  "optionsInlineProjectText": {
+    "message": "Shows the local tasks placed in an Asana project above its list (only when there are some). The ▾ of its heading folds it"
+  },
+  "optionsInlineSide": {
+    "message": "Show in the sidebar"
+  },
+  "optionsInlineSideText": {
+    "message": "Lists the local projects below the projects of Asana's sidebar (only when there are some). Pressing one opens it in the panel"
   }
 }

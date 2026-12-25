@@ -243,3 +243,108 @@ button.row:hover {
   -webkit-line-clamp: 6;
   line-clamp: 6;
 }
+
+.muted {
+  color: var(--muted);
+}
+
+/* Above the list of a project (design-view.md 2): a heading, which folds the rest, and one
+   line for each task. */
+.inline.strip {
+  padding: 10px 14px 4px;
+}
+
+.inline.strip.folded {
+  padding-bottom: 10px;
+}
+
+.strip .head {
+  flex-wrap: wrap;
+}
+
+.fold {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+  line-height: 20px;
+  text-align: center;
+}
+
+.strip ul:not(.talk) {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+}
+
+.strip .row {
+  gap: 10px;
+  height: 38px;
+}
+
+/* One line each, cut: how high the frame is tells how many lines, not how long a name is. */
+.strip .row .grow,
+.strip .row .small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.strip .row .small {
+  width: 150px;
+  text-align: right;
+}
+
+.strip .more {
+  padding-bottom: 6px;
+}
+
+/* In the sidebar (design-view.md 2): the local projects, as narrow as the sidebar is. */
+.inline.side {
+  gap: 2px;
+  margin: 10px 8px 4px;
+  padding: 6px 4px;
+}
+
+.side .head {
+  gap: 6px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.side .head > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.side ul:not(.talk) {
+  border-bottom: 0;
+}
+
+.side .row {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+}
+
+.side li + li > .row,
+.side li.row + li {
+  border-top: 0;
+}
+
+.side .row svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+
+.side .grow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side button.link {
+  align-self: flex-start;
+  padding: 2px 10px;
+}

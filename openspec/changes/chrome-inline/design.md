@@ -72,6 +72,7 @@ Asana のタブ (app.asana.com)
 |---|---|---|---|
 | inline.js → sw | `inline` | なし | content script (3.2) |
 | sw → inline.js | (答え)・`inline` | `show`: 場所の名前の一覧だけ | `sender.id` が自分 |
+| inline.js → sw → inline.js | `ready` | 場所の名前。答えは `put` (出すものがあるか、はい・いいえ) だけ | content script。枠はこれが「はい」の場所にだけ置く |
 | inline.js → sw | `placed` | 置けた場所の名前の一覧 | content script。3 つの名前のほかは捨てる |
 | 枠 → sw | `read` | 場所の名前 | 枠 (3.2) |
 | sw → 枠 | (答え) | 受け口の答え、窓とタブの番号、種類だけのエラー | — |
@@ -79,7 +80,7 @@ Asana のタブ (app.asana.com)
 | 枠 → sw | `add` (段 3) | 見ているタスクの gid・文・前の状態 | 枠。design-write.md |
 | sw → inline.js | `marks` (段 4、設定が入のときだけ) | gid と件数 | design-view.md 3 章 |
 
-**content script に渡さないもの**: 名前・文・書き手・時刻・エラーの種類・「隠している」かどうか (隠すと `show` が空になるだけ)。段 4 の印だけが例外で、件数が渡る。
+**content script に渡さないもの**: 名前・文・書き手・時刻・件数・エラーの種類・「隠している」かどうか (隠すと `show` が空になるだけ。読めないときも `put` は「いいえ」)。段 4 の印だけが例外で、件数が渡る。
 
 - タブへの知らせは `tabs.sendMessage(…, {frameId: 0})` で送る (付けないと、枠にも届く)。
 - `window.postMessage` は使わない。高さも service worker を通す。`postMessage` だと、ページのプログラムにも届き、`event.origin` から拡張の ID が出るおそれがあるため。

@@ -93,13 +93,13 @@ func TestAttackOddJSON(t *testing.T) {
 	for name, tc := range map[string]struct{ in, want string }{
 		"deep args":       {msg(deep), fails(7, "bad_request")},
 		"deep object":     {msg(strings.Repeat(`{"a":`, 1000) + "1" + strings.Repeat("}", 1000)), fails(7, "bad_request")},
-		"deep unclosed":   {frame(strings.Repeat("[", maxRequest)), fails(0, "bad_request")},
+		"deep unclosed":   {frame(strings.Repeat("[", maxRequest)), unread(0, "bad_request")},
 		"args a string":   {msg(`"{}"`), fails(7, "bad_request")},
 		"args a number":   {msg(`0`), fails(7, "bad_request")},
-		"v twice":         {frame(`{"v":1,"id":7,"lang":"ja","cmd":"poll","v":2}`), `{"v":1,"id":7,"ok":false,"error":{"code":"protocol","supported":1}}`},
+		"v twice":         {frame(`{"v":1,"id":7,"lang":"ja","cmd":"poll","v":3}`), `{"v":2,"id":7,"ok":false,"error":{"code":"protocol","supported":2}}`},
 		"cmd twice":       {frame(`{"v":1,"id":7,"lang":"ja","cmd":"poll","cmd":"/etc/passwd"}`), fails(7, "unknown_command")},
-		"a byte order":    {frame("\ufeff" + pollMsg), fails(0, "bad_request")},
-		"a NUL after":     {frame(pollMsg + "\x00"), fails(0, "bad_request")},
+		"a byte order":    {frame("\ufeff" + pollMsg), unread(0, "bad_request")},
+		"a NUL after":     {frame(pollMsg + "\x00"), unread(0, "bad_request")},
 		"controls in cmd": {frame(`{"v":1,"id":7,"lang":"ja","cmd":"\u001b[31m"}`), fails(7, "unknown_command")},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -587,5 +587,40 @@
   },
   "optionsInlineTaskText": {
     "message": "ローカルのサブタスクと会話を、Asana のタスクの詳細の中 (コメントの上) に出します。中身は拡張の枠の中にあり、Asana の側からは読めません。枠があることと高さは見えます"
+  },
+  "inlineSideLabel": {
+    "message": "asagao のローカルのプロジェクト"
+  },
+  "inlineOnlyYouShort": {
+    "message": "自分だけ"
+  },
+  "inlineProjectCount": {
+    "message": "このプロジェクトに置いたタスク $N$ 件",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "inlineNoAssignee": {
+    "message": "未設定"
+  },
+  "inlineFold": {
+    "message": "畳む"
+  },
+  "inlineUnfold": {
+    "message": "広げる"
+  },
+  "optionsInlineProject": {
+    "message": "プロジェクトのページに出す"
+  },
+  "optionsInlineProjectText": {
+    "message": "Asana のプロジェクトに置いたローカルのタスクを、一覧の上に出します (置いたものがあるときだけ)。見出しの ▾ で畳めます"
+  },
+  "optionsInlineSide": {
+    "message": "サイドバーに出す"
+  },
+  "optionsInlineSideText": {
+    "message": "ローカルのプロジェクトを、Asana のサイドバーのプロジェクトの下に並べます (あるときだけ)。押すと、パネルでそのプロジェクトが開きます"
   }
 }

@@ -8,6 +8,7 @@ import { OWN, fakeBrowser, frameDocument, realTexts, sample, settled } from "./f
 
 const TASK = "https://app.asana.com/1/1/project/9/task/1200000000000001";
 const OTHER = "https://app.asana.com/1/1/project/9/task/1200000000000002";
+const LIST = "https://app.asana.com/1/1/project/9/list";
 const now = Date.parse("2026-12-24T09:00:00Z");
 
 beforeEach(() => {
@@ -22,8 +23,7 @@ const calm = async () => {
 // open starts the page in a frame. worker.say is what the service worker answers to "read"
 // (a function, or the answer); reads are those asked for, sizes the heights told.
 async function open(options = {}) {
-  const { ui = "ja", frame = {} } = options;
-  const browser = fakeBrowser();
+  const { ui = "ja", frame = {}, browser = fakeBrowser() } = options;
   const chrome = browser.open({ ui, messages: realTexts(ui) });
   chrome.tab = { id: 7, windowId: 3, url: TASK };
   const worker = { say: "say" in options ? options.say : { page: sample("page-task") }, reads: [], sizes: [], other: [] };
@@ -139,7 +139,7 @@ test("anywhere but right in a page of Asana, or told a place it does not know, i
     "in Asana in another site": { above: ["https://app.asana.com", "https://evil.example"] },
     "in nothing": { above: [] },
     "no place": { hash: "" },
-    "a place of later": { hash: "#project" },
+    "a place of later": { hash: "#marks" },
     "an unknown place": { hash: "#__proto__" },
     "an unknown color": { hash: "#task,light" },
     "more than place and color": { hash: "#task,dark,x" },
@@ -369,4 +369,254 @@ test("the tab moved on before the first answer came: the answer of the page befo
   answers[1]({ page: sample("page-task-other"), tabId: 7, windowId: 3 });
   await calm();
   assert.ok(p.text.includes("手元で調べる") && !p.text.includes("文言の一覧を作る"));
+});
+
+// ---- Above the list of a project, and in the sidebar (design-view.md 2)
+
+const project = (options = {}) => open({ frame: { hash: "#project" }, say: { page: sample("page-project") }, ...options });
+const side = (options = {}) => open({ frame: { hash: "#side" }, say: { local: sample("local") }, ...options });
+
+// many is the sample of a project with n local tasks placed in it, of which the host gives m.
+function many(n, m = n) {
+  const page = sample("page-project");
+  const tasks = Array.from({ length: m }, (_, i) => ({ gid: `desk:00000000000000${String(i).padStart(2, "0")}`, name: `タスク${i + 1}`, assignee: i % 2 ? "me" : "", awaiting: i === 1 }));
+  Object.assign(page.project, { sections: [{ name: "作業中", tasks: tasks.slice(0, 2) }, { name: "", tasks: tasks.slice(2) }], tasks_total: n });
+  return page;
+}
+
+test("above the list: the local tasks placed in the project, each with its section and whose it is", async () => {
+  const p = await project({ say: { page: many(3) } });
+  assert.deepEqual(p.worker.reads, [{ type: "read", at: "project" }]);
+  assert.equal(p.document.querySelectorAll("section")[0].attributes["aria-label"], "asagao のローカルの欄");
+  const order = ["ローカル", "自分だけに見えます", "このプロジェクトに置いたタスク $N$ 件 3", "パネルで全部見る", "タスク1", "作業中 ・ 未設定", "タスク2", "返事待ち", "作業中 ・ あなた", "タスク3", "未設定"];
+  let at = 0;
+  for (const s of order) {
+    const found = p.text.indexOf(s, at);
+    assert.ok(found >= 0, `${s} after ${p.text.slice(0, at)} in ${p.text}`);
+    at = found + s.length;
+  }
+  assert.ok(!p.text.includes("ほかに"));
+  // what is local on Asana's tasks of the project is not listed here (the panel has it)
+  const sampled = await project();
+  for (const a of sample("page-project").project.anchored) assert.ok(!sampled.text.includes(a.name), a.name);
+  for (const s of sample("page-project").project.sections) for (const t of s.tasks) assert.ok(sampled.text.includes(t.name), t.name);
+  const en = await project({ ui: "en", say: { page: many(3) } });
+  assert.ok(en.text.includes("Only you see this") && en.text.includes("$N$ local tasks placed in this project 3") && en.text.includes("Unassigned"), en.text);
+});
+
+test("above the list: 5 tasks at most, and how many more the panel has", async () => {
+  const p = await project({ say: { page: many(12, 8) } });
+  assert.ok(p.text.includes("タスク5") && !p.text.includes("タスク6"), p.text);
+  assert.ok(p.text.includes("ほかに $N$ 件 7"), p.text);
+  assert.ok(p.text.includes("このプロジェクトに置いたタスク $N$ 件 12"));
+  await p.press("パネルで見る");
+  assert.deepEqual(p.browser.session.data.goto, { windowId: 3, kind: "page", at: now });
+  await p.press("タスク2");
+  assert.deepEqual(p.browser.session.data.goto, { windowId: 3, kind: "desk", gid: "desk:0000000000000001", at: now });
+  await p.press("パネルで全部見る");
+  assert.equal(p.browser.session.data.goto.kind, "page");
+  assert.equal(p.panels.length, 3);
+});
+
+test("above the list: nothing placed there, or an answer of another kind, shows nothing", async () => {
+  const none = sample("page-project");
+  Object.assign(none.project, { sections: [], tasks_total: 0 });
+  for (const say of [{ page: none }, { page: sample("page-task") }, { page: sample("page-none") }, { local: sample("local") }, { page: { kind: "project" } }, {}]) {
+    const p = await project({ say });
+    assert.equal(p.text, "", JSON.stringify(say).slice(0, 80));
+    assert.deepEqual(p.worker.sizes, [{ type: "size", at: "project", height: 0 }]);
+  }
+});
+
+test("above the list: the heading folds it, in every project and from now on", async () => {
+  const p = await project({ say: { page: many(3) } });
+  const fold = () => p.document.querySelectorAll("button").find((b) => "fold" in b.dataset);
+  assert.deepEqual([fold().attributes["aria-expanded"], fold().attributes["aria-label"]], ["true", "畳む"]);
+  fold().click();
+  await calm();
+  assert.equal(p.browser.local.data.inlineFolded, true);
+  assert.ok(p.text.includes("このプロジェクトに置いたタスク $N$ 件 3") && !p.text.includes("タスク1"), p.text);
+  assert.deepEqual([fold().attributes["aria-expanded"], fold().attributes["aria-label"]], ["false", "広げる"]);
+  assert.equal(p.worker.reads.length, 1, "nothing is read for it");
+  // another frame (another tab, another project) folds with it, and one opened later is folded from the first
+  const q = await project({ say: { page: many(2) } });
+  assert.ok(q.text.includes("タスク1"));
+  await p.chrome.storage.local.set({ inlineFolded: true });
+  q.chrome.storage.onChanged.fire({ inlineFolded: { newValue: true } }, "local");
+  await calm();
+  assert.ok(!q.text.includes("タスク1"), q.text);
+  const later = fakeBrowser();
+  later.local.data.inlineFolded = true;
+  const r = await open({ frame: { hash: "#project" }, say: { page: many(3) }, browser: later });
+  assert.ok(r.text.includes("ローカル") && !r.text.includes("タスク1"), r.text);
+  r.document.querySelectorAll("button").find((b) => "fold" in b.dataset).click();
+  await calm();
+  assert.deepEqual([later.local.data.inlineFolded, r.text.includes("タスク1")], [false, true]);
+  // the storage cannot be written: it folds here all the same
+  const s = await project({ say: { page: many(3) } });
+  s.browser.local.fail.set = true;
+  s.document.querySelectorAll("button").find((b) => "fold" in b.dataset).click();
+  await calm();
+  assert.ok(!s.text.includes("タスク1"));
+  // the frames of the other places do not fold
+  const t = await open();
+  t.chrome.storage.onChanged.fire({ inlineFolded: { newValue: true } }, "local");
+  await calm();
+  assert.ok(t.text.includes("英語の画面の文字数を測る"));
+  assert.equal(t.document.querySelectorAll("button").find((b) => "fold" in b.dataset), undefined);
+});
+
+test("above the list: a task of the list is opened: what is shown stays, and is not drawn anew when the answer is the same", async () => {
+  const p = await project();
+  const drawn = p.document.querySelectorAll("section")[0];
+  const before = p.text;
+  let release;
+  p.worker.say = () => new Promise((resolve) => (release = () => resolve({ page: sample("page-project") })));
+  await p.go(OTHER);
+  assert.equal(p.text, before, "while it is read");
+  assert.deepEqual(p.worker.sizes, [], "the height is not touched");
+  release();
+  await calm();
+  assert.equal(p.document.querySelectorAll("section")[0], drawn);
+  assert.equal(p.worker.reads.length, 2);
+  assert.deepEqual(p.worker.sizes, []);
+});
+
+test("above the list: on the page of another project its own is shown, or nothing; never the one before for long", async () => {
+  const p = await project();
+  p.worker.say = { page: many(2) };
+  await p.go("https://app.asana.com/1/1/project/10/list");
+  assert.ok(p.text.includes("タスク1") && !p.text.includes(sample("page-project").project.sections[0].tasks[0].name), p.text);
+  p.worker.say = { page: sample("page-none") };
+  await p.go("https://app.asana.com/1/1/inbox/5");
+  assert.equal(p.text, "");
+  assert.equal(p.worker.sizes.at(-1).height, 0);
+
+  // the answer for the new page fails, is "asked too often", or keeps being of before: what is of the page before goes
+  for (const say of [{ error: "timeout" }, undefined, { busy: true }, { moved: true }, { off: true }]) {
+    const q = await project();
+    q.worker.say = say;
+    await q.go("https://app.asana.com/1/1/project/10/list");
+    await q.after(1000);
+    assert.equal(q.text, "", String(JSON.stringify(say)));
+    assert.equal(q.worker.sizes.at(-1).height, 0, String(JSON.stringify(say)));
+  }
+  // but a later reading of the same page that fails leaves what is shown
+  const r = await project();
+  const before = r.text;
+  r.worker.say = { error: "timeout" };
+  await r.after(REREAD);
+  assert.equal(r.text, before);
+  // moved once while it read, then the answer: it stayed all along
+  const s = await project();
+  let n = 0;
+  s.worker.say = () => (n++ === 0 ? { moved: true } : { page: sample("page-project") });
+  await s.go(OTHER);
+  assert.equal(s.text, before);
+  assert.deepEqual(s.worker.sizes, []);
+});
+
+test("in the sidebar: the local projects with how many of their tasks are open; a press opens the panel with that one chosen", async () => {
+  const p = await side();
+  assert.deepEqual(p.worker.reads, [{ type: "read", at: "side" }]);
+  assert.equal(p.document.querySelectorAll("section")[0].attributes["aria-label"], "asagao のローカルのプロジェクト");
+  const local = sample("local");
+  const order = ["ローカル", "自分だけ", ...local.projects.flatMap((x) => [x.name, String(x.open)])];
+  let at = 0;
+  for (const s of order) {
+    const found = p.text.indexOf(s, at);
+    assert.ok(found >= 0, `${s} after ${p.text.slice(0, at)} in ${p.text}`);
+    at = found + s.length;
+  }
+  assert.ok(!p.text.includes("ほかに") && !p.text.includes(local.activity[0].name), "no activity, nothing left out");
+  await p.press(local.projects[1].name);
+  assert.deepEqual(p.panels, [{ windowId: 3 }]);
+  assert.deepEqual(p.browser.session.data.goto, { windowId: 3, kind: "local", gid: local.projects[1].gid, at: now });
+  assert.ok(!JSON.stringify(p.browser.session.data).includes(local.projects[1].name));
+  // more than 8: the rest is in the panel's "local", with none chosen
+  const more = sample("local");
+  more.projects = Array.from({ length: 10 }, (_, i) => ({ gid: `desk:00000000000000${String(i).padStart(2, "0")}`, name: `プロジェクト${i + 1}`, open: i }));
+  more.projects_total = 14;
+  const q = await side({ say: { local: more } });
+  assert.ok(q.text.includes("プロジェクト8") && !q.text.includes("プロジェクト9"), q.text);
+  await q.press("ほかに $N$ 件 6");
+  assert.deepEqual(q.browser.session.data.goto, { windowId: 3, kind: "local", at: now });
+  // a project whose gid is not of something local cannot be pressed
+  more.projects[0].gid = "1200000000000009";
+  const r = await side({ say: { local: more } });
+  assert.equal(r.document.button("プロジェクト1"), undefined);
+  const en = await side({ ui: "en" });
+  assert.ok(en.text.includes("Only you"), en.text);
+  assert.equal(en.document.querySelectorAll("section")[0].attributes["aria-label"], "asagao's local projects");
+});
+
+test("in the sidebar: no local project, or an answer of another kind, shows nothing", async () => {
+  const none = sample("local");
+  Object.assign(none, { projects: [], projects_total: 0 });
+  for (const say of [{ local: none }, { page: sample("page-project") }, { local: sample("page-task") }, { local: null }, {}]) {
+    const p = await side({ say });
+    assert.equal(p.text, "", JSON.stringify(say).slice(0, 80));
+    assert.deepEqual(p.worker.sizes, [{ type: "size", at: "side", height: 0 }]);
+  }
+});
+
+test("in the sidebar: the tab goes to other pages: nothing is read for that, and what is shown stays", async () => {
+  const p = await side();
+  const drawn = p.document.querySelectorAll("section")[0];
+  for (const url of [OTHER, LIST, "https://app.asana.com/1/1/inbox/5"]) await p.go(url);
+  assert.equal(p.worker.reads.length, 1);
+  assert.deepEqual(p.worker.sizes, []);
+  assert.equal(p.document.querySelectorAll("section")[0], drawn);
+  // it reads again when something local changed, and each minute
+  await p.chrome.storage.session.set({ rev: "5" });
+  await calm();
+  await p.after(REREAD);
+  assert.equal(p.worker.reads.length, 3);
+  assert.equal(p.document.querySelectorAll("section")[0], drawn, "the same is not drawn anew");
+  // hidden: it goes at once
+  await p.chrome.storage.local.set({ hidden: true });
+  await calm();
+  assert.equal(p.text, "");
+});
+
+test("the names of local tasks and projects of any kind stay texts", async () => {
+  const bad = '<img src=x onerror=alert(1)>"><script>x</script>';
+  const page = many(2);
+  page.project.sections[0].name = bad;
+  page.project.sections[0].tasks[0].name = bad;
+  const p = await project({ say: { page } });
+  const local = sample("local");
+  local.projects[0].name = bad;
+  const q = await side({ say: { local } });
+  for (const d of [p, q]) {
+    assert.ok(d.text.includes(bad));
+    assert.deepEqual(d.document.querySelectorAll("img").length + d.document.querySelectorAll("script").length, 0);
+  }
+});
+
+test("above the list: while the answer for another page is awaited, what is of the page before is not seen, and keeps its height", async () => {
+  const p = await project();
+  const before = p.text;
+  let answer;
+  p.worker.say = () => new Promise((r) => (answer = r));
+  await p.go("https://app.asana.com/1/1/project/10/list");
+  assert.equal(p.document.main.style.visibility, "hidden"); // (of project 9, on the page of project 10)
+  assert.equal(p.text, before); // (still there: the list does not jump)
+  assert.deepEqual(p.worker.sizes, []);
+  answer({ page: many(2) });
+  await calm();
+  assert.equal(p.document.main.style.visibility, "");
+  assert.ok(p.text.includes("タスク1"), p.text);
+
+  // no answer for the new page: it goes, and what comes next is seen again
+  const q = await project();
+  q.worker.say = { error: "timeout" };
+  await q.go("https://app.asana.com/1/1/project/10/list");
+  assert.deepEqual([q.text, q.document.main.style.visibility], ["", ""]);
+});
+
+test("above the list: a line has the name as its title, for what is cut", async () => {
+  const p = await project();
+  const name = sample("page-project").project.sections[0].tasks[0].name;
+  assert.ok(p.document.querySelectorAll("button").some((b) => b.title === name));
 });
