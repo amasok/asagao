@@ -154,6 +154,9 @@ func (a *Approvals) Names(ctx context.Context, sc readmodel.ApprovalScreen) map[
 			if s, ok := e.Before[k].(string); ok {
 				gids = append(gids, s)
 			}
+			if s, ok := e.Op.Base[k].(string); ok { // (the warning that it changed since queued, #443)
+				gids = append(gids, s)
+			}
 			if s, ok := e.Op.Payload[k].(string); ok { // (the edit list names them too)
 				gids = append(gids, s)
 			}

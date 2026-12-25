@@ -243,7 +243,7 @@ func (m *Model) changesFirst(v *approvalView, inner int) []string {
 		add(m.st.today.Render(tApvOffline.In(l)))
 	}
 	for _, e := range v.sc.Entries {
-		for _, c := range m.changedSinceQueued(e) {
+		for _, c := range m.changedSinceQueued(v, e) {
 			add(m.st.today.Render(c))
 		}
 	}
