@@ -68,6 +68,7 @@
   const SIDE_WIDTH = 160; // a sidebar narrower than that has no frame
   const MAX_MARKS = 100; // the tasks of one list that have a mark, at most
   const MARK_PUTS = 5; // the mark of a row put again that often, the row has none any more
+  const MARKS_AGAIN = 10_000; // with no answer about the counts, it is asked again after that long
 
   let show = []; // the places that may have a frame
   let said = false; // the service worker said which, by itself
@@ -278,9 +279,10 @@
     tell(found);
   }
 
-  // listKey is what the counts of the marks hold for: the project of the address where it
-  // names one (opening a task before its list asks nothing), else the address.
-  const listKey = () => /^(.*?\/project\/\d+)(?:\/|$)/.exec(location.pathname)?.[1] ?? location.pathname;
+  // listKey is what the counts of the marks hold for: the project the address names
+  // (opening a task before its list asks nothing). null when it names none: there is
+  // nothing to ask about then, and no row has a mark.
+  const listKey = () => /^(.*?\/project\/\d+)(?:\/|$)/.exec(location.pathname)?.[1] ?? null;
 
   // rowOf reads a row of a list: the number of its task, and what the mark goes after (what
   // the field of the name is in). null when it is not made as ROW says.
@@ -318,9 +320,17 @@
     const got = await send({ type: "marks" });
     if (dead || counting !== mine) return;
     counting = null;
-    counts = { key, at: Date.now(), by: new Map() };
-    for (const m of Array.isArray(got?.marks) ? got.marks.slice(0, MAX_MARKS) : []) {
-      if (Array.isArray(m) && typeof m[0] === "string" && /^[0-9]{1,32}$/.test(m[0]) && Number.isSafeInteger(m[1]) && m[1] > 0) counts.by.set(m[0], m[1]);
+    if (!Array.isArray(got?.marks)) {
+      // No answer (asagao failed or was asked too often, or the tab went on): what was
+      // counted for this list before stays, and it is asked again soon. (Turned off or
+      // hidden, the service worker says so, and nothing stays.)
+      counts = { key, by: counts?.key === key ? counts.by : new Map(), at: Date.now() - ASK_AGAIN + MARKS_AGAIN };
+    } else {
+      // (changed while it was read: the answer may be the one from before, and is asked for again)
+      counts = { key, at: mine.old ? -Infinity : Date.now(), by: new Map() };
+      for (const m of got.marks.slice(0, MAX_MARKS)) {
+        if (Array.isArray(m) && typeof m[0] === "string" && /^[0-9]{1,32}$/.test(m[0]) && Number.isSafeInteger(m[1]) && m[1] > 0) counts.by.set(m[0], m[1]);
+      }
     }
     clearTimeout(timer);
     look();
@@ -357,7 +367,8 @@
     if (counts && counts.key !== key) counts = null; // (another list: its counts are not these)
     const rows = [...document.querySelectorAll(ROW.row)].map((row) => [row, rowOf(row)]).filter(([, r]) => r);
     const old = !counts || Math.abs(Date.now() - counts.at) >= ASK_AGAIN;
-    if (rows.length > 0 && old && counting?.key !== key && document.visibilityState === "visible") count(key);
+    if (key === null) counting = null;
+    else if (rows.length > 0 && old && counting?.key !== key && document.visibilityState === "visible") count(key);
     const seen = new Set();
     for (const [row, { gid, after }] of rows) {
       seen.add(row);
@@ -402,6 +413,7 @@
       asked.clear(); // (what there is to show may have changed)
       mayMark(m.marks === true);
       if (counts) counts.at = -Infinity; // (asked anew; the marks stay until the answer)
+      if (counting) counting.old = true;
       schedule();
     } else if (m?.type === "size" && frames.has(m.at) && Number.isInteger(m.height) && m.height >= 0 && m.height <= MAX_HEIGHT) {
       if (m.height > 0) return void frames.get(m.at).frame.style.setProperty("height", `${m.height}px`);

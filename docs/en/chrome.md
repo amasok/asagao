@@ -104,8 +104,8 @@ When you open the detail of a task in Asana, a "Local" section shows between the
 
 - The number is the incomplete local subtasks plus the comments of the local conversation (up to `99+`). Pointing at the mark says "4 local". Pressing the mark does what pressing the row does.
 - **This count is written directly into Asana's page, not in a frame.** Asana's side can see it, which is why it is off by default. Only the number is written: no name and no text.
-- At most 100 tasks of one project. It shows in the list view only, not in the board, the calendar and so on. When Asana's screen was built differently and the rows cannot be told, nothing is shown (the panel does not say so).
-- The numbers are read again when you move to another page, when the panel notices that something local changed, and when the screen changes after about a minute.
+- At most 100 tasks of one project. It shows in the list view of a project only, not in the board, the calendar, "My tasks" and so on. When Asana's screen was built differently and the rows cannot be told, nothing is shown (the panel does not say so).
+- The numbers are read again when you move to another project, when the panel notices that something local changed, and when the screen changes after about a minute. Opening a task within the same project does not read them again.
 
 What is in either section is in a frame of the extension, which Asana's page cannot read. When no place is found for one (Asana's screen was built differently), nothing is put in the page. When it could not be put in the list or the board of a project, the panel says so.
 

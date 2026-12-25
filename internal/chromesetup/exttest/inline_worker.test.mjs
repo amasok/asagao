@@ -506,10 +506,14 @@ test("the marks of the rows: only with the setting, the numbers of the tasks of 
   // no page of Asana, no project in the address, a failure: nothing, and not why
   const before = w.asked.length;
   assert.deepEqual(await w.send({ type: "marks" }, script({ ...TAB, url: "https://app.asana.com.example.com/1/1/project/9/list" })), {});
-  w.chrome.tab.url = INBOX;
-  assert.deepEqual(await w.send({ type: "marks" }, script({ ...TAB, url: INBOX })), { marks: [] });
-  w.fail = "no_store";
+  w.chrome.tab.url = INBOX; // (asagao is not started for an address that names no project)
   assert.deepEqual(await w.send({ type: "marks" }, script({ ...TAB, url: INBOX })), {});
+  assert.equal(w.asked.length, before);
+  const empty = "https://app.asana.com/1/1/project/10/list"; // (a project with nothing local)
+  w.chrome.tab.url = empty;
+  assert.deepEqual(await w.send({ type: "marks" }, script({ ...TAB, url: empty })), { marks: [] });
+  w.fail = "no_store";
+  assert.deepEqual(await w.send({ type: "marks" }, script({ ...TAB, url: empty })), {});
   w.fail = null;
   assert.equal(w.asked.length, before + 2);
 
@@ -549,6 +553,20 @@ test("the marks of the rows: read while the tab moved on, or while they were tur
     await w.release();
     assert.deepEqual(box.got, {}, name);
   }
+  // a task of the same project opened meanwhile: the answer is the project's, and is given;
+  // asked again from there, asagao is not started a second time while it reads
+  const w = start();
+  await w.chrome.storage.local.set({ inlineMarks: true });
+  w.chrome.tab.url = LIST;
+  w.hold = true;
+  const first = w.begin({ type: "marks" }, script({ ...TAB, url: LIST }));
+  for (let i = 0; i < 5; i++) await settled();
+  w.chrome.tab.url = TASK;
+  const second = w.begin({ type: "marks" }, script());
+  for (let i = 0; i < 5; i++) await settled();
+  await w.release();
+  assert.deepEqual([first.got, second.got], [{ marks: [["1200000000000001", 4]] }, { marks: [["1200000000000001", 4]] }]);
+  assert.deepEqual(w.asked, [`page ${LIST} of project`]);
 });
 
 test("the marks of the rows: asagao is started for them so often a minute, and they share no answer with the frame of the project", async () => {

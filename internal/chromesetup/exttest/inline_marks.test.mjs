@@ -227,15 +227,75 @@ test("the counts are asked for again after a while, when something local changed
   await after(300);
   assert.equal(p.asked(), 4);
   assert.equal(p.page.spans().length, 0);
-  // no answer (it failed, or it is hidden by now): no mark
+  // no answer (asagao failed, or the tab went on while it read): what was counted stays,
+  // and it is asked again soon, not a minute later
   p.worker.marks = [[FIRST, 1]];
   p.chrome.tell({ type: "inline", show: [], marks: true });
   await after(300);
-  assert.equal(p.page.spans().length, 1);
+  assert.deepEqual(p.marks(), { [FIRST]: "\u2302 1" });
   p.worker.marks = undefined;
   p.chrome.tell({ type: "inline", show: [], marks: true });
   await after(300);
-  assert.equal(p.page.spans().length, 0);
+  assert.equal(p.asked(), 6);
+  assert.deepEqual(p.marks(), { [FIRST]: "\u2302 1" });
+  await after(5000);
+  p.page.body.append(p.page.h("div", "Toast"));
+  await after(300);
+  assert.equal(p.asked(), 6);
+  p.worker.marks = [[FIRST, 2]];
+  await after(5000);
+  p.page.body.append(p.page.h("div", "Toast"));
+  await after(300);
+  assert.equal(p.asked(), 7);
+  assert.deepEqual(p.marks(), { [FIRST]: "\u2302 2" });
+  // with no answer from the first, there is no mark, and it is asked again as soon
+  const q = await open({ say: { marks: undefined } });
+  assert.deepEqual([q.asked(), q.page.spans().length], [1, 0]);
+  q.worker.marks = [[FIRST, 3]];
+  await after(10_000);
+  q.page.body.append(q.page.h("div", "Toast"));
+  await after(300);
+  assert.deepEqual([q.asked(), q.marks()], [2, { [FIRST]: "\u2302 3" }]);
+});
+
+test("something local changed while the counts were read: they are asked for once more", async () => {
+  const p = await open();
+  const gives = [];
+  p.chrome.runtime.sendMessage = async (m) => {
+    p.chrome.sent.push(m);
+    return m.type === "marks" ? new Promise((resolve) => gives.push(resolve)) : undefined;
+  };
+  p.chrome.tell({ type: "inline", show: [], marks: true });
+  await after(300);
+  assert.equal(gives.length, 1);
+  p.chrome.tell({ type: "inline", show: [], marks: true }); // (changed again: the answer under way may be the older)
+  await after(300);
+  assert.equal(gives.length, 1);
+  gives[0]({ marks: [[FIRST, 5]] });
+  await after(300);
+  assert.equal(gives.length, 2);
+  gives[1]({ marks: [[FIRST, 6]] });
+  await after(1000);
+  assert.deepEqual([gives.length, p.marks()], [2, { [FIRST]: "\u2302 6" }]);
+});
+
+test("a list of no project (as \"my tasks\") is not asked about, however many tasks are opened in it", async () => {
+  const p = await open({ url: "https://app.asana.com/1/1/task/1200000000000001" });
+  for (const path of ["/1/1/task/1200000000000002", "/0/9/list", "/1/1/inbox/2/item/3", "/1/1/projects/9/list", "/1/1/project/x9/list"]) {
+    p.location.pathname = path;
+    p.page.body.append(p.page.h("div", "Toast"));
+    await after(1000);
+  }
+  assert.deepEqual([p.asked(), p.page.spans().length], [0, 0]);
+  // from a project to such a list: the marks of the project go
+  p.location.pathname = "/1/1/project/9/list";
+  p.page.body.append(p.page.h("div", "Toast"));
+  await after(300);
+  assert.deepEqual([p.asked(), p.page.spans().length], [1, 1]);
+  p.location.pathname = "/1/1/task/1200000000000001";
+  p.page.body.append(p.page.h("div", "Toast"));
+  await after(300);
+  assert.deepEqual([p.asked(), p.page.spans().length], [1, 0]);
 });
 
 test("a mark that is taken away each time is given up for that row; one moved is put back after the name", async () => {
