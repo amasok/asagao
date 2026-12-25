@@ -26,6 +26,7 @@
 - **人の名前を伏せる**（#169）。CLI の `--redact`、MCP の `redact` で、共有する JSON から人の名前と gid を外します。
 - **GitHub の PR と Project をタスクの隣に。** Asana の PR 欄と結び付いた PR が食い違うと知らせます（#167）。Project の Issue と PR には、コメントも書けます。
 - **タスクについてエージェントに聞く**（#173）。TUI（`@`）・CLI（`asagao task ask`）・MCP（プロンプト `ask_task`）から。
+- **タスクの説明を自分のコマンドで開く**（#445）。設定 `[explain]` に置いたコマンドに gid だけを渡す。TUI（`o p`）・CLI（`asagao explain`）から（[設定](docs/setup.md#タスクの説明を自分のコマンドで開く任意)）。
 - **Chrome で Asana の横に**（#367）。サイドパネルに、開いているタスクのローカルのサブタスク・会話・PR と、返事や承認を待っているものを出します（[Chrome の拡張](docs/chrome.md)）。
 - **エディタで編集。** タスクの説明はマークダウンで `$EDITOR` を使って書き、Asana のリッチテキストに変換します。画像は、対応する端末なら端末の中に表示します。
 - **日本語と英語。** TUI・CLI・MCP の表示は、ロケール（`LANG` が `ja` で始まれば日本語、ほかは英語）か、設定の `[ui] language`・環境変数 `ASAGAO_LANG` で決まります（[表示の言語](docs/setup.md#表示の言語)）。CLI のヘルプと MCP の道具の説明は英語です。

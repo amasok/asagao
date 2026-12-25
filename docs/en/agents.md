@@ -374,6 +374,15 @@ Keep in mind:
 - A TUI's `--lane` has one more role: it is also the name `asagao open --lane <lane>` picks the TUI by ([Giving a TUI a lane and handing it places by its lane](tui.md#giving-a-tui-a-lane-and-handing-it-places-by-its-lane)). `open --lane`, which picks the TUI, and `open --approvals-lane`, which filters the approvals, are different things.
 - The TUI and `asagao web` do not read `ASAGAO_LANE` (they open as usual in a folder where direnv sets it).
 
+## Open a task's explanation with your own command (`[explain]`)
+
+The user can put a command of their own that opens a page explaining a task in `[explain] command` ([settings](setup.md#open-a-tasks-explanation-with-your-own-command-optional)). The user runs it, with `o p` in the TUI or `asagao explain <gid>` in a terminal. **An agent cannot run it.**
+
+- MCP and the Chrome extension have no tool that runs this command, nor one that reads or changes the setting. What `get_context` and the others give tells neither whether it is set nor the command.
+- Inside an agent (the environment in which the writer is `cli:agent`; [The writer](#the-writer-asagao_actor)) `asagao explain` runs nothing and ends with exit code 1, so that an agent does not open pages on the user's screen by itself.
+- That is what the caller says of itself through the environment, and no guard. The agent can drop the variables, and one running as the same OS user outside a sandbox can run any command itself anyway, and can change `config.toml` (the same as "inside the boundary" under [Approve the writes before they are sent](#approve-the-writes-before-they-are-sent-write-approval): this feature adds no power). That the user may later run a changed setting with `o p` is the same as for `[agent] command`.
+- The command is handed only a gid whose form was checked. The task's name, description and comments (text other people and agents can write) are not handed. The standard error it gives back is shown as one line of up to 200 characters without control characters.
+
 ## Handing it to an agent in a container
 
 When an agent in a container or a sandbox writes to Asana, fix what it can write with the MCP server's start argument `--allow-write` ([Narrowing the writes](mcp.md#narrowing-the-writes---allow-write)).

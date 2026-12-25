@@ -232,6 +232,7 @@ var backgroundUses = map[string]string{
 	"onDeskTick":            "reads the approvals and the agents, every 2 seconds",
 	"findChatsGone":         "reads which conversations there are",
 	"askTick":               "waits for the next second",
+	"awaitExplain":          "waits for the user's own command, which is never stopped and lives on",
 	"openProjectLater":      "waits before opening",
 	"openProject":           "fetches into the cache",
 	"fetchCompleted":        "fetches into the cache",

@@ -357,7 +357,7 @@ var allMsgs = []ownMsg{
 	deskGitHubChoicesMsg{}, deskGitHubPreviewMsg{}, deskGitHubSentMsg{}, deskPreviewMsg{}, deskRestoreAskMsg{},
 	deskTargetMsg{}, deskTeamsMsg{}, deskTickMsg{}, deskUndoAskMsg{}, detailDebounceMsg{}, detailFetchedMsg{},
 	detailLoadSoonMsg{}, detailLoadedMsg{}, editDoneMsg{}, editFieldsMsg{}, editReadyMsg{},
-	fieldPickerMsg{}, fieldSetMsg{}, fieldsOfMsg{}, filterLoadedMsg{}, followersMsg{}, githubFieldsMsg{},
+	explainDoneMsg{}, explainSlowMsg{}, fieldPickerMsg{}, fieldSetMsg{}, fieldsOfMsg{}, filterLoadedMsg{}, followersMsg{}, githubFieldsMsg{},
 	githubFieldsQueuedMsg{}, githubItemFetchedMsg{}, githubPushAgainMsg{}, githubPushedMsg{}, goalDetailMsg{},
 	goalFilledMsg{}, goalListMsg{}, groupBySetMsg{}, groupFieldsMsg{}, imagesReadyMsg{},
 	inlineLoadedMsg{}, keysUsedMsg{}, layoutLoadedMsg{}, linkAskMsg{}, linkProjectsMsg{}, localProjectsMsg{},

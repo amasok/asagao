@@ -18,18 +18,18 @@
 
 ## 2. TUI・文書・カンプ
 
-- [ ] 2.1 `internal/tui/model.go` の `Deps`: `Explain ExplainDeps` (`Start func(gid string) (*explain.Run, error)`、`Name string`、`Refused string`、時計の差し替え)。`internal/cli/tui.go`: `tuiAgent` の隣に `tuiExplain` を作って渡す (`Start` が nil なら設定なし)
-- [ ] 2.2 `internal/tui/outwindow.go` の `outRows`: `g` の行のあとに `p` の行 (design.md 1.2 章の 2 つ目の表)。`actWindow` (`actwindow.go`) に `sub *readmodel.TaskSummary` を足し、`openOut` で詳細のサブタスクを覚える (`selectedSubtask`、`detailnav.go`。「⌂ ローカル」のタブは `m.anchorItem(…)` と `anchorSubtask`、`anchor.go`)。形の検査は `explain.ValidGID`。`windowTwice`・`o o` は変えない
-- [ ] 2.3 `internal/tui/explain.go` (新規): `startExplain(gid)` (下の行に `説明を開いています…`、`Start` の誤り)、`explainDoneMsg`・`explainSlowMsg` と `handle` (design.md 1.2 章の 1 つ目の表、8 章の待ち方)。待つ `tea.Cmd` は `m.background(...)` で包み、`closing_test.go` の `backgroundUses` に関数の名前と理由を足す (足さないとテストが落ちる)。文は `text_explain.go` (ja・en)。コマンドから来た 1 行は `explain` が `termsafe` 済みで返すが、下の行に出す前に `one()` を通す
-- [ ] 2.4 文書 (日本語と英語を同じコミットで):
+- [x] 2.1 `internal/tui/model.go` の `Deps`: `Explain ExplainDeps` (`Start func(gid string) (*explain.Run, error)`、`Name string`、`Refused bool`、時計の差し替え `After`)。`internal/cli/tui.go`: `tuiAgent` の隣に `tuiExplain` を作って渡す (`Start` が nil なら設定なし)
+- [x] 2.2 `internal/tui/outwindow.go` の `outRows`: `g` の行のあとに `p` の行 (design.md 1.2 章の 2 つ目の表)。`actWindow` (`actwindow.go`) に `sub *readmodel.TaskSummary` を足し、`openOut` で詳細のサブタスクを覚える (`selectedSubtask`、`detailnav.go`。「⌂ ローカル」のタブは `m.anchorItem(…)` と `anchorSubtask`、`anchor.go`)。形の検査は `explain.ValidGID`。`windowTwice`・`o o` は変えない
+- [x] 2.3 `internal/tui/explain.go` (新規): `startExplain(gid)` (下の行に `説明を開いています…`、`Start` の誤り)、`explainDoneMsg`・`explainSlowMsg` と `handle` (design.md 1.2 章の 1 つ目の表、8 章の待ち方)。待つ `tea.Cmd` は `m.background(...)` で包み、`closing_test.go` の `backgroundUses` に関数の名前と理由を足す (足さないとテストが落ちる)。文は `text_explain.go` (ja・en)。コマンドから来た 1 行は `explain` が `termsafe` 済みで返すが、下の行に出す前に `one()` を通す
+- [x] 2.4 文書 (日本語と英語を同じコミットで):
   - `docs/tui.md`: 動詞の表の `o` の行に `o p`、「コピー」の節の窓の図の下に「`[explain]` があるとき `p 説明を開く`」の説明と下の行の文
   - `docs/setup.md`: 新しい節「タスクの説明を自分のコマンドで開く（任意）」(設定の例、置き換えは `{gid}` だけ、gid の形と `desk:` の `:`、検査の誤り、動かし方、渡さない環境変数、10 秒、同時 4 個、引数の `~/` は置き換えないので絶対パスで書く、長く残って多く書くプログラムは標準エラーを捨てる)。「他人が書ける設定」の段落に `[explain] command` を足す
   - `docs/cli.md`: `explain <gid>` の行を詳しくする (終了コード、エージェントからは断る)
   - `docs/agents.md`: 「境界の内側」の近くに、`[explain]` はエージェントから動かせず (自己申告で、守りではない)、MCP に道具が無いこと。`docs/mcp.md` の「`[agent]` のコマンドを動かす道具はありません」の行に `[explain]` を足す
   - `docs/features.md`・`README.ja.md` に機能の一覧があれば 1 行
   - `docs/en/` の同じ箇所と `README.md`
-- [ ] 2.5 カンプ (artifact 569fb470、リーダーが入れる): 「外で開く・コピー」の窓に `p 説明を開く` の行がある画面、詳細のサブタスクでの `p サブタスクの説明を開く`、下の行の 3 つ (`説明を開いています…`・`説明を開けません: …`・`説明のコマンドがまだ動いています (止めません)`)。レビューで実装と照合する
-- [ ] 2.6 テスト: design.md 10 章の 7・9。`go test -race ./internal/tui/ -run 'Explain|OutWindow|OutRows'`、`go test -race ./internal/cli/ -run 'Explain|Docs|TUI'`
-- [ ] 2.7 確かめ: 一時の `XDG_*` と偽のコマンドで、TUI の `o p` (一覧・詳細・サブタスク・ローカルのタスク)、失敗の 1 行、10 秒の知らせ、設定なしで行が出ないこと
-- [ ] 2.8 テストとレビュー (レビューはカンプとの照合と、文書の英語版)
-- [ ] 2.9 archive (`OPENSPEC_TELEMETRY=0 openspec archive explain-command -y`)。`openspec/specs/explain-command/spec.md` の `## Purpose` を書き、`npm run spec:index` の差分を含めて、実装とは別のコミットにする。コード・文書の中の `openspec/changes/explain-command` を archive のパスに直す
+- [ ] 2.5 カンプ (artifact 569fb470、リーダー。実装とは別に入れる): 「外で開く・コピー」の窓に `p 説明を開く` の行がある画面、詳細のサブタスクでの `p サブタスクの説明を開く`、下の行の 3 つ (`説明を開いています…`・`説明を開けません: …`・`説明のコマンドがまだ動いています (止めません)`)。レビューで実装と照合する
+- [x] 2.6 テスト: design.md 10 章の 7・9。`go test -race ./internal/tui/ -run 'Explain|OutWindow|OutRows'`、`go test -race ./internal/cli/ -run 'Explain|Docs|TUI'`
+- [x] 2.7 確かめ: 一時の `XDG_*` と偽のコマンドで、TUI の `o p` (一覧・詳細・サブタスク・ローカルのタスク)、失敗の 1 行、10 秒の知らせ、設定なしで行が出ないこと
+- [x] 2.8 テストとレビュー (レビューはカンプとの照合と、文書の英語版)
+- [x] 2.9 archive (`OPENSPEC_TELEMETRY=0 openspec archive explain-command -y`)。`openspec/specs/explain-command/spec.md` の `## Purpose` を書き、`npm run spec:index` の差分を含めて、実装とは別のコミットにする。コード・文書の中の `openspec/changes/explain-command` を archive のパスに直す

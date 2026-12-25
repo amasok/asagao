@@ -20,8 +20,10 @@ import (
 	"github.com/amasok/asagao/internal/browser"
 	"github.com/amasok/asagao/internal/clipboard"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/explain"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/imageview"
+	"github.com/amasok/asagao/internal/termsafe"
 	"github.com/amasok/asagao/internal/tui"
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -105,6 +107,7 @@ func (a *app) runTUI(cmd *cobra.Command) error {
 		deps.Remote = a.offlineRemote(st)
 	}
 	deps.Agent = a.tuiAgent()
+	deps.Explain = a.tuiExplain()
 	a.tuiWeb(&deps)
 	// the socket asagao open hands the TUI a place to open through (tuisock.go, Issue #297)
 	var last atomic.Int64
@@ -176,6 +179,30 @@ func (a *app) tuiAgent() tui.AgentDeps {
 		ag.Name = tAgentSharedDir.In(a.lang)
 	}
 	return ag
+}
+
+// tuiExplain is [explain] for the TUI's o p (Issue #445): nothing without a command, and
+// only that it is refused when others can write config.toml. Any other error of the
+// settings is told when the command is asked for.
+func (a *app) tuiExplain() tui.ExplainDeps {
+	if a.cfg.ExplainRefused != "" {
+		return tui.ExplainDeps{Refused: true}
+	}
+	if a.wiring.Explainer == nil {
+		return tui.ExplainDeps{}
+	}
+	runner, err := a.wiring.Explainer(a.cfg)
+	switch {
+	case err != nil:
+		name := ""
+		if c := a.cfg.Explain.Command; len(c) > 0 {
+			name = termsafe.String(filepath.Base(c[0]))
+		}
+		return tui.ExplainDeps{Name: name, Start: func(string) (*explain.Run, error) { return nil, err }}
+	case runner == nil:
+		return tui.ExplainDeps{}
+	}
+	return tui.ExplainDeps{Start: runner.Start, Name: runner.Name()}
 }
 
 // viewImages shows images: inline in a full-screen viewer (a child process that takes over
