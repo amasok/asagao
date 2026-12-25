@@ -56,6 +56,10 @@ func TestAttackPageOf(t *testing.T) {
 			}
 		}
 	}
+	// of came with version 2: version 1 may not ask with it
+	if got := ask("1", "page", `{"url":`+string(u)+`,"of":"project"}`); len(got) != 1 || got[0] != fails(7, "bad_request") {
+		t.Errorf("of on version 1: %.200s", got)
+	}
 	// another command does not take of
 	if got := ask("2", "local", `{"of":"project"}`); len(got) != 1 || got[0] != unread(7, "bad_request") {
 		t.Errorf("local: %.200s", got)
