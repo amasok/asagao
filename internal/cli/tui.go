@@ -221,7 +221,7 @@ func (a *app) viewImages(paths []string) tea.Cmd {
 	self, err := os.Executable()
 	if protocol == imageview.ProtocolOpen || err != nil {
 		return func() tea.Msg {
-			_ = imageview.OpenExternal(paths...)
+			_ = imageview.OpenImages(paths...)
 			return tui.ImagesClosed()
 		}
 	}

@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -121,6 +119,11 @@ func withoutURL(err error) error {
 	if u, perr := url.Parse(ue.URL); perr == nil && u.Host != "" {
 		host = termsafe.String(u.Host)
 	}
+	for _, refused := range []error{errNotHTTPS, errInnerPlace} { // (download.go)
+		if errors.Is(err, refused) {
+			return i18n.Errorf(tDownloadRefused, host, refused)
+		}
+	}
 	for next := ue; errors.As(ue.Err, &next); {
 		ue = next
 	}
@@ -219,29 +222,4 @@ func safeName(name string) string {
 		return "file"
 	}
 	return name
-}
-
-var downloadClient = &http.Client{Timeout: 2 * time.Minute}
-
-func httpDownload(ctx context.Context, url string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := downloadClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxAttachmentSize+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > maxAttachmentSize {
-		return nil, i18n.Errorf(tFileTooLarge)
-	}
-	return data, nil
 }

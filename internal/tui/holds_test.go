@@ -131,7 +131,7 @@ var viewFields = map[string]string{
 	"asks":            "cancels wg",
 	"auditNotes":      "mu now pending told",
 	"board":           "col colOffset colW lines row",
-	"cache":           "cellH cellW inline inlineDirty md nextImageID",
+	"cache":           "cellH cellW inline inlineDirty loads md nextImageID",
 	"cal":             "day month tasks",
 	"cardFieldsState": "cardFields cardFieldsGen cardFieldsKnown cardFieldsLocal cardFieldsProject",
 	"chatList":        "all asks cursor err items nAll nTarget query target top",

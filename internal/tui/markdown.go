@@ -2,8 +2,6 @@ package tui
 
 import (
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -29,6 +27,7 @@ type renderCache struct {
 	md           map[mdKey]string
 	inline       map[string]*inlineImage // by attachment gid
 	inlineDirty  bool
+	loads        inlineLoads // (inline_load.go)
 	nextImageID  int
 	cellW, cellH int // terminal cell size in pixels (0 if unknown)
 }
@@ -149,13 +148,7 @@ type inlineImage struct {
 	sentCols int // size of the virtual placement sent to the terminal
 	sentRows int
 	loading  bool
-	err      error
-}
-
-type inlineLoadedMsg struct {
-	gid      string
-	png      []byte
-	pxW, pxH int
+	noRoom   bool // not kept (roomForInline): not tried again until the task is left
 	err      error
 }
 
@@ -183,67 +176,6 @@ func (m *Model) imageBlock(gid string, width, n int) []string {
 		return []string{label + m.st.dim.Render(tImgHintPreparing.In(l))}
 	}
 	return imageview.PlaceholderLines(img.id, cols, rows)
-}
-
-// prepareInline starts loading the images of the current task for inline display.
-func (m *Model) prepareInline() tea.Cmd {
-	d := m.detail.task
-	if !m.deps.InlineImages || d == nil {
-		return nil
-	}
-	syncer := m.attachments(true) // offline: cached files only
-	var cmds []tea.Cmd
-	for _, gid := range taskImages(d) {
-		if img := m.cache.inline[gid]; img != nil && (img.loading || img.png != nil) {
-			continue // loading or loaded; failed images are tried again
-		}
-		if m.cache.inline == nil {
-			m.cache.inline = map[string]*inlineImage{}
-		}
-		m.cache.inline[gid] = &inlineImage{loading: true}
-		gid, taskGID := gid, d.GID
-		cmds = append(cmds, func() tea.Msg {
-			path, err := syncer.DownloadAttachment(m.ctx, taskGID, gid)
-			if err != nil {
-				return inlineLoadedMsg{gid: gid, err: err}
-			}
-			data, err := os.ReadFile(path)
-			if err != nil {
-				return inlineLoadedMsg{gid: gid, err: err}
-			}
-			png, w, h, err := imageview.ToPNG(data)
-			if err != nil {
-				err = i18n.Errorf(tImgUnreadable, filepath.Base(path), err)
-			}
-			return inlineLoadedMsg{gid: gid, png: png, pxW: w, pxH: h, err: err}
-		})
-	}
-	return m.background(tea.Batch(cmds...))
-}
-
-func (m *Model) onInlineLoaded(msg inlineLoadedMsg) {
-	img := m.cache.inline[msg.gid]
-	if img == nil {
-		img = &inlineImage{}
-		m.cache.inline[msg.gid] = img
-	}
-	img.loading, img.err = false, msg.err
-	if msg.err != nil {
-		// Keep the error so the image line says why; prepareInline tries again next time.
-		if d := m.detail.task; d != nil {
-			for i, g := range taskImages(d) {
-				if g == msg.gid {
-					m.status = tImgShowFailed.F(m.lang, i+1, errText(m.lang, msg.err))
-					break
-				}
-			}
-		}
-		m.refreshDetailView()
-		return
-	}
-	m.cache.nextImageID = m.cache.nextImageID%255 + 1
-	img.id, img.png, img.pxW, img.pxH = m.cache.nextImageID, msg.png, msg.pxW, msg.pxH
-	m.refreshDetailView()
 }
 
 // shortError is err's message in l on one line, at most width cells.

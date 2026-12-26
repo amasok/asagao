@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -86,6 +87,54 @@ func TestPixelLimit(t *testing.T) {
 		if (err == nil) != tc.ok {
 			t.Errorf("%d×%d: err = %v", tc.w, tc.h, err)
 		}
+	}
+}
+
+// The images in a text have a lower limit, lower still for what takes more memory a pixel.
+func TestInlinePixelLimit(t *testing.T) {
+	for format, data := range hugeHeaders(t, 5001, 5000) {
+		if _, _, _, err := ToPNG(data); err == nil || !strings.Contains(err.Error(), "大きすぎます") {
+			t.Errorf("%s: ToPNG of 5001×5000: err = %v", format, err)
+		}
+	}
+	jpg := hugeHeaders(t, 4032, 3024)["jpeg"]
+	sof := bytes.Index(jpg, []byte{0xff, 0xc0})
+	prog := slices.Clone(jpg)
+	prog[sof+1] = 0xc2
+	stray := slices.Concat(prog[:sof], []byte{0x01, 0xff, 0x00, 0xff, 0xd0, 0xff}, prog[sof:]) // (image/jpeg skips these)
+	inComment := slices.Concat(jpg[:2], []byte{0xff, 0xfe, 0, 4, 0xff, 0xc2}, jpg[2:])
+	for _, tc := range []struct {
+		name   string
+		w, h   int
+		model  color.Model
+		format string
+		data   []byte
+		ok     bool
+	}{
+		{"24MP photo", 5712, 4284, color.YCbCrModel, "jpeg", jpg, true},
+		{"6K screenshot", 6016, 3384, color.NRGBAModel, "png", nil, true},
+		{"48MP photo", 8064, 6048, color.YCbCrModel, "jpeg", jpg, false},
+		{"5K, 16-bit", 5120, 2880, color.NRGBA64Model, "png", nil, false},
+		{"5K, 16-bit without alpha", 5120, 2880, color.RGBA64Model, "png", nil, false},
+		{"5K, 16-bit gray", 5120, 2880, color.Gray16Model, "png", nil, false},
+		{"4K, 16-bit", 3840, 2160, color.NRGBA64Model, "png", nil, true},
+		{"5K palette", 5120, 2880, color.Palette{color.White}, "png", nil, true},
+		{"12MP progressive", 4032, 3024, color.YCbCrModel, "jpeg", prog, true},
+		{"24MP progressive", 5712, 4284, color.YCbCrModel, "jpeg", prog, false},
+		{"24MP progressive after stray bytes", 5712, 4284, color.YCbCrModel, "jpeg", stray, false},
+		{"24MP with a comment like a marker", 5712, 4284, color.YCbCrModel, "jpeg", inComment, true},
+	} {
+		if err := checkInline(image.Config{Width: tc.w, Height: tc.h, ColorModel: tc.model}, tc.format, tc.data); (err == nil) != tc.ok {
+			t.Errorf("%s: err = %v", tc.name, err)
+		}
+	}
+	for name, data := range map[string][]byte{"progressive": prog, "stray": stray} {
+		if _, f, err := image.DecodeConfig(bytes.NewReader(data)); err != nil || f != "jpeg" {
+			t.Errorf("%s: not a JPEG Go reads: %v", name, err)
+		}
+	}
+	for cut := range prog { // a JPEG cut anywhere ends
+		progressive(prog[:cut])
 	}
 }
 

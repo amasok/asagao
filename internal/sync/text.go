@@ -55,6 +55,9 @@ var (
 	tImageFetch      = i18n.New("画像 %s の取得: %w", "fetching image %s: %w")
 	tImageOther      = i18n.New("画像 %s の取得: 別の添付 (%s) が返されました", "fetching image %s: another attachment (%s) came back")
 	tFileTooLarge    = i18n.New("ファイルが大きすぎます（100MB 超）", "the file is too large (over 100MB)")
+	tDownloadRefused = i18n.New("%s: %w", "%s: %w")
+	tNotHTTPS        = i18n.New("https でない場所からはダウンロードしません", "nothing is downloaded from a place that is not https")
+	tInnerPlace      = i18n.New("このコンピューターや内部のネットワークのアドレスからはダウンロードしません", "nothing is downloaded from an address of this computer or of the internal network")
 
 	// templates and projects
 	tTaskNameEmpty     = i18n.New("タスク名が空です", "the task name is empty")

@@ -24,12 +24,12 @@ func Run(l i18n.Lang, paths []string, protocol string) error {
 	}
 	protocol = Resolve(protocol)
 	if protocol == ProtocolOpen {
-		return OpenExternal(paths...)
+		return OpenImages(paths...)
 	}
 	in, out := os.Stdin, os.Stdout
 	state, err := term.MakeRaw(int(in.Fd()))
 	if err != nil {
-		return OpenExternal(paths...)
+		return OpenImages(paths...)
 	}
 	defer term.Restore(int(in.Fd()), state)
 	fmt.Fprint(out, "\x1b[?1049h\x1b[?25l") // alternate screen, hide cursor
@@ -73,7 +73,8 @@ func browse(keys *bufio.Reader, n int, show, open func(i int)) {
 
 // draw shows image i of paths in the terminal box b, with a caption on the last line.
 // An image whose size cannot be checked is not drawn but handed to external (the OS
-// viewer, which marks it as downloaded first).
+// viewer, which marks it as downloaded first), if its name is an image's: a text may name
+// any attachment as its image, and one that is not is opened only when the user asks (o).
 func draw(l i18n.Lang, out io.Writer, paths []string, i int, protocol string, b Box, external func(i int) error) {
 	Clear(out, protocol)
 	fmt.Fprint(out, "\x1b[2J\x1b[H")
@@ -84,7 +85,7 @@ func draw(l i18n.Lang, out io.Writer, paths []string, i int, protocol string, b 
 	}
 	caption := tCaption.F(l, displayName(paths[i]), i+1, len(paths))
 	switch {
-	case errors.Is(err, ErrUnknownSize) && external != nil:
+	case errors.Is(err, ErrUnknownSize) && external != nil && imageName(paths[i]):
 		if oerr := external(i); oerr != nil {
 			caption = tCaptionNoOpen.F(l, displayName(paths[i]), i18n.Message(l, err), i18n.Message(l, oerr))
 		} else {
