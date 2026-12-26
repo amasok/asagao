@@ -237,6 +237,7 @@ var helpVerbs = []struct {
 	}},
 	{tHelpAsk, []helpRow{
 		{[]string{"ask_agent"}, tVerbAsk, i18n.Text{}},
+		{[]string{"agent_chats"}, tVerbTalks, i18n.Text{}},
 		{[]string{"outbox"}, tVerbWaiting, i18n.Text{}},
 		{[]string{cmdApprove}, tVerbGoAhead, tHelpWaiting},
 		{[]string{cmdEdit}, tVerbEdit, tHelpWaiting},

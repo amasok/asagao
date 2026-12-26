@@ -433,7 +433,7 @@ func TestAskWatchClosedThenAnswered(t *testing.T) {
 		e.key("@", "m")
 		e.ask("enter")
 		e.key("esc")
-		if e.m.overlay != overlayNone || e.m.status != "答えが来たら知らせます (space g c で見られます)" {
+		if e.m.overlay != overlayNone || e.m.status != "答えが来たら知らせます (A で見られます)" {
 			t.Fatalf("esc: %v %q", e.m.overlay, e.m.status)
 		}
 		e.take(1)
@@ -443,7 +443,7 @@ func TestAskWatchClosedThenAnswered(t *testing.T) {
 		if e.m.overlay != overlayNone || e.selected() != row {
 			t.Fatal("the screen moved")
 		}
-		e.wantOnScreen("AI claude-code が「ログイン画面の文言を直す」に答えました (space g c)", "答え 1")
+		e.wantOnScreen("AI claude-code が「ログイン画面の文言を直す」に答えました (A)", "答え 1")
 		e.widths("told")
 		e.after(5*time.Second, 1)
 		if e.m.status != "" {
@@ -768,7 +768,7 @@ func TestAskWatchNotGiven(t *testing.T) {
 	e.key("esc")
 	e.must(e.st.RefuseAgentRequest(context.Background(), e.requests()[0].ID, watcherNo(1), "タスクがありません", e.now))
 	e.after(time.Second, 1)
-	e.wantStatus("「ログイン画面の文言を直す」の頼みごとは、渡せずに戻されました (space g c)")
+	e.wantStatus("「ログイン画面の文言を直す」の頼みごとは、渡せずに戻されました (A)")
 }
 
 // An expiry shown before it was read, then closed, is seen: not told again nor counted.

@@ -337,6 +337,9 @@ func (m *Model) handleWaitingKey(key string) (tea.Model, tea.Cmd) {
 			return m, m.turnWaiting(1)
 		case cmdPrevTab:
 			return m, m.turnWaiting(-1)
+		case cmdChats: // (whatever [keys] says of agent_chats)
+			m.leaveWaiting()
+			return m, m.openChatList("", false)
 		}
 		switch key {
 		case "?":
@@ -942,7 +945,7 @@ func (m *Model) waitingFooter() [][2]string {
 	case sectionUnsent:
 		return m.unsentFooter()
 	case sectionReplies:
-		return [][2]string{tab, {"c", tFootReply.In(l)}, {"enter", tFootThread.In(l)}, {"x", tFootNoReply.In(l)}, {"@", tFootAsk.In(l)}, help}
+		return [][2]string{tab, {m.screenKeyOf(screenReplies, cmdComment), tFootReply.In(l)}, {"enter", tFootThread.In(l)}, {"x", tFootNoReply.In(l)}, {"@", tFootAsk.In(l)}, help}
 	}
 	return [][2]string{tab, {"x", tFootMarkDone.In(l)}, {"enter", tFootDetail.In(l)}, {"s", tFootSet.In(l)}, {"@", tFootAsk.In(l)}, help}
 }

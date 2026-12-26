@@ -403,7 +403,8 @@ The keys are **verbs**. On every screen the same verb is the same key, and it ac
 | `@` | Ask the agent | Choose what it is about and the question ([Asking an agent](#asking-an-agent)) |
 | `!` | What is waiting | Four tabs: approvals, replies, what agents wait for, unsent ([What is waiting](#what-is-waiting)) |
 | `y` / `e` / `x` | Approve and send / fix / discard | On the approvals and the unsent changes, these three decide |
-| `r` | Sync | Sync now |
+| `r` | Sync | Sync now. On what is waiting: reply (To reply), send all (Not sent) |
+| `A` | The conversations | Those with the agent ([The list of conversations](#the-list-of-conversations)). The same on what is waiting and on the conversation screen |
 | `ctrl+o` | Open what arrived | [Handing the running TUI a place to open](#handing-the-running-tui-a-place-to-open) |
 | `?` | Help | `tab` for "This screen", "All keys" and "Marks and colors". `/` finds a key |
 
@@ -436,7 +437,7 @@ Press `space`, the letter of a group, and the letter of the action. `space /` fi
 |---|---|
 | `space t` Task | `d` duplicate, `h` time ([Time tracking](features.md#time-tracking)), `a` attach a file, `p` link a PR, `n` from a template ([Templates](features.md#templates)) |
 | `space p` Project | `m` members, `u` write a status, `f` add / remove a field, `d` duplicate, `x` archive, `o` the [overview](#project-overview-and-brief) full screen, `l` the statuses, `g` tag names and colors, `n` from a template |
-| `space g` Go to | `l` [local activity](#local-activity), `c` [the conversations](#the-list-of-conversations), `g` [goals](#goals-and-portfolios), `f` portfolios, `p` [⌂ progress](#progress-and-place-not-found) |
+| `space g` Go to | `l` [local activity](#local-activity), `c` [the conversations](#the-list-of-conversations) (also `A`), `g` [goals](#goals-and-portfolios), `f` portfolios, `p` [⌂ progress](#progress-and-place-not-found) |
 | Other | `space r` sync now, `space k` key settings, `space w` passkey, `space i` clear the cache (to use another account and the like; local-only tasks are kept), `space q` quit |
 
 What your plan or being offline rules out is not in the columns (`space /` shows it dim, with the reason). `asagao project archive --undo <name>` brings an archived project back.
@@ -495,7 +496,7 @@ Pressing a direct key that is gone says the new one on the bottom line. Where ea
 | `H` / `L` (board) | A card to the next column | `m m`, and choose the column |
 | `l` / `s` / `R` on unsent changes | Send yours / keep Asana's / send again | `y` / `x` / `y` |
 | `space` / `J` `K` / `x` / `n` on approvals | Choose / scroll what is in it / leave out / lane | `V` / `ctrl+d` `ctrl+u` / `x` in the table of `e` / `f` |
-| `p` / `a` / `n` / `d` / `l` in a conversation | Proposals / go on / a new one / keep in local / the list | `enter` / `@` / `@` / `m` / `tab` |
+| `p` / `a` / `n` / `d` / `l` in a conversation | Proposals / go on / a new one / keep in local / the list | `enter` / `@` / `@` / `m` / `tab`, `A` |
 | `space` / `A` / `enter` / `v` on proposals | Choose / all / make / full text | `V` / `*` / `a` / `enter` |
 
 "⌂ Awaiting reply" and "⌂ Agents waiting" of the sidebar are now tabs of `!`, and "⌂ Progress" is `space g p`.
@@ -509,7 +510,9 @@ In v0.26.0 the keys that approve and send, and that discard, changed too. The ol
 | Approvals, Not sent, choosing proposals | `d` | Discard | `x` |
 | The table that changes an approval | `d` | Leave the field out | `x` |
 
-Two lines in the settings bring the old keys back ([Appearance and key settings](#appearance-and-key-settings)).
+The same version added `r` to reply on To reply, and `A` for the list of conversations. The keys before (`c` on To reply, `space g c`, `tab` on the conversation screen) still work.
+
+Two lines in the settings bring the old keys that send and discard back ([Appearance and key settings](#appearance-and-key-settings)).
 
 ### The space menu
 
@@ -576,7 +579,7 @@ Every key of the earlier `space` menu, and what it is now.
 | `r` / `!` | Sync now / unsent changes and conflicts | `r` / `!` |
 | `Z` | (In progress) delete all that is attached | `d` there |
 | `I` | Clear the cache | `space i` |
-| `,` | The conversations with agents | `space g c` |
+| `,` | The conversations with agents | `A` (also `space g c`) |
 | `?` / `q` | Help / quit | `?` / `q` |
 
 ## By what you do
@@ -596,7 +599,7 @@ Split into nine things you do, so that you can start from what you want. The key
 | [AI is waiting](#agents-waiting) | Tasks AI goes on with once you finish them | Complete them |
 | [Not sent](#changes-not-sent-yet-and-conflicts) | Changes that have not reached Asana, conflicts and failures first | Send, fix or drop |
 
-`tab` goes to the next tab, `!` or `esc` closes it. Each tab remembers its cursor.
+`tab` goes to the next tab, `!` or `esc` closes it. `A` opens [the list of conversations](#the-list-of-conversations) from any tab. Each tab remembers its cursor.
 
 #### Awaiting reply
 
@@ -612,7 +615,7 @@ The tasks where AI asked something in a local conversation (a local task's, or o
 
 | Key | Action |
 |---|---|
-| `c` | Reply |
+| `r` / `c` | Reply |
 | `enter` | Open the conversation |
 | `x` | No reply needed (`x` again undoes it) |
 | `@` | Ask the agent |
@@ -1581,7 +1584,7 @@ Once asked, a screen waits for the answer.
 | `@` | Ask another in its place ("ask again" when it was given back or expired) |
 
 - When the answer comes, it becomes the conversation screen, with `AI <name>` as who answered. Choosing proposals, putting the answer in the local thread and so on are the same as with an answer of `[agent]`.
-- If it was closed, the bottom line says `AI claude-code answered "Fix the login text" (space g c)` and the header shows `answers 1`. While you are writing something, it tells you after that. The request goes on and its answer is kept even if you close the TUI.
+- If it was closed, the bottom line says `AI claude-code answered "Fix the login text" (A)` and the header shows `answers 1`. While you are writing something, it tells you after that. The request goes on and its answer is kept even if you close the TUI.
 - An agent may give a request back with a reason (`Given back`). A request expires when no one takes it for 10 minutes, or when no answer comes for 24 hours after it was taken. When nothing is heard from the agent, it says "It is gone".
 - Requests still going on and answers you have not seen are at the top of [the list of conversations](#the-list-of-conversations), and under the task's name in its detail.
 
@@ -1610,7 +1613,7 @@ Under 100 columns, older turns are folded and everything is in one column.
 | `@` | Ask on, handing over the turns so far. Choosing anything but "Go on with the last one" in the window starts a new conversation |
 | `o` | Copy the open turn's answer |
 | `m` | Put the open turn's answer in the task's local conversation as your message (`tui`; not sent to Asana). Not when the scope is a project or marked tasks |
-| `tab` | [The list of conversations](#the-list-of-conversations) |
+| `tab` / `A` | [The list of conversations](#the-list-of-conversations) |
 | `esc` / `q` | Close (the conversation is kept: open it again from the list) |
 
 - While the waiting screen or the conversation screen is open, the bottom line shows the keys that work there.
@@ -1655,7 +1658,9 @@ Under 100 columns, older turns are folded and everything is in one column.
 
 ##### The list of conversations
 
-`tab` on the conversation screen or `space g c` (anywhere) opens it.
+`A` opens it: in the list, the detail and the sidebar, on the four tabs of [what is waiting](#what-is-waiting), and on the conversation screen (not on an approval in full, the table that changes one, or the proposals). `tab` on the conversation screen and `space g c` open it too.
+
+In the list, the detail and the sidebar, `agent_chats` in `[keys]` changes `A` ([Appearance and key settings](#appearance-and-key-settings)). On what is waiting and on the conversation screen it is always `A`.
 
 ```
 ╭──────────────────────────────────────────────────────────────────────────╮

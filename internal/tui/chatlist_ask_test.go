@@ -490,7 +490,7 @@ func TestDetailAsked(t *testing.T) {
 		e.ends(id, "はい。", "")
 		e.tick()
 		at := e.now.Format("15:04")
-		said("答え: AI claude-code が "+at+" に答えました  space g c で読む", "Answer: AI claude-code answered at "+at+"  space g c reads it",
+		said("答え: AI claude-code が "+at+" に答えました  A で読む", "Answer: AI claude-code answered at "+at+"  A reads it",
 			"答えた "+at+" AI claude-code", "answered "+at+" AI claude-code")
 		e.widths("answered")
 		e.openChat(t)
