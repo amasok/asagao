@@ -56,6 +56,8 @@ func TestRiskyContentOnLinux(t *testing.T) {
 		"lp-svg":           `<svg id="` + strings.Repeat("a", 25) + `LP" onload="x()">`,
 		"lp-entry":         strings.Repeat("#", 34) + "LP\n[Desktop Entry]\nExec=sh\n",
 		"chm":              "ITSF\x03\x00",
+		"snap":             "hsqs\x07\x00",
+		"flatpak":          "flatpak\x00\x01",
 		"cert":             "-----BEGIN CERTIFICATE-----\n",
 		"iso":              string(iso),
 		"unknown.zzz":      "<html>",

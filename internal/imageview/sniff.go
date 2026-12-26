@@ -22,11 +22,12 @@ const (
 )
 
 // riskyStarts are the first bytes of the kinds of riskyExts told by them: programs (ELF,
-// Windows, Java and Mach-O), scripts, packages (deb, rpm, xar, crx), links and help files
-// of Windows, and certificates.
+// Windows, Java and Mach-O), scripts, packages (deb, rpm, xar, crx, snap, flatpak), links
+// and help files of Windows, and certificates. An MSI is not here: it starts as the old
+// Office documents do.
 var riskyStarts = []string{
 	"\x7fELF", "MZ", "\xca\xfe\xba\xbe", "\xcf\xfa\xed\xfe", "\xce\xfa\xed\xfe",
-	"#!", "!<arch>\n", "\xed\xab\xee\xdb", "xar!", "Cr24",
+	"#!", "!<arch>\n", "\xed\xab\xee\xdb", "xar!", "Cr24", "hsqs", "flatpak\x00",
 	"L\x00\x00\x00\x01\x14\x02\x00", "ITSF", "-----BEGIN ",
 }
 
