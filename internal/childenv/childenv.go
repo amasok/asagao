@@ -68,17 +68,20 @@ func WithoutAgentKeys(environ []string) []string {
 // (secretSuffixes): the command asked is an agent, which needs its key to answer. The
 // CLAUDE_CODE_SKIP_*_AUTH flags (no secret, "1") tell Claude Code that a gateway signs in
 // for it on Bedrock, Vertex or Foundry; without them it would ask for the cloud's keys.
+// AWS_BEARER_TOKEN_BEDROCK is Bedrock's API key, and ANTHROPIC_CUSTOM_HEADERS may hold an
+// Authorization header: no suffix tells them, but WithoutAgentKeys has to know them.
 var agentKeys = map[string]bool{
 	"ANTHROPIC_API_KEY": true, "ANTHROPIC_AUTH_TOKEN": true, "CLAUDE_CODE_OAUTH_TOKEN": true,
 	"OPENAI_API_KEY": true, "GEMINI_API_KEY": true,
+	"AWS_BEARER_TOKEN_BEDROCK": true, "ANTHROPIC_CUSTOM_HEADERS": true,
 	"CLAUDE_CODE_SKIP_BEDROCK_AUTH": true, "CLAUDE_CODE_SKIP_VERTEX_AUTH": true, "CLAUDE_CODE_SKIP_FOUNDRY_AUTH": true,
 }
 
 // secretSuffixes end the names of other services' tokens and keys (GITHUB_PERSONAL_ACCESS_TOKEN,
 // NPM_TOKEN, GITLAB_PAT, AWS_SECRET_ACCESS_KEY, STRIPE_KEY, NPM_AUTH…): they are not handed
-// to the agent either (Issues #183, #205).
+// to the agent either (Issues #183, #205; DB_PASS and the like, #458).
 var secretSuffixes = []string{"_TOKEN", "_PAT", "_KEY", "_API_KEY", "_APIKEY", "_ACCESS_KEY", "_SECRET", "_SECRET_KEY",
-	"_PASSWORD", "_PASSWD", "_CREDENTIALS", "_AUTH"}
+	"_PASSWORD", "_PASSWD", "_CREDENTIALS", "_AUTH", "_PASS", "_PASSPHRASE", "_PWD"}
 
 // secretNames are dropped by their whole name: SSH_AUTH_SOCK lets the agent sign with the
 // keys in ssh-agent (Issue #205), and the others are the variables by which well-known

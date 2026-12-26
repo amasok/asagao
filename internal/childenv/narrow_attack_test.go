@@ -38,7 +38,8 @@ func TestAttackDropEnvBoundaries(t *testing.T) {
 // hold no secret are kept (Issue #453).
 func TestDropEnvSecretNames(t *testing.T) {
 	for _, k := range []string{"PGPASSWORD", "pgpassword", "MYSQL_PWD", "SQLCMDPASSWORD", "SNOWSQL_PWD", "SSHPASS", "BORG_PASSPHRASE",
-		"PULUMI_CONFIG_PASSPHRASE", "RCLONE_CONFIG_PASS", "DOCKER_AUTH_CONFIG", "AZURE_STORAGE_CONNECTION_STRING"} {
+		"PULUMI_CONFIG_PASSPHRASE", "RCLONE_CONFIG_PASS", "DOCKER_AUTH_CONFIG", "AZURE_STORAGE_CONNECTION_STRING",
+		"DB_PASS", "smtp_pass", "GPG_PASSPHRASE", "ORACLE_PWD"} { // (#458: by their suffix)
 		if !dropEnv(k, "x") {
 			t.Errorf("%q kept", k)
 		}
@@ -55,7 +56,7 @@ func TestDropEnvSecretNames(t *testing.T) {
 // for the command of [explain], not for the agent's (Issue #453).
 func TestWithoutAgentKeys(t *testing.T) {
 	keys := []string{"ANTHROPIC_API_KEY=k", "ANTHROPIC_AUTH_TOKEN=k", "CLAUDE_CODE_OAUTH_TOKEN=k", "openai_api_key=k", "GEMINI_API_KEY=k",
-		"CLAUDE_CODE_SKIP_BEDROCK_AUTH=1"}
+		"AWS_BEARER_TOKEN_BEDROCK=k", "ANTHROPIC_CUSTOM_HEADERS=Authorization: Bearer k", "CLAUDE_CODE_SKIP_BEDROCK_AUTH=1"}
 	in := append([]string{"PATH=/bin", "GH_TOKEN=g"}, keys...)
 	if got, want := Narrow(in), append([]string{"PATH=/bin"}, keys...); !slices.Equal(got, want) {
 		t.Errorf("Narrow = %q, want %q", got, want)
