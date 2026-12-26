@@ -376,6 +376,7 @@ func TestSendKeysAreNotWrittenInTexts(t *testing.T) {
 		"tApvBuildHelp": tApvBuildHelp, "tApvEditSaved": tApvEditSaved, "tApvEditedBanner": tApvEditedBanner,
 		"tApvAgain": tApvAgain, "tApvTakenOut": tApvTakenOut, "tApvTableNote": tApvTableNote,
 		"tUnsentAsks": tUnsentAsks, "tUnsentWaitCheck": tUnsentWaitCheck, "tUnsentNoFix": tUnsentNoFix, "tWaitHeld": tWaitHeld,
+		"tApvExcluded": tApvExcluded, "tApvRestored": tApvRestored, "tApvRowAdded": tApvRowAdded,
 	}
 	ja, en := regexp.MustCompile(`(^|[^A-Za-z%])[adxy]([^A-Za-z]|$)`), regexp.MustCompile(`(^|[^A-Za-z%'])[dxy]([^A-Za-z]|$)`)
 	check := func(name string, l i18n.Lang, s string) {

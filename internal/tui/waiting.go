@@ -612,12 +612,13 @@ type sendPress struct {
 }
 
 // pressedAgain notes that key, one that sends, is pressed now, and reports how long after
-// the press before it is, and whether that was of the same key within sendAgain.
+// the press before it is, and whether that was of the same key within sendAgain (or later
+// than now: the clock was set back).
 func (m *Model) pressedAgain(key string) (since time.Duration, again bool) {
 	last, now := m.waiting.lastSend, m.deps.Now()
 	m.waiting.lastSend = sendPress{key: key, at: now}
 	since = now.Sub(last.at)
-	return since, last.key == key && since >= 0 && since < sendAgain
+	return since, last.key == key && since < sendAgain
 }
 
 // sendScreen is the screen of what waits whose keys send (ok false: none is shown).

@@ -299,7 +299,10 @@ func TestArriveAttackApprovalKeys(t *testing.T) {
 	h.m.deps.Now = c.now
 	h.arrive(StartAt{}.withApproval(tuiApvID2))
 	c.add(time.Second)
-	h.key("y", "y", "y")
+	for range 3 { // (a second apart: sendHeld does not take them otherwise)
+		h.key("y")
+		c.add(sendAgain)
+	}
 	if approvalState(t, st, tuiApvID2) != approval.StateAwaiting {
 		t.Fatal("a approved what was not chosen")
 	}

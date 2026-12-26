@@ -403,8 +403,8 @@ func TestAttackSendKeyBoundary(t *testing.T) {
 	}
 }
 
-// A clock set back between the repeats lets at most one more through. (time.Now carries a
-// monotonic reading, so this does not happen with the real clock.)
+// A clock set back between the repeats lets no more through. (time.Now carries a monotonic
+// reading, so this does not happen with the real clock.)
 func TestAttackSendKeyClockGoesBack(t *testing.T) {
 	t.Parallel()
 	h, st, c := waitingHand(t, settings.KeymapVerbs, 160, 40)
@@ -414,7 +414,7 @@ func TestAttackSendKeyClockGoesBack(t *testing.T) {
 	h.screen()
 	c.at = c.at.Add(-time.Hour)
 	h.hold(c, "y", 40)
-	if n := approvedCount(t, st); n > 2 {
-		t.Errorf("%d approved after the clock went back", n)
+	if n := approvedCount(t, st); n != 1 {
+		t.Errorf("%d approved after the clock went back, want 1", n)
 	}
 }

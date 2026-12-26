@@ -90,6 +90,7 @@ func TestAttackApproveTwiceSendsOnce(t *testing.T) {
 	if first == nil {
 		t.Fatalf("a did not approve: %q", h.m.status)
 	}
+	h.settle() // (so that what stops the second is that the first is under way)
 	_, second := h.m.Update(keyMsg("y"))
 	if second != nil {
 		t.Error("a second a sent again")

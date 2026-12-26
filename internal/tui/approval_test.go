@@ -246,6 +246,7 @@ func TestApprovalApproveOnce(t *testing.T) {
 	key := tea.KeyPressMsg{Code: 'y', Text: "y"}
 	h.settle() // (a second after the y before: sendHeld)
 	_, first := h.m.Update(key)
+	h.settle() // (so that what stops the second is that the first is under way)
 	_, second := h.m.Update(key)
 	if first == nil {
 		t.Fatal("a on the list does not approve what the preview showed")
