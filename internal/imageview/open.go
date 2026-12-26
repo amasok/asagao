@@ -44,17 +44,17 @@ var riskyExts = map[string]bool{}
 func init() {
 	for _, e := range strings.Fields(`
 		app command terminal term tool workflow wflow action caction service shortcut definition
-		sh bash zsh csh tcsh ksh fish py pyw pyc pyz pyzw pl rb php js mjs cjs jse jxa scpt scptd applescript osascript lua tcl
+		sh bash zsh csh tcsh ksh fish py pyw pyc pyz pyzw pl pm rb rbw php php3 php4 phtml js mjs cjs jse jxa scpt scptd applescript osascript lua tcl
 		jar class jnlp
 		webloc inetloc fileloc afploc ftploc atloc mailloc newsloc smbloc vncloc nslloc url desktop lnk webarchive alfredworkflow
 		webbookmark webhistory download ssdownload savedsearch cannedsearch
 		rdp rdg vnc ica tblk ovpn remmina vv internetconnect networkconnect
 		html htm xhtml xhtm xht shtml jhtml mht mhtml svg svgz xml xsl xslt xbl swf
 		pkg mpkg xip air ipa ipsw apk
-		dmg dmgpart smi iso img udif cdr dvdr toast asif sparseimage sparsebundle backupbundle vhd vhdx ova ovf vbox
+		dmg dmgpart smi iso img udif cdr dvdr toast asif sparseimage sparsebundle backupbundle vhd vhdx ova ovf vbox vmx utm pvm
 		mobileconfig configprofile provisionprofile mobileprovision
 		cer cert crt der pem p7b p7c p12 pfx pkcs12 keychain keychain-db
-		bundle plugin prefpane sysprefex saver kext dylib so qlgenerator mdimporter osax seplugin appex xpc wdgt widget
+		bundle plugin prefpane sysprefex saver qtz kext dext dylib so dll qlgenerator mdimporter osax seplugin appex xpc wdgt widget
 		safariextz crx xpi vsix oxt mcpb dxt alfredpreferences popclipext popclipextz bttpreset kmmacros lbaction vbox-extpack
 		appimage run bin out elf deb rpm snap flatpak flatpakref flatpakrepo ymp
 		exe msi msp msix appx com pif bat cmd ps1 psm1 vbs vbe wsf wsh hta chm scr cpl reg inf gadget msc
@@ -92,8 +92,18 @@ func OpenFiles(paths ...string) (revealed []string, err error) {
 // its image, so only files with an image's name are opened without the user having chosen
 // them: the others are shown in the file manager, as risky files are.
 func OpenImages(paths ...string) error {
-	_, err := openUnless(func(p string) bool { return !rich.IsImageName(p) || Risky(p) }, paths)
+	_, err := openUnless(func(p string) bool { return !imageName(p) || Risky(p) }, paths)
 	return err
+}
+
+// imageName reports whether path is named as an image: those asagao shows, and those only
+// the OS viewer does.
+func imageName(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".tif", ".tiff", ".heif", ".avif", ".jfif", ".jxl", ".jp2":
+		return true
+	}
+	return rich.IsImageName(path)
 }
 
 func openUnless(reveal func(path string) bool, paths []string) (revealed []string, err error) {

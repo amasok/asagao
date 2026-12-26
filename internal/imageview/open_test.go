@@ -52,7 +52,8 @@ func TestRisky(t *testing.T) {
 	}
 	for _, ext := range strings.Fields(`term cdr dvdr toast udif wflow provisionprofile internetconnect networkconnect
 		webbookmark webhistory html htm xhtml svg mht mhtml HTML Svg caction dmgpart asif backupbundle nslloc sysprefex
-		shtml xht xml ovpn flatpak vsix crx cer p12`) {
+		shtml xht xml ovpn flatpak vsix crx cer p12
+		vmx utm pvm phtml rbw pm php php3 php4 js qtz dext dll so qlgenerator`) {
 		if !Risky(file(t, dir, "x."+ext, 0o600)) {
 			t.Errorf("Risky(x.%s) = false", ext)
 		}
@@ -107,10 +108,11 @@ func TestNotAnImageIsNotOpenedByItself(t *testing.T) {
 	}
 
 	cmds := fakeOpen(t, "darwin") // the terminals that show no image
-	if err := Run(i18n.Ja, []string{pdf, heic}, ProtocolOpen); err != nil {
+	tiff := file(t, dir, "125-scan.TIFF", 0o600)
+	if err := Run(i18n.Ja, []string{pdf, heic, tiff}, ProtocolOpen); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"open " + heic, "open -R " + pdf}; !slices.Equal(*cmds, want) {
+	if want := []string{"open " + heic + " " + tiff, "open -R " + pdf}; !slices.Equal(*cmds, want) {
 		t.Errorf("commands %q, want %q", *cmds, want)
 	}
 }

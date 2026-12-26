@@ -75,7 +75,7 @@ type Syncer struct {
 	// CacheDir is where attachments are downloaded (default: xdg.CacheDir()/attachments).
 	CacheDir string
 	// Download fetches a pre-signed attachment URL. It must not add the Asana
-	// Authorization header (the storage service rejects it). Default: plain HTTP GET.
+	// Authorization header (the storage service rejects it). Default: httpDownload.
 	Download func(ctx context.Context, url string) ([]byte, error)
 	now      func() time.Time
 	sleep    func(context.Context, time.Duration) error // replaced in tests

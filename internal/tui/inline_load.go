@@ -60,8 +60,8 @@ func (m *Model) prepareInline() tea.Cmd {
 		m.cache.inline = map[string]*inlineImage{}
 	}
 	for _, gid := range taskImages(d) {
-		if img := m.cache.inline[gid]; img != nil && (img.loading || img.png != nil) {
-			continue // loading or loaded; failed images are tried again
+		if img := m.cache.inline[gid]; img != nil && (img.loading || img.png != nil || img.noRoom) {
+			continue // loading or loaded; failed images are tried again, but for want of room
 		}
 		m.cache.inline[gid] = &inlineImage{loading: true}
 		loads.waiting = append(loads.waiting, gid)
@@ -119,7 +119,7 @@ func (m *Model) leaveInline() {
 	loads.task, loads.waiting = "", nil
 	loads.gen++
 	for gid, img := range m.cache.inline {
-		if img.loading {
+		if img.loading || img.noRoom {
 			delete(m.cache.inline, gid)
 		}
 	}
@@ -141,7 +141,7 @@ func (m *Model) onInlineLoaded(msg inlineLoadedMsg) tea.Cmd {
 		return m.loadInline() // of a task left
 	}
 	if msg.err == nil && !m.roomForInline(len(msg.png)) {
-		msg.err = i18n.Errorf(tImgTooMuch, maxInlineBytes>>20)
+		img.noRoom, msg.err = true, i18n.Errorf(tImgTooMuch, maxInlineBytes>>20)
 	}
 	img.loading, img.err = false, msg.err
 	if msg.err != nil {

@@ -135,6 +135,8 @@ func (t *guardedTransport) control(_, address string, _ syscall.RawConn) error {
 var nat64 = netip.MustParsePrefix("64:ff9b::/96")
 
 // outerAddr reports whether ip is neither this computer's nor of the network it is in.
+// 100.64.0.0/10 and 198.18.0.0/15 are let through on purpose: some companies' VPNs and
+// filters answer such an address for any name outside.
 func outerAddr(ip netip.Addr) bool {
 	ip = ip.Unmap().WithZone("")
 	if nat64.Contains(ip) {

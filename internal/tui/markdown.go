@@ -148,6 +148,7 @@ type inlineImage struct {
 	sentCols int // size of the virtual placement sent to the terminal
 	sentRows int
 	loading  bool
+	noRoom   bool // not kept (roomForInline): not tried again until the task is left
 	err      error
 }
 

@@ -28,8 +28,8 @@ var mayBeNil = map[string]string{
 	"sync.Syncer.sleep":     "nil waits for real (replaced in tests only)",
 	"sync.Syncer.Progress":  "optional: the entry points that show progress set it",
 	"sync.Puller.Progress":  "optional (Syncer.Progress)",
-	"sync.Syncer.Download":  "nil is a plain HTTP GET",
-	"sync.Details.Download": "nil is a plain HTTP GET (Syncer.Download)",
+	"sync.Syncer.Download":  "nil is an HTTPS GET that refuses inner addresses (download.go)",
+	"sync.Details.Download": "nil is an HTTPS GET that refuses inner addresses (Syncer.Download)",
 	// Issue #105: the entry point sets the GitHub Projects of its settings (cli: WithGitHubScope)
 	"app.UseCases.githubScope": "nil shows no GitHub Project: the entry point sets the settings' (WithGitHubScope)",
 	"app.Query.Scope":          "nil shows no GitHub Project (UseCases.githubScope)",

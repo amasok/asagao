@@ -12,7 +12,6 @@ import (
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 
-	"github.com/amasok/asagao/internal/domain/rich"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -86,7 +85,7 @@ func draw(l i18n.Lang, out io.Writer, paths []string, i int, protocol string, b 
 	}
 	caption := tCaption.F(l, displayName(paths[i]), i+1, len(paths))
 	switch {
-	case errors.Is(err, ErrUnknownSize) && external != nil && rich.IsImageName(paths[i]):
+	case errors.Is(err, ErrUnknownSize) && external != nil && imageName(paths[i]):
 		if oerr := external(i); oerr != nil {
 			caption = tCaptionNoOpen.F(l, displayName(paths[i]), i18n.Message(l, err), i18n.Message(l, oerr))
 		} else {

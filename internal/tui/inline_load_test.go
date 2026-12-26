@@ -202,4 +202,12 @@ func TestInlineImagesKeptUpToALimit(t *testing.T) {
 	if shown != 2 || refused != 1 || l.m.inlineBytes() > 2*size || l.m.cache.inline["1"] != nil {
 		t.Errorf("shown %d, refused %d, %d bytes: %v", shown, refused, l.m.inlineBytes(), l.m.cache.inline)
 	}
+	if l.m.prepareInline() != nil { // (the task is read again)
+		t.Error("what there was no room for is decoded again")
+	}
+	l.m.detail.task = imageTask("c", "5")
+	load(1)
+	if img := l.m.cache.inline["5"]; img == nil || img.png == nil {
+		t.Errorf("another task with the image: %+v", img)
+	}
 }
