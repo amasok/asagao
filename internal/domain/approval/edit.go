@@ -17,8 +17,8 @@ import (
 var (
 	tMaybeSent = i18n.New("[%d] は Asana に届いたかもしれないので、書き換え・外すことはできません",
 		"[%d] may have reached Asana: it cannot be changed or taken out")
-	tNotEditable = i18n.New("[%d] (%s) は書き換えられません。外す (x) ことはできます",
-		"[%d] (%s) cannot be changed; it can be taken out (x)")
+	tNotEditable = i18n.New("[%d] (%s) は書き換えられません。外すことはできます",
+		"[%d] (%s) cannot be changed; it can be taken out")
 	tFieldNotEditable = i18n.New("[%d] の「%s」は書き換えられません", "the %[2]s of [%[1]d] cannot be changed")
 	tNoField          = i18n.New("%s に「%s」という項目はありません", "%s has no field %s")
 	tNoEntry          = i18n.New("[%d] はこの承認待ちにありません", "[%d] is not an entry of this approval")

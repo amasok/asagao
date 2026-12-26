@@ -724,7 +724,7 @@ func TestQuitProposalsWrittenAgain(t *testing.T) {
 	t.Run("dropped", func(t *testing.T) {
 		t.Parallel()
 		h, doc := open(t)
-		h.key("e", "d")
+		h.key("e", "x")
 		leave(h)
 		unsaved(t, h, "dropped", false)
 		*doc = "もう一度直した名前\n\n直した本文"

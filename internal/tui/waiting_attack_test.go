@@ -42,7 +42,7 @@ func TestAttackApprovalRowNamesAsanasSection(t *testing.T) {
 	}
 }
 
-// d, y, and a at once: the one the cursor went on to is not approved.
+// x, y, and y at once: the one the cursor went on to is not approved.
 func TestAttackApproveRightAfterDiscard(t *testing.T) {
 	t.Parallel()
 	h, st, c := waitingHand(t, settings.KeymapVerbs, 160, 40)
@@ -50,7 +50,7 @@ func TestAttackApproveRightAfterDiscard(t *testing.T) {
 	c.at = c.at.Add(time.Second)
 	h.screen()
 	c.at = c.at.Add(time.Second)
-	h.key("d")
+	h.key("x")
 	if h.m.waiting.ask == nil {
 		t.Fatalf("d asks nothing: %q\n%s", h.m.status, h.screen())
 	}
@@ -60,7 +60,7 @@ func TestAttackApproveRightAfterDiscard(t *testing.T) {
 		t.Fatalf("not discarded: %s (%s)", s, h.m.status)
 	}
 	h.screen()
-	h.key("a", "d", "a")
+	h.key("y", "x", "y")
 	if h.m.waiting.ask != nil {
 		t.Errorf("d was taken at once")
 	}
@@ -87,7 +87,7 @@ func TestAttackApprovalTableAAfterOthersChange(t *testing.T) {
 			WHERE approval_id = ? AND kind = 'update_task'`, boardApvLogin); err != nil {
 			t.Fatal(err)
 		}
-		h.key("a")
+		h.key("y")
 		if approved(t, st, boardApvLogin) {
 			t.Errorf("%s: approved what was not shown", keymap)
 		}

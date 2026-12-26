@@ -240,11 +240,11 @@ func TestProposalsVerbsDrop(t *testing.T) {
 	t.Parallel()
 	h, _ := talkJa(t, 160, 40)
 	h.openTalk()
-	h.key("enter", "V", "j", "V", "d")
+	h.key("enter", "V", "j", "V", "x")
 	if items := h.m.shownProposals(); len(items) != 1 || items[0].N != 3 {
 		t.Fatalf("left %+v", items)
 	}
-	h.key("d", "a") // (too soon: they would be about the next one)
+	h.key("x", "a") // (too soon: they would be about the next one)
 	if len(h.m.shownProposals()) != 1 || h.m.waiting.ask != nil {
 		t.Fatal("d or a was taken at once after d")
 	}
@@ -338,7 +338,7 @@ func TestProposalsVerbsKeepWhatWasWritten(t *testing.T) {
 	h.openTalk()
 	h.key("enter", "e", "esc", "enter")
 	h.wantOnScreen("直した名前", "直した本文")
-	h.key("d", "esc", "esc") // (dropped, and out of the conversation)
+	h.key("x", "esc", "esc") // (dropped, and out of the conversation)
 	h.openTalk()
 	h.key("enter")
 	h.wantOnScreen("直した名前", "直した本文")

@@ -84,7 +84,7 @@ func TestGitHubCommentAttackDropped(t *testing.T) {
 		t.Fatalf("queued %d", len(q))
 	}
 	h.openTab(sectionUnsent)
-	h.key("d", "down", "enter")
+	h.key("x", "down", "enter")
 	if len(githubComments(t, st)) != 0 {
 		h.key("y")
 	}

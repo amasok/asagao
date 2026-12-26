@@ -4,8 +4,8 @@ import "github.com/amasok/asagao/internal/i18n"
 
 // The words of changing an approval before approving it (approval_edit.go, Issue #294 段 3).
 var (
-	tApvEditSaved = i18n.New("書き換えました。中身を確かめてから a で承認してください",
-		"Changed. Look at what it holds again before approving it with a")
+	tApvEditSaved = i18n.New("書き換えました。中身を確かめてから %s で承認してください",
+		"Changed. Look at what it holds again before approving it with %s")
 	tApvEditSaving = i18n.New("保存しています…", "Saving…")
 
 	tApvExcludeMore = i18n.New("%s を外すと、%s も外れます。%d 行を外しますか (残るのは %d 行)? y/n",
@@ -18,10 +18,10 @@ var (
 		"that takes every change out. Discard this approval? y/n")
 	tApvExcludeOutside = i18n.New("外すと、承認の外のものも消えるか変わります。先にそれを動かすか消してください:",
 		"taking it out would remove or change what is not this approval's too; move or delete it first:")
-	tApvExcluded = i18n.NewN("%d 行を外しました。中身を確かめてから a で承認してください", "%d change taken out. Look at what is left before approving it with a", "%d changes taken out. Look at what is left before approving it with a")
+	tApvExcluded = i18n.NewN("%d 行を外しました。中身を確かめてから %s で承認してください", "%d change taken out. Look at what is left before approving it with %s", "%d changes taken out. Look at what is left before approving it with %s")
 
-	tApvEditedBanner = i18n.New("✎ %s が %s に書き換えました。中身を確かめてから a で承認してください",
-		"✎ changed by %s at %s. Look at what it holds before approving it with a")
+	tApvEditedBanner = i18n.New("✎ %s が %s に書き換えました。中身を確かめてから %s で承認してください",
+		"✎ changed by %s at %s. Look at what it holds before approving it with %s")
 	tApvEditedYou  = i18n.New("あなた", "you")
 	tApvEditedWeb  = i18n.New("web のあなた", "you on the web")
 	tApvEditedMark = i18n.New("✎ 書き換え", "✎ changed")
@@ -32,8 +32,8 @@ var (
 	tApvExcludedL  = i18n.New("外した変更: %s %s %s", "Taken out: %s %s %s")
 
 	// stage 4a (design-fields.md 5・6 章)
-	tApvRestored       = i18n.NewN("%d 行を戻しました。中身を確かめてから a で承認してください", "%d change put back. Look at what it holds before approving it with a", "%d changes put back. Look at what it holds before approving it with a")
-	tApvRowAdded       = i18n.NewN("%d 行を足しました。中身を確かめてから a で承認してください", "%d change added. Look at what it holds before approving it with a", "%d changes added. Look at what it holds before approving it with a")
+	tApvRestored       = i18n.NewN("%d 行を戻しました。中身を確かめてから %s で承認してください", "%d change put back. Look at what it holds before approving it with %s", "%d changes put back. Look at what it holds before approving it with %s")
+	tApvRowAdded       = i18n.NewN("%d 行を足しました。中身を確かめてから %s で承認してください", "%d change added. Look at what it holds before approving it with %s", "%d changes added. Look at what it holds before approving it with %s")
 	tApvNotRemovable   = i18n.New("%s は消せません (この変更に欠かせない欄です)", "%s cannot be removed (the change needs it)")
 	tApvReselectFirst  = i18n.New("%s を選び直してから保存してください", "choose %s again before saving")
 	tApvReselect       = i18n.New("選び直してください", "choose again")

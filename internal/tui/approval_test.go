@@ -216,7 +216,7 @@ func fakeApvAsana(t *testing.T, st *store.Store) (*sync.Syncer, *apvAsana) {
 	return &sync.Syncer{API: api, Store: st, RichText: richtext.Converter{}, ApprovalKey: wire.ApprovalKey()}, f
 }
 
-// a approves only after the screen was shown, and once: a second a while the first is
+// y approves only after the screen was shown, and once: a second y while the first is
 // approved does nothing, and the change is sent to Asana once.
 func TestApprovalApproveOnce(t *testing.T) {
 	st := fixtureStore(t)
@@ -227,7 +227,7 @@ func TestApprovalApproveOnce(t *testing.T) {
 	syncer, f := fakeApvAsana(t, st)
 	goOnline(h.m, syncer)
 	h.openApprovals()
-	h.key("a") // what it holds is drawn first (the preview below the list)
+	h.key("y") // what it holds is drawn first (the preview below the list)
 	if got := approvalState(t, st, tuiApvID); got != approval.StateAwaiting {
 		t.Fatalf("approved before it was shown: %s", got)
 	}
@@ -243,7 +243,8 @@ func TestApprovalApproveOnce(t *testing.T) {
 			t.Errorf("the preview lacks %q:\n%s", want, s)
 		}
 	}
-	key := tea.KeyPressMsg{Code: 'a', Text: "a"}
+	key := tea.KeyPressMsg{Code: 'y', Text: "y"}
+	h.settle() // (a second after the y before: sendHeld)
 	_, first := h.m.Update(key)
 	_, second := h.m.Update(key)
 	if first == nil {
@@ -276,7 +277,7 @@ func TestApprovalApproveOnce(t *testing.T) {
 	if !strings.Contains(h.m.status, "送りました") {
 		t.Errorf("status = %q", h.m.status)
 	}
-	h.key("a")
+	h.key("y")
 	if h.m.apv.screen != nil {
 		t.Error("a done approval can be shown to approve again")
 	}
@@ -294,8 +295,8 @@ func TestApprovalApproveOnce(t *testing.T) {
 	if s := h.screen(); !strings.Contains(s, "読み直した値: 2026-12-24") {
 		t.Errorf("the read back is not shown:\n%s", s)
 	}
-	h.key("a")
-	h.key("d")
+	h.key("y")
+	h.key("x")
 	if h.m.apv.asking || h.m.waiting.ask != nil || h.m.apv.screen == nil || h.m.apv.screen.kind != apvDone {
 		t.Error("a or d act on a done approval")
 	}
@@ -420,7 +421,7 @@ func TestApprovalDiscardKeepsHumanValue(t *testing.T) {
 	}
 
 	h.openApprovals()
-	h.key("d")
+	h.key("x")
 	if !strings.Contains(h.screen(), tApvDiscardTitle.N(h.m.lang, 1, 1)) {
 		t.Errorf("no question:\n%s", h.screen())
 	}

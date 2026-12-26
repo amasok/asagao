@@ -122,7 +122,7 @@ func TestProposalsAttackKeysWhileApplying(t *testing.T) {
 	h := proposalsHarness(t, proposalsAnswer)
 	h.key("enter", "V")
 	h.m.proposals.applying = true
-	for _, k := range []string{"esc", "q", "y", "j", "k", "*", "V", "a", "d", "e", "enter", "space"} {
+	for _, k := range []string{"esc", "q", "y", "j", "k", "*", "V", "a", "x", "d", "e", "enter", "space"} {
 		if k == "space" {
 			h.space()
 		} else {
@@ -144,7 +144,7 @@ func TestProposalsAttackKeysWhileApplying(t *testing.T) {
 // Keys that do not answer the question make nothing.
 func TestProposalsAttackConfirmOnlyItsKeys(t *testing.T) {
 	t.Parallel()
-	for _, k := range []string{"n", "esc", "q", "space", "a", "V", "d"} {
+	for _, k := range []string{"n", "esc", "q", "space", "a", "V", "x", "d"} {
 		h := proposalsHarness(t, proposalsAnswer)
 		h.key("enter", "V", "a")
 		if h.m.waiting.ask == nil {

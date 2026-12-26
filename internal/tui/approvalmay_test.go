@@ -60,7 +60,7 @@ func TestMayApprove(t *testing.T) {
 	}
 }
 
-// a on the full screen approves neither what was read more than 5 minutes ago (it is read
+// y on the full screen approves neither what was read more than 5 minutes ago (it is read
 // again, and a there approves) nor what may not be chosen any more, as on the list.
 func TestApprovalScreenRefusesAsTheListDoes(t *testing.T) {
 	t.Parallel()
@@ -73,7 +73,7 @@ func TestApprovalScreenRefusesAsTheListDoes(t *testing.T) {
 	}
 	v.loadedAt, v.leftAt = testNow.Add(-6*time.Minute), "/kept"
 	h.m.apv.queue = []string{tuiApvID2}
-	h.key("a")
+	h.key("y")
 	if got := approvalState(t, st, tuiApvID); got != approval.StateAwaiting {
 		t.Fatalf("approved as read 6 minutes ago: %s", got)
 	}
@@ -86,7 +86,7 @@ func TestApprovalScreenRefusesAsTheListDoes(t *testing.T) {
 
 	i := h.m.approvalIndexAll(tuiApvID)
 	h.m.apv.all[i].State = approval.StateSending
-	h.key("a")
+	h.key("y")
 	if got := approvalState(t, st, tuiApvID); got != approval.StateAwaiting {
 		t.Fatalf("approved though the list says it is sent: %s", got)
 	}
@@ -95,7 +95,7 @@ func TestApprovalScreenRefusesAsTheListDoes(t *testing.T) {
 	}
 
 	// the list was read again as a was refused: it may be approved
-	h.key("a")
+	h.key("y")
 	if got := approvalState(t, st, tuiApvID); got != approval.StateSending {
 		t.Fatalf("a on what was read again: %s (%q)", got, h.m.status)
 	}

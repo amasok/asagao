@@ -62,6 +62,17 @@ func (a *app) startArgs(cmd *cobra.Command) (tui.StartAt, error) {
 	return startFlags(cmd, a.startProject, a.startView, a.startTask)
 }
 
+// knownKeys fails when [keys] names what is neither an action nor one of the ScreenSettings.
+func knownKeys(keys map[string][]string) error {
+	for id := range keys {
+		if !slices.Contains(tui.ActionIDs(), id) &&
+			!slices.ContainsFunc(tui.ScreenSettings(), func(s tui.ScreenSetting) bool { return s.ID == id }) {
+			return fmt.Errorf("config [keys]: unknown action %q (see `asagao keys`)", id)
+		}
+	}
+	return nil
+}
+
 func (a *app) runTUI(cmd *cobra.Command) error {
 	ctx := cmd.Context()
 	start, err := a.startArgs(cmd)
@@ -87,10 +98,8 @@ func (a *app) runTUI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	for id := range keys {
-		if !slices.Contains(tui.ActionIDs(), id) {
-			return fmt.Errorf("config [keys]: unknown action %q (see `asagao keys`)", id)
-		}
+	if err := knownKeys(keys); err != nil {
+		return err
 	}
 	// the TUI writes local-only data as itself, not as the CLI (openStore), and the person at
 	// it is never asked for a confirm token
@@ -267,7 +276,7 @@ func (a *app) keysCmd() *cobra.Command {
 				fmt.Fprintln(cmd.OutOrStdout(), "\n"+n)
 			}
 			if keys, err := a.cfg.KeyBindings(); err == nil {
-				for _, c := range append(tui.KeyConflicts(a.lang, keys), tui.LostKeys(a.lang, keys)...) {
+				for _, c := range slices.Concat(tui.KeyConflicts(a.lang, keys), tui.LostKeys(a.lang, keys), tui.ScreenKeyNotices(a.lang, keys)) {
 					fmt.Fprintln(cmd.ErrOrStderr(), tKeysConflict.F(a.lang, c))
 				}
 			}

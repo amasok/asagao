@@ -92,7 +92,7 @@ func TestApprovalEditDueInEditor(t *testing.T) {
 	if s := h.screen(); !strings.Contains(s, "12/26 (土)") || strings.Count(s, tApvYouChanged.In(h.m.lang)) != 1 {
 		t.Errorf("the table does not mark the change alone:\n%s", s)
 	}
-	h.key("a") // what it sends, whole
+	h.key("y") // what it sends, whole
 	s := h.screen()
 	for _, want := range []string{"✎", "12/26 (土)", "2026-12-24", tApvFingerEdit.In(h.m.lang)[1:]} {
 		if !strings.Contains(s, want) {
@@ -124,7 +124,7 @@ func TestApprovalEditPutBackAndCancel(t *testing.T) {
 	if n := entryPayload(t, st, 2)["name"]; n != "転居届を出す (AI)X" {
 		t.Fatalf("saved %q", n)
 	}
-	h.key("d") // (the only field of the change: not left out alone)
+	h.key("x") // (the only field of the change: not left out alone)
 	if n := entryPayload(t, st, 2)["name"]; n != "転居届を出す (AI)X" || !strings.Contains(h.m.status, "[2]") {
 		t.Errorf("d = %q (%s)", n, h.m.status)
 	}
@@ -160,7 +160,7 @@ func TestApprovalEditDecidedMeanwhile(t *testing.T) {
 	}
 }
 
-// 8: d on the heading of a change names it before y, and takes it out; what is left is shown
+// 8: x on the heading of a change names it before y, and takes it out; what is left is shown
 // again.
 func TestApprovalExcludeAsksFirst(t *testing.T) {
 	st := fixtureStore(t)
@@ -169,7 +169,7 @@ func TestApprovalExcludeAsksFirst(t *testing.T) {
 	h.openApprovals()
 	h.key("e")
 	h.tableRowOn(tableHead, 2)
-	h.key("d")
+	h.key("x")
 	if a := h.m.waiting.ask; a == nil || !strings.Contains(a.title, "[2]") {
 		t.Fatalf("d does not ask: %+v\n%s", a, h.screen())
 	}
@@ -177,16 +177,16 @@ func TestApprovalExcludeAsksFirst(t *testing.T) {
 	if h.m.waiting.ask != nil || len(entryPayload(t, st, 2)) == 0 {
 		t.Fatal("n took it out")
 	}
-	h.key("d", "y")
+	h.key("x", "y")
 	if entryPayload(t, st, 2) != nil {
 		t.Fatal("y did not take it out")
 	}
-	if s := h.screen(); !strings.Contains(s, "[2] ") || !strings.Contains(s, tApvTakenOut.In(h.m.lang)) {
+	if s := h.screen(); !strings.Contains(s, "[2] ") || !strings.Contains(s, tApvTakenOut.F(h.m.lang, "x")) {
 		t.Errorf("the screen does not name what was taken out:\n%s", s)
 	}
 	// the only change left: taking it out asks whether to discard the approval
 	h.tableRowOn(tableHead, 1)
-	h.key("d")
+	h.key("x")
 	if a := h.m.waiting.ask; a == nil || a.title != askTitle(tApvExcludeAll.In(h.m.lang)) {
 		t.Fatalf("taking all out does not ask to discard: %+v", a)
 	}
@@ -220,7 +220,7 @@ func TestApprovalEditRefusesMaybeSent(t *testing.T) {
 	h.key("e")
 	v := h.m.apv.screen
 	v.sc.Entries[0].Op.Attempts = 1
-	for _, k := range []string{"enter", "e", "d"} {
+	for _, k := range []string{"enter", "e", "x"} {
 		h.tableOn("due_on")
 		h.m.status = ""
 		h.key(k)

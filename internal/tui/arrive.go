@@ -74,9 +74,9 @@ const (
 var (
 	tArriveLead         = i18n.New("外から開きました: ", "Opened from outside: ")
 	tArriveLeadBy       = i18n.New("%s から: ", "From %s: ")
-	tArriveApproval     = i18n.New("外から承認待ち %s を開きました。中身を確かめ、enter か j/k で選んでから a で承認します", "Opened approval %s from outside: read it, choose it with enter or j/k, then a approves")
-	tArriveApprovalBy   = i18n.New("%s から: 承認待ち %s を開きました。中身を確かめ、enter か j/k で選んでから a で承認します", "From %s: opened approval %s: read it, choose it with enter or j/k, then a approves")
-	tArriveApprovalLook = i18n.New("中身を見てから (enter か j/k) a で承認します", "Look at it first (enter or j/k), then a approves")
+	tArriveApproval     = i18n.New("外から承認待ち %s を開きました。中身を確かめ、enter か j/k で選んでから %s で承認します", "Opened approval %s from outside: read it, choose it with enter or j/k, then %s approves")
+	tArriveApprovalBy   = i18n.New("%s から: 承認待ち %s を開きました。中身を確かめ、enter か j/k で選んでから %s で承認します", "From %s: opened approval %s: read it, choose it with enter or j/k, then %s approves")
+	tArriveApprovalLook = i18n.New("中身を見てから (enter か j/k) %s で承認します", "Look at it first (enter or j/k), then %s approves")
 	tArriveNoApproval   = i18n.New("承認 %s は承認待ちにありません", "Approval %s is not awaiting approval")
 	tArriveAsk          = i18n.New("開く先が届いています: %s へ移りますか (y/N)", "A place to open arrived: move to %s? (y/N)")
 	tArriveMark         = i18n.New("↪ 開く先が届きました (%s)", "↪ a place to open arrived (%s)")
@@ -255,6 +255,11 @@ func (m *Model) arriveBefore(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, false
 	}
 	if a := m.arrive.askFor; a != nil {
+		if k.String() == "y" && m.waiting.lastSend.key == "y" { // (a y going on from what it sent is not the answer: sendHeld)
+			if _, again := m.pressedAgain("y"); again {
+				return nil, true
+			}
+		}
 		if now.Sub(m.arrive.askAt) < arriveSettle {
 			return nil, true // (a key typed on after the comment was sent is not the answer)
 		}
@@ -404,10 +409,11 @@ func (m *Model) openArrivedApproval(id, by string) tea.Cmd {
 	m.apv.chosen, m.apv.armed = "", ""
 	m.apv.want, m.apv.wantPending = id, true
 	m.apv.settleUntil = m.deps.Now().Add(approvalSettle)
+	send := m.screenKeyOf(screenApprovals, cmdApprove)
 	if by != "" {
-		m.status = tArriveApprovalBy.F(m.lang, by, shortApproval(id))
+		m.status = tArriveApprovalBy.F(m.lang, by, shortApproval(id), send)
 	} else {
-		m.status = tArriveApproval.F(m.lang, shortApproval(id))
+		m.status = tArriveApproval.F(m.lang, shortApproval(id), send)
 	}
 	return tea.Batch(m.loadOutbox(), m.loadWaiting())
 }

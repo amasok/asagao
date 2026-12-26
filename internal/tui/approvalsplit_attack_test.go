@@ -81,16 +81,16 @@ func manyApprovals(t *testing.T, n int) (*harness, []string) {
 	return h, ids
 }
 
-// A single a on the armed approval sends it; a second a, before the answer, sends nothing.
+// A single y on the armed approval sends it; a second y, before the answer, sends nothing.
 func TestAttackApproveTwiceSendsOnce(t *testing.T) {
 	t.Parallel()
 	h, st := splitHarness(t, 100, 32)
 	h.screen()
-	_, first := h.m.Update(keyMsg("a"))
+	_, first := h.m.Update(keyMsg("y"))
 	if first == nil {
 		t.Fatalf("a did not approve: %q", h.m.status)
 	}
-	_, second := h.m.Update(keyMsg("a"))
+	_, second := h.m.Update(keyMsg("y"))
 	if second != nil {
 		t.Error("a second a sent again")
 	}
@@ -111,7 +111,7 @@ func TestAttackApprovePreviewAgeBoundary(t *testing.T) {
 		h.screen()
 		p := h.previewLoaded("open")
 		p.loadedAt = testNow.Add(-c.age)
-		_, cmd := h.m.Update(keyMsg("a"))
+		_, cmd := h.m.Update(keyMsg("y"))
 		if (cmd != nil && h.m.apv.previews[tuiApvID] == p) != c.sent {
 			t.Errorf("age %v: sent=%v, want %v (%q)", c.age, cmd != nil, c.sent, h.m.status)
 		}
@@ -129,12 +129,12 @@ func TestAttackArmedDoesNotCarryOver(t *testing.T) {
 	t.Parallel()
 	h, st := splitHarness(t, 100, 32)
 	h.screen()
-	h.key("d", "y") // discards the first; the cursor is on the second
+	h.key("x", "y") // discards the first; the cursor is on the second
 	if got := approvalState(t, st, tuiApvID); got != approval.StateDiscarded || h.m.cursorApprovalID() != tuiApvID2 {
 		t.Fatalf("the first is %s, the cursor on %s", got, h.m.cursorApprovalID())
 	}
 	for range 2 {
-		_, cmd := h.m.Update(keyMsg("a")) // (no time passes)
+		_, cmd := h.m.Update(keyMsg("y")) // (no time passes)
 		h.run(cmd)
 		if got := approvalState(t, st, tuiApvID2); got != approval.StateAwaiting {
 			t.Fatalf("one a approved the one the cursor landed on after a discard: %s", got)
@@ -155,7 +155,7 @@ func TestAttackArmedShiftedUnderCursor(t *testing.T) {
 	// the first approval is gone: the second takes the cursor's row
 	h.send(approvalsLoadedMsg{items: h.m.apv.items[1:]})
 	h.screen()
-	h.key("a")
+	h.key("y")
 	if got := approvalState(t, st, tuiApvID2); got != approval.StateAwaiting {
 		t.Fatalf("approved by an armed from the one that went: %s", got)
 	}
@@ -165,7 +165,7 @@ func TestAttackArmedShiftedUnderCursor(t *testing.T) {
 func TestAttackApproveNotSplit(t *testing.T) {
 	t.Parallel()
 	h, st := splitHarness(t, 100, 18)
-	h.key("a")
+	h.key("y")
 	if got := approvalState(t, st, tuiApvID); got != approval.StateAwaiting {
 		t.Fatalf("approved without a preview: %s", got)
 	}
@@ -176,7 +176,7 @@ func TestAttackApproveNotSplit(t *testing.T) {
 	h2, st2 := splitHarness(t, 100, 32)
 	h2.screen()
 	h2.send(tea.WindowSizeMsg{Width: 100, Height: 18})
-	h2.key("a")
+	h2.key("y")
 	if got := approvalState(t, st2, tuiApvID); got != approval.StateAwaiting {
 		t.Fatalf("approved after the terminal shrank: %s", got)
 	}

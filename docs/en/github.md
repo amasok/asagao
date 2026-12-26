@@ -344,7 +344,7 @@ asagao comment add gh:PVTI_lADOAbc "I can reproduce it" --dry-run   # where it g
 asagao comment add gh:PVTI_lADOAbc "I can reproduce it"             # send with the same arguments
 ```
 
-- **It cannot be taken back.** Everyone who can see the Issue or PR sees it, and those written as `@name` are notified. Edit or delete a sent comment in GitHub. Before it is sent, it can be cancelled among the changes not sent yet (`d` in the TUI's "Not sent", `asagao outbox discard`).
+- **It cannot be taken back.** Everyone who can see the Issue or PR sees it, and those written as `@name` are notified. Edit or delete a sent comment in GitHub. Before it is sent, it can be cancelled among the changes not sent yet (`x` in the TUI's "Not sent", `asagao outbox discard`).
 - In the CLI, `--dry-run` comes first even when a person types it. One dry run is good for one comment; if the text or the destination changes, start again. `--confirm` is not used.
 - Drafts cannot be commented on (make it an Issue first). A comment is up to 60,000 characters; empty text, control characters and invisible characters are refused.
 - The right to change the Project is not needed. What is needed is the right to comment on that repository's Issues or PRs (for a classic PAT, `repo`, or `public_repo` for public repositories only; with `token = "gh"`, add it with `gh auth refresh -s repo` if it lacks it). Without it, only that comment fails, and field changes are still sent.

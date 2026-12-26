@@ -85,7 +85,7 @@ func TestUnsentAsksOfLongValues(t *testing.T) {
 	t.Parallel()
 	head := strings.Repeat("同じ前置きの文。", 200)
 	for _, size := range [][2]int{{160, 24}, {160, 30}, {90, 24}, {60, 24}, {60, 40}} {
-		for _, key := range []string{"a", "d"} {
+		for _, key := range []string{"y", "x"} {
 			h, st, clk := waitingHand(t, settings.KeymapVerbs, size[0], size[1])
 			ctx := context.Background()
 			if err := st.UpdateTaskLocal(ctx, "speed", map[string]any{"notes": head + "こちらの末尾"}, boardNow); err != nil {
@@ -112,8 +112,8 @@ func TestUnsentAsksOfLongValues(t *testing.T) {
 				t.Errorf("%v %s: the two look the same:\n%s", size, key, lines)
 			}
 			clk.at = clk.at.Add(time.Second)
-			h.key("y")
-			if op := opOf(t, st, "speed"); (key == "a") != (op != nil) || op != nil && op.State != outbox.StatePending {
+			h.key("enter")
+			if op := opOf(t, st, "speed"); (key == "y") != (op != nil) || op != nil && op.State != outbox.StatePending {
 				t.Errorf("%v %s: op left %v (%s)", size, key, op != nil, h.m.status)
 			}
 		}
@@ -123,7 +123,7 @@ func TestUnsentAsksOfLongValues(t *testing.T) {
 // Whatever overwrites Asana or drops a change is asked first: another key, the same one
 // again too, leaves the question and does nothing.
 func TestUnsentAsksFirst(t *testing.T) {
-	for _, c := range []struct{ task, key string }{{"top", "a"}, {"top", "d"}, {"news", "d"}, {"form", "d"}} {
+	for _, c := range []struct{ task, key string }{{"top", "y"}, {"top", "x"}, {"news", "x"}, {"form", "x"}} {
 		t.Run(c.task+" "+c.key, func(t *testing.T) {
 			h, st, clk := waitingHand(t, settings.KeymapVerbs, 160, 40)
 			h.onUnsent(c.task)
@@ -143,10 +143,10 @@ func TestUnsentAsksFirst(t *testing.T) {
 			}
 			h.key(c.key)
 			clk.at = clk.at.Add(time.Second)
-			h.key("y")
+			h.key("enter")
 			op := opOf(t, st, c.task)
-			if keep := c.key == "a"; keep != (op != nil) {
-				t.Errorf("after y: %+v (%s)", op, h.m.status)
+			if keep := c.key == "y"; keep != (op != nil) {
+				t.Errorf("after enter: %+v (%s)", op, h.m.status)
 			} else if keep && (op.State != outbox.StatePending || op.Base["due_on"] != "2026-12-25") {
 				t.Errorf("op = %+v", op)
 			}
@@ -160,12 +160,12 @@ func TestUnsentYesToAnOldValue(t *testing.T) {
 	inBothKeymaps(t, func(t *testing.T, keymap string) {
 		h, st, clk := waitingHand(t, keymap, 160, 40)
 		h.onUnsent("top")
-		h.key("a")
+		h.key("y")
 		if err := st.MarkOpConflict(context.Background(), opOf(t, st, "top").ID, map[string]any{"due_on": "2026-12-28"}); err != nil {
 			t.Fatal(err)
 		}
 		clk.at = clk.at.Add(time.Second)
-		h.key("y")
+		h.key("enter")
 		if op := opOf(t, st, "top"); op.State != outbox.StateConflict || op.Conflict["due_on"] != "2026-12-28" {
 			t.Errorf("op = %+v", op)
 		}
@@ -175,22 +175,22 @@ func TestUnsentYesToAnOldValue(t *testing.T) {
 	})
 }
 
-// The cursor goes on to the next change, and a and d pressed in a row do nothing to it.
+// The cursor goes on to the next change, and y and x pressed in a row do nothing to it.
 func TestUnsentGoesOnToNext(t *testing.T) {
 	h, st, clk := waitingHand(t, settings.KeymapVerbs, 160, 40)
 	h.onUnsent("top")
-	h.key("d")
+	h.key("x")
 	clk.at = clk.at.Add(time.Second)
 	h.key("y")
 	if op := h.m.unsentOp(); op == nil || op.TaskGID != "news" {
 		t.Fatalf("on %+v", op)
 	}
-	h.key("a", "d")
+	h.key("y", "x")
 	if h.m.waiting.ask != nil || opOf(t, st, "news").State != outbox.StateFailed {
 		t.Fatalf("a key pressed twice decided on the next one:\n%s", h.screen())
 	}
 	clk.at = clk.at.Add(confirmSettle)
-	h.key("a")
+	h.key("y")
 	if op := opOf(t, st, "news"); op.State != outbox.StatePending {
 		t.Errorf("news = %+v (%s)", op, h.m.status)
 	}
@@ -205,14 +205,14 @@ func TestUnsentVerifyAndSending(t *testing.T) {
 	}
 	h.run(h.m.loadOutbox())
 	h.onUnsent("form")
-	for _, key := range []string{"a", "e"} {
+	for _, key := range []string{"y", "e"} {
 		h.m.status = ""
 		h.key(key)
-		if h.m.status != tUnsentWaitCheck.In(h.m.lang) || h.m.waiting.edit != nil {
+		if h.m.status != tUnsentWaitCheck.F(h.m.lang, "x") || h.m.waiting.edit != nil {
 			t.Errorf("%s: %q", key, h.m.status)
 		}
 	}
-	h.key("d")
+	h.key("x")
 	if s := h.screen(); !strings.Contains(s, "もう Asana に届いているかもしれません") {
 		t.Fatalf("not said:\n%s", s)
 	}
@@ -283,7 +283,7 @@ func TestUnsentEditRefused(t *testing.T) {
 	}
 	h.onUnsent("form")
 	h.key("e")
-	if h.m.waiting.edit != nil || h.m.status != tUnsentNoFix.In(h.m.lang) {
+	if h.m.waiting.edit != nil || h.m.status != tUnsentNoFix.F(h.m.lang, "x") {
 		t.Errorf("completed: said %q", h.m.status)
 	}
 }
@@ -310,12 +310,12 @@ func TestUnsentEditComment(t *testing.T) {
 	}
 }
 
-// The marks: a and d name what happens to each, and nothing happens before y.
+// The marks: y and x name what happens to each, and nothing happens before it is answered.
 func TestUnsentMarks(t *testing.T) {
 	h, st, clk := waitingHand(t, settings.KeymapVerbs, 160, 40)
 	h.onUnsent("top")
 	h.key("V", "j", "V")
-	h.key("d")
+	h.key("x")
 	s := h.screen()
 	for _, want := range []string{"印の 2 件を捨てますか", "こちらを捨てて 12/25 を残す", "公開のお知らせ ・ 取り消す"} {
 		if !strings.Contains(s, want) {
@@ -342,7 +342,7 @@ func TestUnsentMarks(t *testing.T) {
 func TestUnsentMarkedMeanwhileStays(t *testing.T) {
 	h, st, clk := waitingHand(t, settings.KeymapVerbs, 160, 40)
 	h.onUnsent("top")
-	h.key("V", "j", "V", "d")
+	h.key("V", "j", "V", "x")
 	clk.at = clk.at.Add(time.Second)
 	late := h.keyHeld("y")
 	h.onUnsent("form")
@@ -382,7 +382,7 @@ func TestUnsentHostileTexts(t *testing.T) {
 	}
 	h.run(h.m.loadOutbox())
 	h.onUnsent("top")
-	for _, key := range []string{"", "a", "n", "e", "esc", "*", "d"} {
+	for _, key := range []string{"", "y", "n", "e", "esc", "*", "x"} {
 		if key != "" {
 			h.key(key)
 		}

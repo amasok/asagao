@@ -14,19 +14,19 @@ import (
 
 // Sending alone from the tab, pressed at bad moments and on small screens (Issue #331).
 
-// While one is being sent a second a sends nothing, marked or not.
+// While one is being sent a second y sends nothing, marked or not.
 func TestAttackUnsentSecondPressSendsNothing(t *testing.T) {
 	h, _, p := onlyHand(t, i18n.Ja)
 	h.queueNeeding()
 	h.onUnsent("form")
 	h.m.outboxView.send.running = true
-	h.key("a")
+	h.key("y")
 	if len(p.only) != 0 || h.m.status != tUnsentOneGoing.In(i18n.Ja) {
 		t.Errorf("sent %v, said %q", p.only, h.m.status)
 	}
 	h.key("V")
 	h.onUnsent("release")
-	h.key("V", "a")
+	h.key("V", "y")
 	if len(p.only) != 0 || h.m.status != tUnsentOneGoing.In(i18n.Ja) || h.m.waiting.ask != nil {
 		t.Errorf("marked: sent %v, said %q", p.only, h.m.status)
 	}
@@ -49,9 +49,9 @@ func TestAttackUnsentMarkedWithOneToVerify(t *testing.T) {
 	h.onUnsent("release") // (pending)
 	h.key("V")
 	h.onUnsent("form")
-	h.key("V", "a")
+	h.key("V", "y")
 	if h.m.waiting.ask != nil {
-		h.key("y")
+		h.key("enter")
 	}
 	if len(p.only) != 1 || len(p.only[0]) != 1 || slices.Contains(p.only[0], id) {
 		t.Errorf("sent %v (%s)", p.only, h.m.status)
@@ -79,7 +79,7 @@ func TestAttackUnsentNarrow(t *testing.T) {
 					t.Errorf("%v %v: too wide %q", l, size, line)
 				}
 			}
-			h.key("a")
+			h.key("y")
 			if len(p.only) != 1 {
 				t.Errorf("%v %v: sent %v (%s)", l, size, p.only, h.m.status)
 			}

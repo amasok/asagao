@@ -2,6 +2,7 @@ package tui
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/amasok/asagao/internal/i18n"
 )
@@ -75,22 +76,92 @@ type screenKey struct {
 	command string
 	label   i18n.Text
 	keys    []string
-	// before are the keys it had before v0.20.0, where they are not these: the help tells
-	// them, and pressing one says where it went (moved).
+	// setting is the name in [keys] that chooses its keys (screenSettings; "": none does).
+	// Its keys are read with screenKeysOf, never from keys.
+	setting string
+	// before are the keys it had in a version before, where they are not these: the help
+	// tells them, and pressing one says where it went. moved is that: a key, or a command of
+	// the same screen (":…"), told by the key it has now.
 	before []string
 	moved  string
+}
+
+// The names in [keys] of the keys that send and that discard what waits. They are not
+// actions (ActionIDs): the space window does not find them.
+const (
+	settingSend    = "waiting_send"
+	settingDiscard = "waiting_discard"
+)
+
+// ScreenSetting is a name in [keys] that chooses the keys of a command of the screens: its
+// default key, and the only keys it takes (none of them is another command's where it works,
+// so that no conflict has to be looked for).
+type ScreenSetting struct {
+	ID, Key string
+	Usable  []string
+}
+
+// ScreenSettings are all of them.
+func ScreenSettings() []ScreenSetting {
+	return []ScreenSetting{
+		{ID: settingSend, Key: "y", Usable: []string{"y", "a"}},
+		{ID: settingDiscard, Key: "x", Usable: []string{"x", "d"}},
+	}
+}
+
+// ScreenKeyNotices says, in l, which keys the user's [keys] (bindings) give to one of the
+// ScreenSettings that it does not take: those are left out.
+func ScreenKeyNotices(l i18n.Lang, bindings map[string][]string) []string {
+	var out []string
+	for _, s := range ScreenSettings() {
+		for _, k := range bindings[s.ID] {
+			if !slices.Contains(s.Usable, k) {
+				out = append(out, tScreenKeyUnusable.F(l, s.ID, k, strings.Join(s.Usable, tScreenKeyOr.In(l))))
+			}
+		}
+	}
+	return out
+}
+
+// screenKeysOf are the keys of k: those the user's [keys] give it, of the ones it takes, or
+// else its own.
+func (m *Model) screenKeysOf(k screenKey) []string {
+	if k.setting == "" {
+		return k.keys
+	}
+	var out []string
+	for _, s := range ScreenSettings() {
+		if s.ID != k.setting {
+			continue
+		}
+		for _, key := range m.deps.KeyBindings[s.ID] {
+			if slices.Contains(s.Usable, key) && !slices.Contains(out, key) {
+				out = append(out, key)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return k.keys
+	}
+	return out
+}
+
+// beforeOf are the keys k had before, but for those it has now.
+func (m *Model) beforeOf(k screenKey) []string {
+	now := m.screenKeysOf(k)
+	return slices.DeleteFunc(slices.Clone(k.before), func(key string) bool { return slices.Contains(now, key) })
 }
 
 // screenKeys are the commands of each screen.
 var screenKeys = map[screenID][]screenKey{
 	screenOutbox: {
-		{command: cmdGoOn, label: tCmdGoOn, keys: []string{"a"}},
+		{command: cmdGoOn, label: tCmdGoOn, keys: []string{"y"}, setting: settingSend, before: []string{"a"}, moved: cmdGoOn},
 		{command: cmdSendAll, label: tCmdSendAll, keys: []string{"r"}},
 		{command: cmdEdit, label: tCmdRewrite, keys: []string{"e"}},
-		{label: tCmdKeepMine, before: []string{"l"}, moved: "a"},
-		{label: tCmdTakeAsana, before: []string{"s"}, moved: "d"},
-		{command: cmdDiscard, label: tCmdUndoChange, keys: []string{"d"}},
-		{label: tCmdRetry, before: []string{"R"}, moved: "a"},
+		{label: tCmdKeepMine, before: []string{"l"}, moved: cmdGoOn},
+		{label: tCmdTakeAsana, before: []string{"s"}, moved: cmdDiscard},
+		{command: cmdDiscard, label: tCmdUndoChange, keys: []string{"x"}, setting: settingDiscard, before: []string{"d"}, moved: cmdDiscard},
+		{label: tCmdRetry, before: []string{"R"}, moved: cmdGoOn},
 		{command: cmdPick, label: tCmdPickUnsent, keys: []string{"V"}},
 		{command: cmdPickAll, label: tCmdPickEvery, keys: []string{"*"}},
 		{command: cmdOtherTab, label: tCmdOtherTab, keys: []string{"tab"}},
@@ -119,10 +190,9 @@ var screenKeys = map[screenID][]screenKey{
 		{command: cmdCloseScreen, label: tCmdCloseScreen, keys: []string{"!"}},
 	},
 	screenApprovals: {
-		{command: cmdApprove, label: tCmdApprove, keys: []string{"a"}},
-		{command: cmdDiscard, label: tCmdDrop, keys: []string{"d"}},
+		{command: cmdApprove, label: tCmdApprove, keys: []string{"y"}, setting: settingSend, before: []string{"a"}, moved: cmdApprove},
+		{command: cmdDiscard, label: tCmdDrop, keys: []string{"x"}, setting: settingDiscard, before: []string{"d"}, moved: cmdDiscard},
 		{command: cmdEdit, label: tCmdEditApproval, keys: []string{"e"}},
-		{label: tCmdExclude, before: []string{"x"}, moved: "e d"},
 		{command: cmdPick, label: tCmdPick, keys: []string{"V"}, before: []string{"space"}},
 		{command: cmdPickAll, label: tCmdPickAll, keys: []string{"*"}},
 		{command: cmdLane, label: tCmdLane, keys: []string{"f"}, before: []string{"n"}, moved: "f"},
@@ -135,9 +205,9 @@ var screenKeys = map[screenID][]screenKey{
 		{label: tCmdFixValue, keys: []string{"enter"}},
 		{label: tCmdAddField, keys: []string{"enter"}, before: []string{"+"}},
 		{command: cmdEdit, label: tCmdEditAll, keys: []string{"e"}, before: []string{"E"}},
-		{command: cmdDiscard, label: tCmdDropField, keys: []string{"d"}},
-		{command: cmdDiscard, label: tCmdUndoField, keys: []string{"d"}, before: []string{"u"}},
-		{command: cmdApprove, label: tCmdApproveSent, keys: []string{"a"}},
+		{command: cmdDiscard, label: tCmdDropField, keys: []string{"x"}, setting: settingDiscard, before: []string{"d"}, moved: cmdDiscard},
+		{command: cmdDiscard, label: tCmdUndoField, keys: []string{"x"}, setting: settingDiscard, before: []string{"u", "d"}, moved: cmdDiscard},
+		{command: cmdApprove, label: tCmdApproveSent, keys: []string{"y"}, setting: settingSend, before: []string{"a"}, moved: cmdApprove},
 		{label: tCmdToApprovals, keys: []string{"esc"}},
 	},
 	screenAnchor: { // (but for esc, the actions' keys: localVerb)
@@ -171,7 +241,7 @@ var screenKeys = map[screenID][]screenKey{
 	screenProposals: {
 		{command: cmdApprove, label: tCmdAccept, keys: []string{"a"}, before: []string{"enter"}, moved: "a"},
 		{command: cmdEdit, label: tCmdFixProposal, keys: []string{"e"}},
-		{command: cmdDiscard, label: tCmdDropProp, keys: []string{"d"}},
+		{command: cmdDiscard, label: tCmdDropProp, keys: []string{"x"}, setting: settingDiscard, before: []string{"d"}, moved: cmdDiscard},
 		{command: cmdPick, label: tCmdMarkProp, keys: []string{"V"}, before: []string{"space"}, moved: "V"},
 		{command: cmdPickAll, label: tCmdMarkProps, keys: []string{"*"}, before: []string{"A"}, moved: "*"},
 		{command: cmdFull, label: tCmdFullProp, keys: []string{"enter"}, before: []string{"v"}, moved: "enter"},
@@ -214,21 +284,29 @@ var screenKeys = map[screenID][]screenKey{
 }
 
 // movedScreenKey is what to say for key when it was a key of screen s and is not any more
-// ("" when it was not).
+// ("" when it was not, or is one of another command now).
 func (m *Model) movedScreenKey(s screenID, key string) string {
+	said := ""
 	for _, k := range screenKeys[s] {
-		if k.moved != "" && slices.Contains(k.before, key) && !slices.Contains(k.keys, key) {
-			return tKeyMoved.F(m.lang, key, k.moved)
+		if slices.Contains(m.screenKeysOf(k), key) {
+			return ""
+		}
+		if said == "" && k.moved != "" && slices.Contains(k.before, key) {
+			to := k.moved
+			if strings.HasPrefix(to, ":") {
+				to = m.screenKeyOf(s, to)
+			}
+			said = tKeyMoved.F(m.lang, key, to)
 		}
 	}
-	return ""
+	return said
 }
 
 // commandFor is the command key gives on screen s, or key itself when it gives none (the
 // keys that move, enter, esc).
 func (m *Model) commandFor(s screenID, key string) string {
 	for _, k := range screenKeys[s] {
-		if k.command != "" && slices.Contains(k.keys, key) {
+		if k.command != "" && slices.Contains(m.screenKeysOf(k), key) {
 			return k.command
 		}
 	}

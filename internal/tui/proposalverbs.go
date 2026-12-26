@@ -393,8 +393,8 @@ func (m *Model) proposalsFooter() [][2]string {
 	case v.full:
 		return [][2]string{{"ctrl+d/u", tFootScroll.In(l)}, {"esc", tFootBack.In(l)}}
 	}
-	return [][2]string{{"a", tPropAccept.In(l)}, {"e", tFootFix.In(l)}, {"d", tFootDrop.In(l)}, {"V", tFootMark.In(l)},
-		{"*", tFootMarkAll.In(l)}, {"?", tFootHelp.In(l)}}
+	return [][2]string{{m.screenKeyOf(screenProposals, cmdApprove), tPropAccept.In(l)}, {"e", tFootFix.In(l)},
+		{m.screenKeyOf(screenProposals, cmdDiscard), tFootDrop.In(l)}, {"V", tFootMark.In(l)}, {"*", tFootMarkAll.In(l)}, {"?", tFootHelp.In(l)}}
 }
 
 // --- drawing ---

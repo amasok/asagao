@@ -174,10 +174,10 @@ func TestGitHubCommentUnsentTab(t *testing.T) {
 	h.openTab(sectionUnsent)
 	h.wantOn("未送信", "コメント → acme/web#142", "GitHub Projects を読めるようにする")
 	h.key("e")
-	if h.m.status != tUnsentNoFix.In(i18n.Ja) {
+	if h.m.status != tUnsentNoFix.F(i18n.Ja, "x") {
 		t.Errorf("e said %q", h.m.status)
 	}
-	h.key("d", "down", "enter")
+	h.key("x", "down", "enter")
 	if q := githubComments(t, st); len(q) != 0 {
 		h.key("y")
 		if q = githubComments(t, st); len(q) != 0 {

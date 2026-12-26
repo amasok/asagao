@@ -175,21 +175,22 @@ func (msg apvChangedMsg) handle(m *Model) tea.Cmd {
 	}
 	m.forgetPreview(msg.id)
 	cmd := tea.Batch(m.openApproval(msg.id), m.loadApprovals(), m.reloadShown())
-	m.sayNoting(msg.said(l)) // (a draft not saved, of another change)
+	m.sayNoting(m.saidChanged(msg)) // (a draft not saved, of another change)
 	return cmd
 }
 
-// said is what was written, in l.
-func (msg apvChangedMsg) said(l i18n.Lang) string {
+// saidChanged is what was written (msg), and the key that approves it.
+func (m *Model) saidChanged(msg apvChangedMsg) string {
+	l, send := m.lang, m.screenKeyOf(screenApprovals, cmdApprove)
 	switch {
 	case msg.excluded > 0:
-		return tApvExcluded.N(l, msg.excluded, msg.excluded)
+		return tApvExcluded.N(l, msg.excluded, msg.excluded, send)
 	case msg.restored > 0:
-		return tApvRestored.N(l, msg.restored, msg.restored)
+		return tApvRestored.N(l, msg.restored, msg.restored, send)
 	case msg.added > 0:
-		return tApvRowAdded.N(l, msg.added, msg.added)
+		return tApvRowAdded.N(l, msg.added, msg.added, send)
 	}
-	return tApvEditSaved.In(l)
+	return tApvEditSaved.F(l, send)
 }
 
 // changedElsewhere is the answer about an approval whose screen was closed meanwhile: the
@@ -197,7 +198,7 @@ func (msg apvChangedMsg) said(l i18n.Lang) string {
 // name, and where the draft not saved is.
 func (m *Model) changedElsewhere(msg apvChangedMsg) tea.Cmd {
 	l := m.lang
-	said, kept := msg.said(l), true
+	said, kept := m.saidChanged(msg), true
 	switch {
 	case msg.err != nil:
 		said = tApvError.F(l, errText(l, msg.err))
@@ -864,5 +865,5 @@ func (m *Model) editedBanner(v *approvalView) string {
 	if rec.EditedBy == string(approval.ByWeb) {
 		who = tApvEditedWeb.In(m.lang)
 	}
-	return m.st.today.Render(tApvEditedBanner.F(m.lang, who, shortTime(rec.EditedAt)))
+	return m.st.today.Render(tApvEditedBanner.F(m.lang, who, shortTime(rec.EditedAt), m.screenKeyOf(screenApprovals, cmdApprove)))
 }

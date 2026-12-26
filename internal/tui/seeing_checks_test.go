@@ -41,6 +41,7 @@ func (h *harness) settle() {
 	if !h.m.waiting.settleAt.IsZero() {
 		h.m.waiting.settleAt = h.m.waiting.settleAt.Add(-time.Second)
 	}
+	h.m.waiting.lastSend.at = h.m.waiting.lastSend.at.Add(-sendAgain)
 }
 
 // seeHead is the header's text.

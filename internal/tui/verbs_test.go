@@ -50,7 +50,16 @@ func TestVerbKeysUnique(t *testing.T) {
 	for s := range screenEnd {
 		by := map[string]string{}
 		for _, k := range screenKeys[s] {
-			for _, key := range k.keys {
+			keys := k.keys
+			for _, set := range ScreenSettings() { // (all that [keys] may give it)
+				if set.ID == k.setting {
+					if !slices.Equal(k.keys, []string{set.Key}) {
+						t.Errorf("screen %d: %s has %q, %s says %q", s, k.command, k.keys, set.ID, set.Key)
+					}
+					keys = set.Usable
+				}
+			}
+			for _, key := range keys {
 				if by[key] != "" && by[key] != k.command { // (two lines may tell what one command does)
 					t.Errorf("screen %d: %s and %s are both %q", s, by[key], k.command, key)
 				}

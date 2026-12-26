@@ -146,7 +146,7 @@ func (m *Model) handleUnsentKey(cmd string) (tea.Cmd, bool) {
 		case op.State == outbox.StateFailed:
 			return m.resolveShown(*op, app.Retry), true
 		case op.Verify:
-			m.status = tUnsentWaitCheck.In(m.lang)
+			m.status = tUnsentWaitCheck.F(m.lang, m.screenKeyOf(screenOutbox, cmdDiscard))
 			return nil, true
 		}
 		return m.sendAlone([]int64{op.ID}, nil), true
@@ -322,7 +322,8 @@ func (m *Model) askResolve(op outbox.Op, action app.ResolveAction) tea.Cmd {
 	default:
 		title = tUnsentAskCancel.In(l)
 	}
-	m.waiting.ask = &waitAsk{title: title, do: func(m *Model) tea.Cmd { return m.resolveShown(op, action) }}
+	m.waiting.ask = &waitAsk{title: title, do: func(m *Model) tea.Cmd { return m.resolveShown(op, action) },
+		enterOnly: action == app.KeepLocal && m.sendAskEnterOnly()}
 	// The values shorter and shorter, until the question can be read whole: a long one (a
 	// description) must not keep it from opening. What is lost is never cut.
 	inner := max(1, m.windowSize(confirmWidth, m.bodyHeight()).w-4)
@@ -378,7 +379,7 @@ func (m *Model) dropWarning(op outbox.Op) string {
 	return ""
 }
 
-// goOn is what a does with op ("": nothing can be done).
+// goOn is what sending does with op ("": nothing can be done).
 func goOn(op outbox.Op) app.ResolveAction {
 	switch op.State {
 	case outbox.StateConflict:
@@ -392,7 +393,8 @@ func goOn(op outbox.Op) app.ResolveAction {
 // unsentListed is how many changes a question about marked ones names.
 const unsentListed = 8
 
-// askPicked asks before a (or d: drop) on the marked changes, naming what happens to each.
+// askPicked asks before the marked changes are sent (or dropped: drop), naming what happens
+// to each.
 func (m *Model) askPicked(drop bool) {
 	l := m.lang
 	var ops []outbox.Op
@@ -447,7 +449,7 @@ func (m *Model) askPicked(drop bool) {
 	if drop {
 		title = tUnsentAskDropAll
 	}
-	m.waiting.ask = &waitAsk{title: title.N(l, len(ops), len(ops)), lines: lines, do: func(m *Model) tea.Cmd {
+	m.waiting.ask = &waitAsk{title: title.N(l, len(ops), len(ops)), lines: lines, enterOnly: !drop && m.sendAskEnterOnly(), do: func(m *Model) tea.Cmd {
 		var resolve []outbox.Op
 		var send []int64
 		for _, op := range ops {
@@ -515,10 +517,10 @@ func (m *Model) openUnsentEdit(op outbox.Op) tea.Cmd {
 		m.status = tOutboxSending.In(l)
 		return nil
 	case op.Verify:
-		m.status = tUnsentWaitCheck.In(l)
+		m.status = tUnsentWaitCheck.F(l, m.screenKeyOf(screenOutbox, cmdDiscard))
 		return nil
 	case !ok:
-		m.status = tUnsentNoFix.In(l)
+		m.status = tUnsentNoFix.F(l, m.screenKeyOf(screenOutbox, cmdDiscard))
 		return nil
 	}
 	doc := docOf(op)
@@ -909,7 +911,7 @@ func (m *Model) unsentKeys(op outbox.Op, inner int) []string {
 	var parts []string
 	add := func(key, what string) { parts = append(parts, m.st.keyCap.Render(key)+" "+what) }
 	if !op.Verify {
-		add("a", goes)
+		add(m.screenKeyOf(screenOutbox, cmdGoOn), goes)
 		if f, ok := approval.OneField(op); ok {
 			fix := tUnsentFixSend
 			if op.State == outbox.StateConflict && approval.TypeOf(op.Kind, f) == approval.TypeDate {
@@ -918,7 +920,7 @@ func (m *Model) unsentKeys(op outbox.Op, inner int) []string {
 			add("e", fix.In(l))
 		}
 	}
-	add("d", drops)
+	add(m.screenKeyOf(screenOutbox, cmdDiscard), drops)
 	var out []string
 	line := ""
 	for _, p := range parts {
@@ -1028,6 +1030,15 @@ func (m *Model) unsentLines(op outbox.Op, selected bool, inner int) []string {
 	return out
 }
 
+// unsentAsks is the line that says which keys of the tab ask first, and what answers them.
+func (m *Model) unsentAsks() string {
+	answer := "y"
+	if m.sendAskEnterOnly() {
+		answer = "enter"
+	}
+	return tUnsentAsks.F(m.lang, m.screenKeyOf(screenOutbox, cmdGoOn), answer, m.screenKeyOf(screenOutbox, cmdDiscard))
+}
+
 // unsentFooter are the keys of the tab.
 func (m *Model) unsentFooter() [][2]string {
 	l := m.lang
@@ -1038,12 +1049,12 @@ func (m *Model) unsentFooter() [][2]string {
 	if m.waiting.edit != nil {
 		return [][2]string{{"enter", tUnsentFootEnter.In(l)}, {"esc", tPickCancel.In(l)}}
 	}
-	hints := [][2]string{{"a", tFootGoOn.In(l)}}
+	hints := [][2]string{{m.screenKeyOf(screenOutbox, cmdGoOn), tFootSendNow.In(l)}}
 	if op := m.unsentOp(); op != nil && canRewrite(*op) {
 		hints = append(hints, [2]string{"e", tFootRewrite.In(l)})
 	}
-	hints = append(hints, [2]string{"d", tFootDrop.In(l)}, [2]string{"V", tFootMarkIt.In(l)})
-	if op := m.unsentOp(); op != nil && op.State == outbox.StatePending { // (it is where a sends one)
+	hints = append(hints, [2]string{m.screenKeyOf(screenOutbox, cmdDiscard), tFootDrop.In(l)}, [2]string{"V", tFootMarkIt.In(l)})
+	if op := m.unsentOp(); op != nil && op.State == outbox.StatePending { // (it is where the key that sends sends one)
 		hints = append(hints, [2]string{"r", tFootSendAll.In(l)})
 	}
 	return append(hints, [2]string{"tab", tFootWaitTabs.In(l)}, help)

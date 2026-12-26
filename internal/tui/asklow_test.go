@@ -19,7 +19,7 @@ func TestUnsentQuestionOnLowTerminal(t *testing.T) {
 	inBothKeymaps(t, func(t *testing.T, keymap string) {
 		for _, size := range [][2]int{{160, 24}, {60, 14}, {50, 10}, {40, 8}, {30, 6}} {
 			for i := range 4 {
-				first, key := i%2 == 0, []string{"d", "a"}[i/2]
+				first, key := i%2 == 0, []string{"x", "y"}[i/2]
 				t.Run(fmt.Sprintf("%dx%d/%d", size[0], size[1], i), func(t *testing.T) {
 					t.Parallel()
 					h, st, c := waitingHand(t, keymap, 160, 40)
@@ -57,9 +57,9 @@ func TestUnsentQuestionOnLowTerminal(t *testing.T) {
 					if h.m.status != tAskTooLow.In(i18n.Ja) {
 						t.Errorf("status %q", h.m.status)
 					}
-					h.key("y")
+					h.key("enter")
 					if op := opOf(t, st, "top"); op == nil || op.State != before.State {
-						t.Errorf("y answered a question not shown: %+v", op)
+						t.Errorf("enter answered a question not shown: %+v", op)
 					}
 				})
 			}

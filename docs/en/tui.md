@@ -130,7 +130,7 @@ What was held while something was being written (an editor too) is asked about o
 
 `--approval` opens the list of the approvals with the cursor on it, but does not choose it.
 
-- `a` on the list only says "Look at it first (enter or j/k), then a approves". Read it full screen with `enter`, or choose it again with `j` and `k`; once its preview is drawn, `a` approves.
+- `y` on the list only says "Look at it first (enter or j/k), then y approves". Read it full screen with `enter`, or choose it again with `j` and `k`; once its preview is drawn, `y` approves.
 - For a second after it opened, the keys that decide (`a`, `enter`, `d`, `x`, `e`, `y`, `space`) are not taken.
 - When it is not awaiting approval (approved, discarded, other data), the cursor stays at the top, and it says "Approval apv_k3m9… is not awaiting approval".
 
@@ -378,7 +378,7 @@ The keys are **verbs**. On every screen the same verb is the same key, and it ac
 | `e` | Edit | The name and description in your editor. On a heading its name, on a message its text, in the sidebar the overview or a status |
 | `c` | Comment | `tab` chooses "Send to Asana" or "Keep in ⌂ Local". `ctrl+e` opens your editor for a long one. GitHub Issues and PRs too ([GitHub Projects](#github-projects)) |
 | `x` | Done | A task complete / incomplete; in the inbox, read; in the local activity, seen; awaiting reply, no reply needed |
-| `d` | Delete | Always asks first. On what is waiting, "discard" |
+| `d` | Delete | Always asks first. What is waiting is discarded with `x` ([Ask and decide](#ask-and-decide)) |
 | `s` | Set | Choose the field in a window. `s s` due date, `s a` assignee, `s t` tags, `s b` start date, `s m` section, `1` and up custom fields, `s w` followers, `s l` like, `s k` type |
 | `m` | Move | `m j` / `m k` down / up ([Moving a task up and down](#moving-a-task-up-and-down)), `m m` section, `m p` project, `m o` parent task, `m u` send up to Asana, `m g` send to a GitHub Project, `m l` copy to local |
 | `V` / `*` | Mark | `*` marks all shown. `V` on a heading marks all in it. With marks, `s` `m` `x` `d` `@` `o` act on all of them ([Bulk actions](#bulk-actions)) |
@@ -402,7 +402,7 @@ The keys are **verbs**. On every screen the same verb is the same key, and it ac
 |---|---|---|
 | `@` | Ask the agent | Choose what it is about and the question ([Asking an agent](#asking-an-agent)) |
 | `!` | What is waiting | Four tabs: approvals, replies, what agents wait for, unsent ([What is waiting](#what-is-waiting)) |
-| `a` / `e` / `d` | Go on / fix / discard | Among what is waiting, these three decide |
+| `y` / `e` / `x` | Approve and send / fix / discard | On the approvals and the unsent changes, these three decide |
 | `r` | Sync | Sync now |
 | `ctrl+o` | Open what arrived | [Handing the running TUI a place to open](#handing-the-running-tui-a-place-to-open) |
 | `?` | Help | `tab` for "This screen", "All keys" and "Marks and colors". `/` finds a key |
@@ -493,12 +493,23 @@ Pressing a direct key that is gone says the new one on the bottom line. Where ea
 | `R` | Mark a notification read | `x`; for all, `*` then `x` |
 | `E` | Rename the section | `e` on its heading |
 | `H` / `L` (board) | A card to the next column | `m m`, and choose the column |
-| `l` / `s` / `R` on unsent changes | Send yours / keep Asana's / send again | `a` / `d` / `a` |
-| `space` / `J` `K` / `x` / `n` on approvals | Choose / scroll what is in it / leave out / lane | `V` / `ctrl+d` `ctrl+u` / `d` in the table of `e` / `f` |
+| `l` / `s` / `R` on unsent changes | Send yours / keep Asana's / send again | `y` / `x` / `y` |
+| `space` / `J` `K` / `x` / `n` on approvals | Choose / scroll what is in it / leave out / lane | `V` / `ctrl+d` `ctrl+u` / `x` in the table of `e` / `f` |
 | `p` / `a` / `n` / `d` / `l` in a conversation | Proposals / go on / a new one / keep in local / the list | `enter` / `@` / `@` / `m` / `tab` |
 | `space` / `A` / `enter` / `v` on proposals | Choose / all / make / full text | `V` / `*` / `a` / `enter` |
 
 "⌂ Awaiting reply" and "⌂ Agents waiting" of the sidebar are now tabs of `!`, and "⌂ Progress" is `space g p`.
+
+In v0.26.0 the keys that approve and send, and that discard, changed too. The old `a` and `d` do nothing there but tell the new key on the bottom line.
+
+| Where | Old key | Action | Now |
+|---|---|---|---|
+| Approvals, the table that changes one | `a` | Approve and send | `y` |
+| Not sent | `a` | Send, send again | `y` (overwriting a conflict asks, and `enter` answers) |
+| Approvals, Not sent, choosing proposals | `d` | Discard | `x` |
+| The table that changes an approval | `d` | Leave the field out | `x` |
+
+Two lines in the settings bring the old keys back ([Appearance and key settings](#appearance-and-key-settings)).
 
 ### The space menu
 
@@ -580,10 +591,10 @@ Split into nine things you do, so that you can start from what you want. The key
 
 | Tab | What is in it | What you do |
 |---|---|---|
-| [To approve](#awaiting-approval) | What AI wants to write, not sent yet | Look, then approve, change or discard |
+| [To approve](#awaiting-approval) | What AI wants to write, not sent yet | Look, then approve and send, change or discard |
 | [To reply](#awaiting-reply) | What AI asked in a local conversation | Reply |
 | [AI is waiting](#agents-waiting) | Tasks AI goes on with once you finish them | Complete them |
-| [Not sent](#changes-not-sent-yet-and-conflicts) | Changes that have not reached Asana, conflicts and failures first | Go on, fix or drop |
+| [Not sent](#changes-not-sent-yet-and-conflicts) | Changes that have not reached Asana, conflicts and failures first | Send, fix or drop |
 
 `tab` goes to the next tab, `!` or `esc` closes it. Each tab remembers its cursor.
 
@@ -1339,7 +1350,7 @@ When the terminal is 20 lines high or more, the tab "To approve" is split: the a
 │            + The English screen says "Sign in".                          │
 │ ↓ 5 more lines  ctrl+d scrolls                                           │
 ╰──────────────────────────────────────────────────────────────────────────╯
- a approve   e change   d discard   V mark   tab next tab   ? help
+ y approve   e change   x discard   V mark   tab next tab   ? help
 ```
 
 - The oldest is first. A task goes by its name in Asana now (even when an approval renames it, AI's name for it is not used).
@@ -1350,21 +1361,23 @@ When the terminal is 20 lines high or more, the tab "To approve" is split: the a
 - On a terminal without colors, the `- ` and `+ ` at the head of the lines and the marks around changed characters (`[-…-]` removed, `{+…+}` added) tell them. When a value holds one of these marks, its pair is not marked (so that an agent cannot copy the marks to make what does not change look changed).
 - Working out a difference is bounded. When the values are too big to compare (a value over 5,000 lines or 256 KiB, too many changes and so on), it says "Too large to compare: the before and the after are shown as they are" and shows every line before as removed and every line after as added. Characters are colored by line only for long values (over 2,000 characters) and for the fields left when the work runs over its limit.
 - Unchanged lines are shown only within 3 lines of a change; the rest of a run of them is one line "… N lines unchanged" (so the changed lines come first).
-- The difference of one field is drawn in up to 2,000 lines (counted as wrapped); past them, only "… N more lines" is shown (N: the lines of the difference not shown). When a changed line is among those not shown, `a` on the list does not approve it and the bottom line says "Too large to show it all: not approved here. …". In the full screen (`enter`), a warning that does not scroll away is shown at the top, and `a` approves it. `asagao approval show <ID>` shows all of it.
+- The difference of one field is drawn in up to 2,000 lines (counted as wrapped); past them, only "… N more lines" is shown (N: the lines of the difference not shown). When a changed line is among those not shown, `y` on the list does not approve it and the bottom line says "Too large to show it all: not approved here. …". In the full screen (`enter`), a warning that does not scroll away is shown at the top, and `y` approves it. `asagao approval show <ID>` shows all of it.
 
 | Key | Action |
 |---|---|
 | `j` / `k` | Move between approvals (what is below follows) |
 | `ctrl+d` / `ctrl+u` | Scroll what is below |
 | `enter` | See it full screen. The values before are read again from Asana (if they cannot be, the cached ones, with the reason in the heading). For one sent, the values read after sending |
-| `a` | Approve; it is sent at once. One you moved to with a key and whose content is shown below is approved as it is. While it is being read, when it could not be read, is older than 5 minutes, or was changed by you, its content is read again and shown full screen, and `a` again approves it. If it changed while you looked, it is not approved but opened again |
+| `y` | Approve; it is sent at once. One you moved to with a key and whose content is shown below is approved as it is. While it is being read, when it could not be read, is older than 5 minutes, or was changed by you, its content is read again and shown full screen, and `y` again approves it. If it changed while you looked, it is not approved but opened again |
 | `e` | [Change it](#changing-and-taking-out) before approving |
-| `d` | Discard (`y` confirms). The cache is put back too |
-| `V` / `*` | Mark / mark all. `a` shows the marked ones one by one full screen to approve, `d` discards all of them |
+| `x` | Discard (`y` confirms). The cache is put back too |
+| `V` / `*` | Mark / mark all. `y` shows the marked ones one by one full screen to approve, `x` discards all of them |
 | `f` | Filter by lane (see "Filtering the approvals by lane" below) |
 | `tab` | To the next tab |
 
-The screen of the passkeys that approve in [asagao web](web.md) opens anywhere with `space w`: `a` registers one, `d` deletes one. When `[web_approval]` is off, it only says so.
+Holding `y` down, or pressing it again and again, approves one only. For the next one, let go of `y` and wait a second before pressing it (a `y` before that is not taken). `y` in the table and on the unsent changes is the same.
+
+The screen of the passkeys that approve in [asagao web](web.md) opens anywhere with `space w`: `a` registers one, `x` deletes one. When `[web_approval]` is off, it only says so.
 
 ##### Filtering the approvals by lane
 
@@ -1379,7 +1392,7 @@ Agents can give the approvals they queue a lane ([Approve the writes before they
 
 ##### Changing and taking out
 
-Before approving, you can change the values of an agent's changes, add fields and lines, or take out fields and lines you do not want. `e` shows every field of the approval in one table. Each value is written as you decide it, only while the approval holds what was shown; when it changed while you looked, nothing is written and it is read again. After writing, it is read again and its fingerprint changes: `a` shows what is sent once more, and `a` again approves it. Until then nothing is sent to Asana.
+Before approving, you can change the values of an agent's changes, add fields and lines, or take out fields and lines you do not want. `e` shows every field of the approval in one table. Each value is written as you decide it, only while the approval holds what was shown; when it changed while you looked, nothing is written and it is read again. After writing, it is read again and its fingerprint changes: `y` shows what is sent once more, and `y` again approves it. Until then nothing is sent to Asana.
 
 ```
 ╭ What is sent ────────────────────────────────────────────────────────────╮
@@ -1396,20 +1409,20 @@ Before approving, you can change the values of an agent's changes, add fields an
 ╭ Due date  AI's proposal → Sent ──────────────────────────────────────────╮
 │ 12/22 (Tue) → 12/24 (Thu)                                                │
 ╰──────────────────────────────────────────────────────────────────────────╯
- a check, then approve   enter change value   e all in editor   d leave field out   esc back   ? help
+ y check, then approve   enter change value   e all in editor   x leave field out   esc back   ? help
 ```
 
 | Key | Action |
 |---|---|
 | `enter` | Change the field's value; add a dim one (`unchanged`). On `+ Add a change…`, add a change to the same task (a tag, a follower, a project, a custom field, …) |
 | `e` | Write the text, date and yes/no fields together in the editor |
-| `d` | Leave the field out (only a field the line can go without); again puts AI's value back. On a heading `[n]`, take the change out (what goes with it is listed, `y` confirms); again puts it back |
-| `a` | Show what is sent, and approve it |
+| `x` | Leave the field out (only a field the line can go without); again puts AI's value back. On a heading `[n]`, take the change out (what goes with it is listed, `y` confirms); again puts it back |
+| `y` | Show what is sent, and approve it |
 | `esc` | Back to the list (your changes stay) |
 
 - What can be changed: the fields of a task's line (creating, updating, moving, changing the parent, projects, tags, followers, dependencies, custom fields), the text of a comment, and the fields of the lines of a project (description, owner, start and due dates, color), a brief (title, text), a status update (title, text, status), a section (name, position), a tag (name, color), a field option's name, a My Tasks section, a time entry (minutes, date) and GitHub (a field's value; a draft's or Issue's title, body and repository). You change a name, a date, a number or a short text on one line in place, a description or text in `$EDITOR`, and turns completed and the like. An assignee, a project, a section, a task, a tag, a type, an approval status, a custom type and its status, a field's option, a color, a status, a GitHub single select or iteration, and a repository are chosen from a list of what the cache has (colors and statuses are fixed lists; typing narrows it; the task list shows first the tasks this approval creates, as `[1] v1.0 (created by this approval)`). Minutes can be written as `1h30m` too. The marker at the end of a GitHub body (`<!-- asagao:send:… -->`) is not shown in the editor and is put back on saving (markers written in are dropped). GitHub lines cannot be changed once the gh login has changed. `E` writes the texts, dates and truth values all in the editor. `s` saves them all at once, `esc` leaves without saving. Dates take `tomorrow` or `+3d` too.
 - A change added asks its values one by one and is added as the approval's last number. Only the tasks the approval changes or creates take them, and an approval holds 100 lines at most.
-- When fields no longer go together (a created task's project changed, and its section or custom field is not the new project's, …), saving is refused and the fields to choose again say "choose again": choose them again, or make them not sent with `d`, and save. A person of another workspace, the task itself or a cycle as the parent, a task created outside the approval, and an option that cannot be used are refused.
+- When fields no longer go together (a created task's project changed, and its section or custom field is not the new project's, …), saving is refused and the fields to choose again say "choose again": choose them again, or make them not sent with `x`, and save. A person of another workspace, the task itself or a cycle as the parent, a task created outside the approval, and an option that cannot be used are refused.
 - When the editor's file cannot be read (a field added or removed, not of its form, over 256 KiB), the file is kept and its place shown: open it again with `e` and fix it.
 - A changed line shows `✎ changed` and the AI's value of each field changed (for a description or text, only "the difference from AI's …"; the frame under the table shows it, and `v` in the full screen). A field not sent shows "✎ … is not sent (AI's value …)", a field added "+ … was added by you", and a line added has "+ added by you" in its heading. The top says who changed it and when, the fingerprint line says "(changed by the change)", and the list's line has `✎`.
 - When taking out, it says apart the lines of the same group ("[4] of group v1") and the lines naming a task the line creates ("[2], which name it"). Taking out a line that adds a custom field to a project also takes out, as lines that name it, the lines that set a value of that field (they stay when the task has the field by another project too). Changing and taking out are refused when something outside the approval is concerned (a local subtask, another approval's line, …), when a line may have reached Asana (`may have been sent`), or when a later change is stacked on the same field. The lines taken out are listed above the fingerprint as "Taken out".
@@ -1417,7 +1430,7 @@ Before approving, you can change the values of an agent's changes, add fields an
 
 - A batch's approval (an agent's `write_batch` or `batch run`) shows its reason first, in a frame headed by the writer's name ("Why approve these": the agent's words, not checked by asagao). Each line starts with `│`, invisible characters shown as `⟨U+…⟩`. The content below shows 3 lines of it; read the rest in the full screen (`enter`). The list's second line has the number of entries and, at 30 lines high or more, the reason's first line, faint.
 - Each change has its number in the approval (`[n]`) and, when it has one, its group (`group v1`: when the user takes one line out, the group's other lines go out too). A batch stopped on the way (failed or held) shows `sent 2/5` in the list and the full screen, `sent` on the lines sent, and `may have been sent` on those stopped while sent.
-- A batch that failed to be built (`build failed`, never approved) can only be discarded. When discarding it with `d` would also remove what is not the approval's (a local subtask, another approval's line, ...), those are named first and `y` confirms.
+- A batch that failed to be built (`build failed`, never approved) can only be discarded. When discarding it with `x` would also remove what is not the approval's (a local subtask, another approval's line, ...), those are named first and `y` confirms.
 - Everything it holds is shown in full, never cut. Control characters, characters that change the direction of text and invisible ones are shown as their code, such as `⟨U+202E⟩`. Links show where they go; mentions, assignees and workspaces show their cached name and gid.
 - While an approval queued earlier on the same field is not decided (awaiting, held or failed), a later one cannot be approved (the ID to decide first is shown). Discarding the earlier one makes the later one's value before again from Asana's.
 - When you edit a field awaiting approval yourself, the input starts from Asana's value now (not the AI's). So do the "Now" and "After" of an append to a text field.
@@ -1436,13 +1449,13 @@ The tab "Not sent" of `!` lists the changes not sent to Asana yet. How it works 
 │ ┃ ☐ Decide the top page                                       Conflict   │
 │ ┃   Set the due date to 12/24 · Today 13:55                              │
 │    Ours  12/24 (Thu)   Asana  12/25 (Fri)  changed by Taro Yamada, 13:58 │
-│    a Send ours (12/24)   e Pick another day   d Drop ours, keep 12/25    │
+│    y Send ours (12/24)   e Pick another day   x Drop ours, keep 12/25    │
 │ │ ☐ Announce the launch                                         Failed   │
 │ │   Rename to "Announce the launch (January)" · Today 11:20              │
 │    403  You do not have the right to change this task                    │
-│    a Send again   e Fix and send   d Cancel                              │
+│    y Send again   e Fix and send   x Cancel                              │
 ╰──────────────────────────────────────────────────────────────────────────╯
- a go on   e fix   d drop   V mark   tab next tab   ? help
+ y send   e fix   x drop   V mark   tab next tab   ? help
 ```
 
 Each change takes two lines: the task it changes with its state's chip on the right, then, dim, what it changes and when. Conflicts and failures are counted in red in the header.
@@ -1457,16 +1470,16 @@ Each change takes two lines: the task it changes with its state's chip on the ri
 
 - The values of a conflict are shown side by side, "here" and "Asana". When they do not fit on one line they are wrapped apart, both whole. When more than one field is in conflict, each is shown with its name.
 - Control characters and characters that change the direction of text are never shown. Invisible characters (a zero-width space and the like) are shown as their code, such as `⟨U+200B⟩`, so that different values do not look the same.
-- In the window that asks after `a` or `d`, a value that does not fit is shown from a little before where the two first differ (with `…` before it).
+- In the window that asks after `y` or `x`, a value that does not fit is shown from a little before where the two first differ (with `…` before it).
 - Recently discarded changes are listed under the items, dim, with neither background nor bar.
 
 | Key | Action |
 |---|---|
-| `a` | Go on: a conflict sends your value (`y` confirms), a failure is sent again, and before sending, that one change (or the marked ones) is sent now |
+| `y` | Send: a conflict sends your value (it overwrites Asana's, so it asks and `enter` answers; `y` does not), a failure is sent again, and before sending, that one change (or the marked ones) is sent now |
 | `r` | Send everything not sent yet (a sync) |
 | `e` | Fix the value and send it (a change of one field, or a comment's text. Cancel other changes and make them again) |
-| `d` | Drop: a conflict keeps Asana's value (GitHub's on a GitHub row), others are cancelled (`y` confirms) |
-| `V` / `*` | Mark / mark all. `a` and `d` list all that is marked and ask before acting |
+| `x` | Drop: a conflict keeps Asana's value (GitHub's on a GitHub row), others are cancelled (`y` confirms) |
+| `V` / `*` | Mark / mark all. `y` and `x` act on all that is marked. `y` lists them and asks first when a conflict or one that cannot be sent is among them (`enter` answers), `x` always |
 | `enter` | Open the task's detail |
 | `ctrl+f` / `ctrl+b`, `ctrl+d` / `ctrl+u` | Scroll by a page / half a page |
 | `tab` | To the next tab |
@@ -1474,15 +1487,15 @@ Each change takes two lines: the task it changes with its state's chip on the ri
 
 The bottom line shows only the keys that work on the chosen change.
 
-Sending just one with `a` works like this.
+Sending just one with `y` works like this.
 
 - What must go before it (creating its task, for example) is sent with it, and is shown under "Sent first" in the pane below. If that is in conflict, failed or awaiting approval, nothing is sent, and you are told what to settle first.
 - At the end, the bottom line says how many were sent, how many went with them, and how many are left.
-- **It does not hold the others back.** What was not sent goes with the next sync. Cancel a change you do not want to send with `d`.
+- **It does not hold the others back.** What was not sent goes with the next sync. Cancel a change you do not want to send with `x`.
 
-Changes to the fields of GitHub Items, and comments on GitHub, are in the same list, with `◇` before the name. The keys are the same as on Asana's rows, and a row sent on with `a` goes to GitHub at once. While sending to GitHub is stopped (no right to write, resting at a limit, the account changed), the reason is shown in red above the list ([When it cannot be sent](github.md#writing-changing-fields)).
+Changes to the fields of GitHub Items, and comments on GitHub, are in the same list, with `◇` before the name. The keys are the same as on Asana's rows, and a row sent with `y` goes to GitHub at once. While sending to GitHub is stopped (no right to write, resting at a limit, the account changed), the reason is shown in red above the list ([When it cannot be sent](github.md#writing-changing-fields)).
 
-Sending a local task to Asana lists it as "Create task "…"". Discarding it with `d` brings the task back to local ([I sent it, but it came back to local](local.md#i-sent-it-but-it-came-back-to-local)).
+Sending a local task to Asana lists it as "Create task "…"". Discarding it with `x` brings the task back to local ([I sent it, but it came back to local](local.md#i-sent-it-but-it-came-back-to-local)).
 
 ### 7 Work with an agent
 
@@ -1621,7 +1634,7 @@ Under 100 columns, older turns are folded and everything is in one column.
 │ │ ☐ The help's picture is old          ││ Due       none                     │
 │ │   note → ⌂ thread of Fix the login…  ││ Assignee  me                       │
 ╰────────────────────────────────────────╯╰────────────────────────────────────╯
- a accept   e fix   d drop   V mark   * mark all   ? help
+ a accept   e fix   x drop   V mark   * mark all   ? help
 ```
 
 | Key | Action |
@@ -1630,7 +1643,7 @@ Under 100 columns, older turns are folded and everything is in one column.
 | `V` / `*` | Mark / mark all. A `✗` proposal (its place is not in what the conversation was about, or it is being made) cannot be marked |
 | `a` | Accept: all the marked ones, or the one under the cursor. `y` confirms and makes them |
 | `e` | Fix the name (the first line) and the text in the editor. It is remembered until asagao closes |
-| `d` | Take it off this screen (it stays in the conversation, and is back when you open it again) |
+| `x` | Take it off this screen (it stays in the conversation, and is back when you open it again) |
 | `enter` | The proposal in full |
 | `esc` / `q` | Back to the conversation screen |
 
@@ -1815,7 +1828,7 @@ Opened by choosing it in the "◇ GitHub" part at the end of the sidebar. These 
   - `s` chooses a field, then a value. On Items marked with `V` and `*`, it lists what changes, before and after, and asks. Marked Items must be in one Project, up to 50.
 - **You can comment on Issues and PRs** (`c` in the list, on the board and in the detail; [Commenting on Issues and PRs](github.md#commenting-on-issues-and-prs)).
   - The top of the window shows where it goes (`GitHub  acme/web#12`). `enter` sends it, `shift+enter` breaks the line, `esc` cancels. **There is no confirmation.** Everyone who can see the Issue or PR sees it, and those you write as `@name` are notified.
-  - Until it is sent, it is at the end of the detail's conversation and in the tab "Not sent" of `!`, where `d` cancels it. Once sent, edit or delete it in GitHub.
+  - Until it is sent, it is at the end of the detail's conversation and in the tab "Not sent" of `!`, where `x` cancels it. Once sent, edit or delete it in GitHub.
   - Even with marks, it goes only to the one at the cursor. Drafts cannot be commented on.
 - The title, state, assignees, labels, body and existing comments cannot be changed. Other writing actions (`x`, `e`, `a`, `d`, `@` and so on), filtering by tag or field, and `m` when not grouped are not shown in the help or the bottom line. When pressed, "GitHub's things are read only (o opens them in the browser)" is shown, and nothing changes.
 - Without the right to change the Project (GitHub answered `viewerCanUpdate` as false), the detail's heading becomes "— read only (no right to change it; o opens GitHub)", and neither fields nor marks can be changed.
@@ -1968,5 +1981,14 @@ filter = ["f", "F"]
 
 - `[keys]` changes the keys pressed once. The letters inside a window (the `a` of `s a`) cannot be changed. An action of two presses such as `s s` (`due` and so on) can be given a key of one press too.
 - A key you give wins over another action's default. The action that lost its key is run by name from `space /`. `asagao keys` and the TUI at startup say so, as in `note: "d" is bound to complete: choose "Delete the task (asks first)" with space /`.
+- The keys that approve and send, and that discard, can go back to the old `a` and `d`. `waiting_send` takes `y` or `a`, `waiting_discard` takes `x` or `d`, and both (`["y", "a"]`) can be given. With any other letter the default stays, and the TUI at startup and `asagao keys` say so.
+
+  ```toml
+  [keys]
+  waiting_send = "a"       # approve and send, on the approvals, their table and the unsent changes (default y)
+  waiting_discard = "d"    # discard, there and on the proposals (default x)
+  ```
+
+  asagao up to v0.25.0 does not know these two names and does not start with them: take the two lines out before going back to an earlier version.
 - The `keymap` line that brought back the earlier keys went away in v0.22.0 ([what replaced them](#the-classic-keys-and-what-replaced-them)). asagao still starts with it there.
 - Even if `accent` is blue, local things are always shown with `⌂`, so they stay clear.

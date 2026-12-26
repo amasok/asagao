@@ -101,7 +101,7 @@ func TestUnsentSendsOneAlone(t *testing.T) {
 			t.Errorf("no %q:\n%s", want, s)
 		}
 	}
-	h.key("a")
+	h.key("y")
 	if len(p.only) != 1 || !slices.Equal(p.only[0], []int64{id}) || p.syncs != 0 {
 		t.Fatalf("sent %v, synced %d", p.only, p.syncs)
 	}
@@ -114,14 +114,14 @@ func TestUnsentSendsOneAlone(t *testing.T) {
 }
 
 // The marked ones alone are sent, without a question when nothing is overwritten; with a
-// failure among them they are settled first, after y.
+// failure among them they are settled first, after enter.
 func TestUnsentSendsTheMarked(t *testing.T) {
 	h, st, p := onlyHand(t, i18n.Ja)
 	h.queueNeeding()
 	h.onUnsent("release")
 	h.key("V")
 	h.onUnsent("form")
-	h.key("V", "a")
+	h.key("V", "y")
 	if len(p.only) != 1 || len(p.only[0]) != 2 || h.m.waiting.ask != nil {
 		t.Fatalf("sent %v, want two: %s", p.only, h.m.status)
 	}
@@ -134,11 +134,11 @@ func TestUnsentSendsTheMarked(t *testing.T) {
 	h.onUnsent("news")
 	h.key("V")
 	h.onUnsent("form")
-	h.key("V", "a")
+	h.key("V", "y")
 	if h.m.waiting.ask == nil || len(p.only) != 0 {
 		t.Fatalf("not asked: %v", p.only)
 	}
-	h.key("y")
+	h.key("enter")
 	if len(p.only) != 1 || len(p.only[0]) != 2 || p.syncs != 0 {
 		t.Fatalf("sent %v, synced %d: %s", p.only, p.syncs, h.m.status)
 	}
@@ -176,7 +176,7 @@ func TestUnsentSendStopped(t *testing.T) {
 	if s := h.screen(); !strings.Contains(s, "を片付けてください") {
 		t.Errorf("not said before a:\n%s", s)
 	}
-	h.key("a")
+	h.key("y")
 	if len(p.only) != 0 || !strings.Contains(h.m.status, "を片付けてください") {
 		t.Errorf("sent %v, said %q", p.only, h.m.status)
 	}
@@ -274,7 +274,7 @@ func TestUnsentSendDoesNotArrive(t *testing.T) {
 	h, st, p := onlyHand(t, i18n.En)
 	p.err = errors.New("dial tcp: no route")
 	h.onUnsent("form")
-	h.key("a")
+	h.key("y")
 	if !strings.HasPrefix(h.m.status, "Not sent: ") || opOf(t, st, "form") == nil || h.m.outboxView.send.running {
 		t.Errorf("said %q", h.m.status)
 	}

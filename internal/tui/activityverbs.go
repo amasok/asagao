@@ -532,7 +532,7 @@ func (m *Model) activityHints() [][2]string {
 func (m *Model) screenKeyOf(s screenID, command string) string {
 	for _, k := range screenKeys[s] {
 		if k.command == command {
-			return k.keys[0]
+			return m.screenKeysOf(k)[0]
 		}
 	}
 	return ""

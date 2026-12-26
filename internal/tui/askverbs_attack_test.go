@@ -125,7 +125,7 @@ func TestProposalsAttackAnswerHammered(t *testing.T) {
 	h.key("enter", "*", "a")
 	h.settle()
 	_, cmd := h.m.Update(keyMsg("y"))
-	for _, k := range []string{"y", "enter", "a", "d", "esc", "q", "e"} {
+	for _, k := range []string{"y", "enter", "a", "x", "d", "esc", "q", "e"} {
 		if _, more := h.m.Update(keyMsg(k)); more != nil && h.m.proposals.applying == false {
 			t.Errorf("%s did something", k)
 		}

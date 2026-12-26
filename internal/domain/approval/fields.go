@@ -376,8 +376,8 @@ func CheckEdit(op outbox.Op, set map[string]any, remove ...string) error {
 var (
 	tReselect = i18n.New("[%d] の %s を選び直してください (前の値はもう使えません)",
 		"choose the %[2]s of [%[1]d] again (the value it has can no longer be used)")
-	tNothingLeft = i18n.New("[%d] に送る欄が残りません。外す (x) ことはできます",
-		"[%d] would have no field left to send; take it out (x) instead")
+	tNothingLeft = i18n.New("[%d] に送る欄が残りません。外すことはできます",
+		"[%d] would have no field left to send; take it out instead")
 	tTooMany       = i18n.New("1 つの承認待ちは %d 行までです", "an approval holds up to %d entries")
 	tNotOfApproval = i18n.New("%s はこの承認待ちの変えるタスクではありません",
 		"%s is not a task this approval changes")

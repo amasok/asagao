@@ -26,7 +26,7 @@ Press `space w` in the TUI: the passkey screen opens ([Awaiting approval](tui.md
 
 1. `a` opens a registration page in the browser. Register with Touch ID or the like.
 2. The TUI shows the first 8 characters of the key's id and asks whether the system's Touch ID (fingerprint) dialog appeared and you touched it. Press `y` only if so, else `n`.
-3. To remove a key, choose it on that screen and press `d`.
+3. To remove a key, choose it on that screen and press `x`.
 
 - While registering, turn off browser automation extensions and remote debugging: what can drive the browser can plug in a virtual authenticator.
 - Any other request to the registration page (a second registration, a token used again, a request without the cookie, …) cancels that registration.

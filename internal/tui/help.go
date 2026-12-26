@@ -338,7 +338,7 @@ func (m *Model) helpMoves(acts []action) string {
 func (m *Model) helpScreenLines(s screenID, w int) []string {
 	var rows [][2]string
 	for _, k := range screenKeys[s] {
-		keys, label := strings.Join(k.keys, " "), k.label.In(m.lang)
+		keys, label := strings.Join(m.screenKeysOf(k), " "), k.label.In(m.lang)
 		if keys == "" {
 			continue
 		}
@@ -380,12 +380,7 @@ func (m *Model) helpRowKeys(ids []string, acts []action) string {
 	case helpMore:
 		return "space"
 	case cmdApprove, cmdEdit, cmdDiscard:
-		for _, k := range screenKeys[screenApprovals] {
-			if k.command == ids[0] {
-				return k.keys[0]
-			}
-		}
-		return ""
+		return m.screenKeyOf(screenApprovals, ids[0])
 	}
 	var keys []string
 	for _, id := range ids {
@@ -494,7 +489,7 @@ func (m *Model) helpAllLines(w int) []string {
 	}
 	for s := range screenEnd {
 		for _, k := range screenKeys[s] {
-			add(screenTitles[s].In(m.lang), helpKeyRow{now: strings.Join(k.keys, " "), label: k.label.In(m.lang), before: strings.Join(k.before, " "),
+			add(screenTitles[s].In(m.lang), helpKeyRow{now: strings.Join(m.screenKeysOf(k), " "), label: k.label.In(m.lang), before: strings.Join(m.beforeOf(k), " "),
 				names: []string{k.label.In(i18n.Ja), k.label.In(i18n.En)}})
 		}
 	}

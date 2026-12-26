@@ -15,7 +15,7 @@ import (
 
 // The approvals' section split in two (openspec tui-charm design-1.md): the approvals
 // above, and below what the one under the cursor holds (its preview), read with Prepare as
-// its screen is. a on the list approves what the preview shows, once it was drawn.
+// its screen is. y on the list approves what the preview shows, once it was drawn.
 
 // approvalPreviewDelay is how long the cursor stays on an approval before its preview is
 // read: holding j does not read Asana for each approval passed.
@@ -233,7 +233,7 @@ func (m *Model) anyPicked() bool {
 	return false
 }
 
-// approveFromPreview is a on the list, nothing chosen with space (design-1.md 3.3): the
+// approveFromPreview is y on the list, nothing chosen with space (design-1.md 3.3): the
 // approval under the cursor is approved as its preview shows it, through the same Approve
 // as its screen (the fingerprint, the signature and the checks before it is sent). Not
 // before its preview was read and drawn after the user chose it, nor when it is old.
@@ -317,7 +317,7 @@ func (m *Model) renderApprovalSplit(w, h, topH, per int) string {
 
 // renderApprovalPreview draws what the approval under the cursor holds, in a pane w×h: the
 // same lines as its screen (approvalScreenLines), scrolled with ctrl+d and ctrl+u. Drawing it arms the
-// approval the user chose (a approves it).
+// approval the user chose (y approves it).
 func (m *Model) renderApprovalPreview(w, h int) string {
 	l := m.lang
 	inner := max(10, w-4)

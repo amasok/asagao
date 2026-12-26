@@ -93,7 +93,7 @@ func TestApprovalListRowVisible(t *testing.T) {
 	}
 }
 
-// A batch that failed to be built: listed, shown, never approved; d names what would go
+// A batch that failed to be built: listed, shown, never approved; x names what would go
 // with it before it asks; n keeps it; y discards it.
 func TestApprovalBuildFailedFlow(t *testing.T) {
 	st := fixtureStore(t)
@@ -127,8 +127,8 @@ func TestApprovalBuildFailedFlow(t *testing.T) {
 	}
 	// a and enter-then-a never approve it
 	h.key("enter")
-	h.key("a")
-	h.key("a")
+	h.key("y")
+	h.key("y")
 	if got := approvalState(t, st, id); got != approval.StateAwaiting {
 		t.Fatalf("state = %s", got)
 	}
@@ -142,7 +142,7 @@ func TestApprovalBuildFailedFlow(t *testing.T) {
 		}
 	}
 	// d: the outside is named before the question
-	h.key("d")
+	h.key("x")
 	s := h.screen()
 	if !strings.Contains(s, "文言の確認") {
 		t.Fatalf("what would go with it is not named:\n%s", s)
@@ -154,7 +154,7 @@ func TestApprovalBuildFailedFlow(t *testing.T) {
 	if got := approvalState(t, st, id); got != approval.StateAwaiting {
 		t.Fatalf("after n: %s", got)
 	}
-	h.key("d", "y")
+	h.key("x", "y")
 	if got := approvalState(t, st, id); got != approval.StateDiscarded {
 		t.Fatalf("after y: %s", got)
 	}

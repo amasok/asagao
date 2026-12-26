@@ -48,7 +48,7 @@ var unsentSendRetry = 300 * time.Millisecond
 // sendable reports whether op can be chosen to be sent.
 func sendable(op outbox.Op) bool { return op.State == outbox.StatePending && !op.Verify }
 
-// toSend are the changes a sends: the marked ones that can be, or the one under the cursor.
+// toSend are the changes y sends: the marked ones that can be, or the one under the cursor.
 func (m *Model) toSend() []int64 {
 	var ids []int64
 	if len(m.waiting.picked) > 0 {
@@ -65,7 +65,7 @@ func (m *Model) toSend() []int64 {
 	return ids
 }
 
-// sendPlan is what a would send now (nil: nothing alone).
+// sendPlan is what y would send now (nil: nothing alone).
 func (m *Model) sendPlan() *app.SendPlan {
 	s, ids := &m.outboxView.send, m.toSend()
 	if len(ids) == 0 {
@@ -130,7 +130,7 @@ func (m *Model) sendAlone(ids, requeued []int64) tea.Cmd {
 	}
 	if s := &m.outboxView.send; s.running {
 		m.status = tUnsentOneGoing.In(m.lang)
-		if len(requeued) > 0 { // (a second a on one not sent yet is no second send)
+		if len(requeued) > 0 { // (a second y on one not sent yet is no second send)
 			s.nextIDs, s.nextRequeued = append(s.nextIDs, ids...), append(s.nextRequeued, requeued...)
 		}
 		return nil

@@ -298,12 +298,12 @@ func TestGitHubOutboxEntries(t *testing.T) {
 	s := h.screen()
 	// (the A5 item of openspec tui-charm design-3.md 1.1: the state's chip, the values here
 	// and there, the keys)
-	for _, want := range []string{"競合 ", markGitHub + " ", "こちら Done GitHub In Progress", "a こちらの Done で送る", "d こちらを捨てて In Progress を残す", "GitHub に書く権限がありません"} {
+	for _, want := range []string{"競合 ", markGitHub + " ", "こちら Done GitHub In Progress", "y こちらの Done で送る", "x こちらを捨てて In Progress を残す", "GitHub に書く権限がありません"} {
 		if !strings.Contains(norm(s), want) {
 			t.Errorf("the outbox lacks %q:\n%s", want, s)
 		}
 	}
-	h.key("d", "y")
+	h.key("x", "y")
 	if h.m.status != "GitHub の値を採りました" || len(h.ops()) != 0 {
 		t.Errorf("d: said %q, ops %v", h.m.status, h.ops())
 	}

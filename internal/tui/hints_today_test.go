@@ -56,7 +56,7 @@ func TestApprovalEditHelpKeys(t *testing.T) {
 	}
 	for _, k := range screenKeys[screenApprovalEdit] {
 		for _, key := range k.keys {
-			if key != "enter" && key != "e" && key != "d" && key != "a" && key != "esc" {
+			if key != "enter" && key != "e" && key != "x" && key != "y" && key != "esc" {
 				t.Errorf("%q (%s) is not a key of the table", key, k.label.In(i18n.Ja))
 			}
 		}
@@ -189,7 +189,7 @@ func TestUnsentKeysWholeWhenNarrow(t *testing.T) {
 			h.onUnsent(op.TaskGID)
 			goes, drops := h.m.unsentWords(op)
 			s := squeeze.Replace(h.screen())
-			for _, want := range []string{"a" + goes, "d" + drops} {
+			for _, want := range []string{"y" + goes, "x" + drops} {
 				if !strings.Contains(s, squeeze.Replace(want)) {
 					t.Errorf("width %d, %s: no %q:\n%s", w, op.TaskGID, want, h.screen())
 				}
