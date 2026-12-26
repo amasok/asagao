@@ -116,7 +116,7 @@ When it does not show:
 | "Load the Asana page again to see this inside the page too." | The page was open before the extension was added or loaded again. Load the Asana page again |
 | "The section could not be put in this page. Asana's screen seems to have changed. You can see what is in it here." | Asana's screen is built differently, and the place was not found. Nothing is put anywhere it could be mistaken. What it has is in the panel. "Don't show" turns the [setting](#settings) off, and this line goes too |
 
-If another extension, or a tool that drives the browser, does not work well in a tab that has the section, turn it off in the [settings](#settings).
+**An extension that drives the browser cannot work in a tab of Asana that shows any of the sections.** Chrome refuses to let an extension drive a tab that holds a page of another one (the error is `Cannot access a chrome-extension:// URL of different extension`). Your own use of Asana is not affected, nor is an agent that works with Asana through the MCP server or the CLI of asagao. To let an agent drive a tab of Asana, turn off all the sections, of the task, the project and the sidebar, in the [settings](#settings). With one of them left, it is still refused.
 
 ### Writing in the local conversation
 
