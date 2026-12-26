@@ -318,6 +318,9 @@ func forgetLocalSection(ctx context.Context, tx *sql.Tx, gid string) error {
 	var approvals []string               // whose entries changed
 	for i := len(ops) - 1; i >= 0; i-- { // undo the latest first
 		op := &ops[i]
+		if op.ApprovalID != "" && !slices.Contains(approvals, op.ApprovalID) {
+			approvals = append(approvals, op.ApprovalID)
+		}
 		var err error
 		switch op.Kind {
 		case OpCreateTask:
@@ -337,9 +340,6 @@ func forgetLocalSection(ctx context.Context, tx *sql.Tx, gid string) error {
 		}
 		if err != nil {
 			return err
-		}
-		if op.ApprovalID != "" && !slices.Contains(approvals, op.ApprovalID) {
-			approvals = append(approvals, op.ApprovalID)
 		}
 	}
 	if err := dropQueuedWhere(ctx, tx, "task_gid = ?", gid); err != nil {

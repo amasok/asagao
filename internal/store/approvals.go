@@ -363,37 +363,18 @@ func approvalScopeTx(ctx context.Context, tx *sql.Tx, op *Op) (string, error) {
 
 // finishQueueTx writes the summary and the fingerprint of approval id again, from the
 // entries it holds now (at the end of each transaction of its call: what the call folded
-// or cancelled counts).
+// or cancelled counts), while it may still be approved: one held or failed is shown and
+// approved again as it is now (Issue #458). One being sent, or ended, keeps what it says.
 func finishQueueTx(ctx context.Context, tx *sql.Tx, id string) error {
-	var account string
 	var state approval.State
-	err := tx.QueryRowContext(ctx, "SELECT account, state FROM approvals WHERE id = ?", id).Scan(&account, &state)
+	err := tx.QueryRowContext(ctx, "SELECT state FROM approvals WHERE id = ?", id).Scan(&state)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
-	if err != nil || state != approval.StateAwaiting {
+	if err != nil || !state.Approvable() {
 		return err
 	}
-	ops, err := opsWhere(ctx, tx, nil, "approval_id = ?", id)
-	if err != nil {
-		return err
-	}
-	slices.SortStableFunc(ops, func(a, b Op) int { return a.ApprovalSeq - b.ApprovalSeq })
-	rows := make([]approval.FPRow, 0, len(ops))
-	for _, op := range ops {
-		rows = append(rows, approval.FPRow{Seq: op.ApprovalSeq, Kind: string(op.Kind), Place: placeColumn(&op),
-			Target: op.TaskGID, Before: op.Base, After: op.Payload})
-	}
-	fp, err := approval.Fingerprint(account, rows)
-	if err != nil {
-		return err
-	}
-	summary, err := summaryOfOps(ctx, tx, ops)
-	if err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, "UPDATE approvals SET summary = ?, fingerprint = ? WHERE id = ?", summary, fp, id)
-	return err
+	return summarizeApprovalTx(ctx, tx, id)
 }
 
 // finishQueuesTx is finishQueueTx of approvals ids, whose entries an undoing changed.
