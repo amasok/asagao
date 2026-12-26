@@ -88,13 +88,28 @@ type Run struct{ Done <-chan Result }
 type Runner struct {
 	argv []string
 
-	mu      sync.Mutex
-	running int
+	mu              sync.Mutex
+	running         int
+	requireApproval bool
 }
 
 // New is the Runner of argv: [explain] command as the settings checked it, with a leading
 // "~/" of its first word already replaced (settings.ExplainConfig.ExpandedCommand).
 func New(argv []string) *Runner { return &Runner{argv: slices.Clone(argv)} }
+
+// RequireApproval has the commands started from now on get ASAGAO_REQUIRE_APPROVAL=1
+// whatever asagao's own environment says: it was called with --require-approval.
+func (r *Runner) RequireApproval() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.requireApproval = true
+}
+
+func (r *Runner) approvalRequired() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.requireApproval
+}
 
 // Name is the command's name as it is shown: its first word after the last "/", without
 // terminal controls.
