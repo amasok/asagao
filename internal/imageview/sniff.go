@@ -2,6 +2,7 @@ package imageview
 
 import (
 	"bytes"
+	"encoding/binary"
 	"io"
 	"net/http"
 	"os"
@@ -21,12 +22,18 @@ const (
 )
 
 // riskyStarts are the first bytes of the kinds of riskyExts told by them: programs (ELF,
-// Windows, Java and Mach-O), scripts, packages (deb, rpm, xar, crx), links of Windows, and
-// certificates.
+// Windows, Java and Mach-O), scripts, packages (deb, rpm, xar, crx), links and help files
+// of Windows, and certificates.
 var riskyStarts = []string{
 	"\x7fELF", "MZ", "\xca\xfe\xba\xbe", "\xcf\xfa\xed\xfe", "\xce\xfa\xed\xfe",
 	"#!", "!<arch>\n", "\xed\xab\xee\xdb", "xar!", "Cr24",
-	"L\x00\x00\x00\x01\x14\x02\x00", "-----BEGIN ",
+	"L\x00\x00\x00\x01\x14\x02\x00", "ITSF", "-----BEGIN ",
+}
+
+// viewerStarts are the first bytes of images and PDFs, which may hold any text (XML in their
+// metadata). Only those that file(1) takes for them whatever follows are here.
+var viewerStarts = []string{
+	"\x89PNG\r\n\x1a\n", "\xff\xd8\xff", "GIF87a", "GIF89a", "%PDF-", "II*\x00", "MM\x00*", "8BPS",
 }
 
 // riskyTexts are looked for in the whole start of a file, as file(1) does (lower case,
@@ -60,22 +67,41 @@ func riskyContent(path string) bool {
 	return riskyHead(head)
 }
 
+// javaArchive reports whether the zip starting with head is told to be a Java archive, as
+// file(1) does: its first entry is in META-INF, or has the extra field 0xCAFE.
+func javaArchive(head []byte) bool {
+	const header = 30 // of an entry, before its name and its extra field
+	if len(head) < header {
+		return false
+	}
+	name, extra := int(binary.LittleEndian.Uint16(head[26:])), binary.LittleEndian.Uint16(head[28:])
+	if bytes.HasPrefix(head[header:], []byte("META-INF/")) {
+		return true
+	}
+	if extra == 0 {
+		return false
+	}
+	at := header + name
+	return at+2 > len(head) || bytes.HasPrefix(head[at:], []byte("\xfe\xca")) // (a name past what was read: not known)
+}
+
 func riskyHead(head []byte) bool {
 	for _, s := range riskyStarts {
 		if bytes.HasPrefix(head, []byte(s)) {
 			return true
 		}
 	}
-	// A Java archive is a zip whose first entry is (in) META-INF.
 	if bytes.HasPrefix(head, []byte("PK\x03\x04")) {
-		return len(head) > 30 && bytes.HasPrefix(head[30:], []byte("META-INF/"))
+		return javaArchive(head)
 	}
-	kind := http.DetectContentType(head)
-	switch {
-	case strings.HasPrefix(kind, "text/html"), strings.HasPrefix(kind, "text/xml"):
+	for _, s := range viewerStarts {
+		if bytes.HasPrefix(head, []byte(s)) {
+			return false
+		}
+	}
+	// (Only its "risky" is taken: it calls a page starting with "BM" an image.)
+	if kind := http.DetectContentType(head); strings.HasPrefix(kind, "text/html") || strings.HasPrefix(kind, "text/xml") {
 		return true
-	case !strings.HasPrefix(kind, "text/") && kind != "application/octet-stream":
-		return false // an image, a PDF, a video…: whatever text it holds
 	}
 	// Without the zeros, UTF-16 reads as the ASCII it holds.
 	text := bytes.ReplaceAll(head, []byte{0}, nil)
