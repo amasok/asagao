@@ -229,8 +229,8 @@ func (s *Syncer) FindSentComment(ctx context.Context, q readmodel.SentCommentQue
 
 // CreateProjectUnchecked creates a project named name in team teamGID of the default
 // workspace, as CreateProject does, but does not look for it when the request fails:
-// unknown reports a failure that may have made it (a 5xx, a dropped connection), for the
-// caller to look for it since its first try (FindProjectMadeSince).
+// unknown reports a failure that may have made it (a 5xx, a dropped connection) or did (it
+// could not be stored), for the caller to look for it since its first try (FindProjectMadeSince).
 func (s *Projects) CreateProjectUnchecked(ctx context.Context, name, teamGID string) (p *model.Project, unknown bool, err error) {
 	if s.API == nil {
 		return nil, false, ErrOffline
@@ -249,7 +249,10 @@ func (s *Projects) CreateProjectUnchecked(ctx context.Context, name, teamGID str
 	if p.Workspace == nil {
 		p.Workspace = &model.Ref{GID: ws}
 	}
-	return p, false, s.keepNewProject(ctx, p)
+	if err := s.keepNewProject(ctx, p); err != nil {
+		return nil, true, err // it was made: told as not made, it would be made again
+	}
+	return p, false, nil
 }
 
 // keepNewProject stores a project just made in Asana, with its sections, as synced.

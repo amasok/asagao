@@ -47,6 +47,8 @@ jobs:
       contents: write
       id-token: write # the short-lived certificate that signs the attestation
       attestations: write
+    outputs:
+      cask: ${{ steps.cask.outputs.content }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -76,15 +78,27 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+      - name: Hand the cask on
+        id: cask
+        run: echo "content=$(base64 -w0 dist/homebrew/Casks/asagao.rb)" >> "$GITHUB_OUTPUT"
+
+  # A job of its own: when it fails (an expired token), "Re-run failed jobs" does only this
+  # again. The job above can't run again once the release is published.
+  cask:
+    needs: goreleaser
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
       - name: Write the cask to the tap
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
           CASK: repos/amasok/homebrew-tap/contents/Casks/asagao.rb
+          CONTENT: ${{ needs.goreleaser.outputs.cask }}
         run: |
+          test -n "$CONTENT"
           sha=$(gh api "$CASK" --jq .sha)
-          base64 -w0 dist/homebrew/Casks/asagao.rb > "$RUNNER_TEMP/cask"
           gh api -X PUT "$CASK" --silent \
-            -f message="asagao $TAG" -f sha="$sha" -F content=@"$RUNNER_TEMP/cask" \
+            -f message="asagao $TAG" -f sha="$sha" -f content="$CONTENT" \
             -f 'committer[name]=asagao-release' -f 'committer[email]=noreply@github.com' \
             -f 'author[name]=asagao-release' -f 'author[email]=noreply@github.com'
