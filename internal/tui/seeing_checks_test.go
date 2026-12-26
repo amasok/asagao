@@ -37,6 +37,7 @@ func (h *harness) settle() {
 		h.m.rowLostAt = h.m.rowLostAt.Add(-time.Second)
 	}
 	h.m.confirmAt = h.m.confirmAt.Add(-time.Second)
+	h.m.lastEnter.at = h.m.lastEnter.at.Add(-time.Second)
 	h.m.proposals.settledAt = h.m.proposals.settledAt.Add(-time.Second)
 	if !h.m.waiting.settleAt.IsZero() {
 		h.m.waiting.settleAt = h.m.waiting.settleAt.Add(-time.Second)

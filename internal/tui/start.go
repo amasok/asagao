@@ -288,7 +288,9 @@ func (m *Model) startTry() tea.Cmd {
 		default:
 			s.stage = startView
 			cmds = append(cmds, m.loadViews(viewsThenName, 0), m.loadTasks())
-			m.status = m.startStatus("")
+			if !m.leftSaid { // (else startDone says both)
+				m.status = m.startStatus("")
+			}
 			return tea.Batch(cmds...)
 		}
 	}
@@ -298,7 +300,9 @@ func (m *Model) startTry() tea.Cmd {
 // startWait waits for the sync running, saying so.
 func (m *Model) startWait(what string) tea.Cmd {
 	m.start.waitSync = true
-	m.status = m.startStatus(tStartWaiting.F(m.lang, startArg(what)))
+	if !m.leftSaid {
+		m.status = m.startStatus(tStartWaiting.F(m.lang, startArg(what)))
+	}
 	m.start.waitText = m.status
 	return nil
 }
@@ -488,6 +492,10 @@ func (m *Model) startDone() {
 		parts = []string{tStartOpened.F(m.lang, s.opened)}
 	}
 	text := strings.Join(parts, tStartJoinNotes.In(m.lang))
+	if m.leftSaid && m.status != "" { // (what could not be saved while it was looked for: nothing else says it)
+		m.status += tStartAfterStatus.In(m.lang) + s.join(text, m.lang)
+		return
+	}
 	if s.other != "" { // (the sync's or the fetch's, said just before)
 		text += tStartAfterStatus.In(m.lang) + s.other
 	}

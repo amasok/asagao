@@ -89,7 +89,7 @@ var heldFields = []heldField{
 		m.helpFrom, m.chatList.fromAsk, m.askView.draft = overlayChatList, true, "q"
 	}},
 	{"teams", 0, holdTeams, "e", func(m *Model) { m.teams = []teamChoiceMsg{{name: "n"}} }},
-	{"leftSaid", 0, holdLeftSaid, "e", func(m *Model) { m.leftSaid = true }},
+	{"leftSaid", 0, holdLeftSaid, "me", func(m *Model) { m.leftSaid = true }},
 }
 
 // wholeFields are the pointers (and prompt) of which only being open matters: what is in
@@ -149,6 +149,7 @@ var viewFields = map[string]string{
 	"githubPush": "again tries", // (the changes are in the outbox)
 	"goals":      "current cursor extra fetched goal list note offset pf pfs pfsFetched portfolios seq stack",
 	"help":       "search settings tab top",
+	"lastEnter":  "at wait",
 	"list": `all anchors assigneeFilters collapsed collapsedScope colsCache cursor deskAssignee deskDeps dest expanded
 		fieldFilters filter grouping lines localWhere offset pulls rows saved scope selectAfter seq tagFilters
 		tagsAll top viewCols where`,

@@ -380,6 +380,7 @@ type Model struct {
 	win       window      // the space window (spacewindow.go)
 	windowSeq int         // counts the write windows opened (writewindow.go)
 	confirmAt time.Time   // when the confirmation open was opened (window.go tooSoon)
+	lastEnter enterPress  // the enter that closed one, maybe held down (window.go enterHeld)
 	// keysWin: the window that tells the keys changed is open; keysTold: it is settled
 	// (keysnotice.go)
 	keysWin, keysTold bool
@@ -1333,14 +1334,19 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.sendHeld(key) { // the key that sends, held down (waiting.go); first, to count those dropped below
 		return m, nil
 	}
-	if m.tooSoon(key) { // an answer to a question only just opened (window.go)
+	if m.enterHeld(key) || m.tooSoon(key) { // of the question just closed, or only just opened (window.go)
 		return m, nil
 	}
 	if top == nil || !top.keepsSaid {
 		m.status, m.leftSaid = "", false
 	}
 	if top != nil {
-		return top.keys(m, msg)
+		asked := m.confirming()
+		next, cmd := top.keys(m, msg)
+		if asked != nil && m.confirming() != asked {
+			m.noteEnter(key)
+		}
+		return next, cmd
 	}
 	if m.localTakes(key) {
 		return m, m.handleAnchorKey(key)

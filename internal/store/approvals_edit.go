@@ -396,14 +396,15 @@ func finishEditTx(ctx context.Context, tx *sql.Tx, id string, by approval.Approv
 }
 
 // summarizeApprovalTx writes the summary and the fingerprint of approval id again from the
-// entries it holds now, whatever its state (an entry sent is as its copy says).
+// entries it holds now, whatever its state (an entry sent is as its copy says). One that
+// holds nothing any more keeps what it said.
 func summarizeApprovalTx(ctx context.Context, tx *sql.Tx, id string) error {
 	var account string
 	if err := tx.QueryRowContext(ctx, "SELECT account FROM approvals WHERE id = ?", id).Scan(&account); err != nil {
 		return err
 	}
 	ops, err := opsWhere(ctx, tx, nil, "approval_id = ?", id)
-	if err != nil {
+	if err != nil || len(ops) == 0 {
 		return err
 	}
 	slices.SortStableFunc(ops, func(a, b Op) int { return a.ApprovalSeq - b.ApprovalSeq })

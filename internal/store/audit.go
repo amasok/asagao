@@ -154,6 +154,9 @@ func dropQueuedOp(ctx context.Context, tx *sql.Tx, id int64) (*Op, error) {
 	if err := guardRows(ctx, tx, id); err != nil {
 		return nil, err
 	}
+	if err := noteShrunkTx(ctx, tx, id); err != nil {
+		return nil, err
+	}
 	if d, ok := pushDropping(ctx, tx); ok {
 		op, err := getOpTx(ctx, tx, id)
 		if err != nil {

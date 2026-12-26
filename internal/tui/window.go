@@ -330,6 +330,46 @@ func (m *Model) noteConfirm(before any) {
 	}
 }
 
+// enterFirst is how long after enter closed a confirmation the next one is taken for the
+// same press held down: a key repeats within 660ms with the usual settings (one set to wait
+// longer is not told from a press). enterNext is
+// how long after one so taken: they repeat well within it, and a person who pressed it again
+// is heard at the next press.
+const (
+	enterFirst = 700 * time.Millisecond
+	enterNext  = 250 * time.Millisecond
+)
+
+// enterPress is an enter that closed a confirmation, or went on after it: when it was
+// pressed, and how long another is of the same press (0: none is held down).
+type enterPress struct {
+	at   time.Time
+	wait time.Duration
+}
+
+// noteEnter remembers that key, when it is enter, closed a question.
+func (m *Model) noteEnter(key string) {
+	if key == "enter" {
+		m.lastEnter = enterPress{at: m.deps.Now(), wait: enterFirst}
+	}
+}
+
+// enterHeld reports whether key is the enter that closed a confirmation, still held down: it
+// would open what is under the cursor now (Issue #458). Another key shows that it was let go.
+func (m *Model) enterHeld(key string) bool {
+	last := m.lastEnter
+	m.lastEnter = enterPress{}
+	if key != "enter" || last.wait == 0 {
+		return false
+	}
+	now := m.deps.Now()
+	if now.Sub(last.at) >= last.wait { // (earlier than it: the clock was set back)
+		return false
+	}
+	m.lastEnter = enterPress{at: now, wait: enterNext}
+	return true
+}
+
 // tooSoon reports whether key answers a confirmation that was only just opened, or answers
 // or closes a chooser that only just came by itself: it was for what closed before it.
 func (m *Model) tooSoon(key string) bool {
