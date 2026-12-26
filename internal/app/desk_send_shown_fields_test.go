@@ -120,7 +120,8 @@ func TestShownFingerprintFields(t *testing.T) {
 		"Fields": "printTasks", "SubtaskProjects": "printTasks", "Deps": "printTasks", "Comments": "printComments", "DroppedFields": "not sent"})
 	checkNames(t, reflect.TypeFor[readmodel.DeskProjectSendPlan](), map[string]string{"Name": "title", "Sections": "sections",
 		"Tasks": "tasks", "Links": "links", "Deps": "deps",
-		"SentTo": "not sent (made already: what is left is a part of what was shown, DeskProjectSendShown.check)"})
+		"SentTo":     "sentTo (made already: what is left is a part of what was shown, DeskProjectSendShown.check)",
+		"SentToTeam": "compared with the team told (DeskProjectSendShown.check)"})
 }
 
 // What the send writes (the new task, the record of what was sent) comes from what the

@@ -473,7 +473,7 @@ func (a *app) projectSendCmd() *cobra.Command {
 		Short: "Turn a local project, with its tasks, into an Asana project (online only; only when the user asks)",
 		Long: "Create a local-only project in Asana as a new project, and send its sections and tasks (with subtasks) up (online only).\n" +
 			"Comments go up only with --with-comments. If it stops halfway, running it again sends the rest.\n" +
-			"--dry-run shows the project, the team it would be created in, and the tasks.",
+			"--dry-run shows the project, the team it would be created in (or the Asana project made before, where the rest goes), and the tasks.",
 		Example: `  asagao project send "Blog drafts" --dry-run
   asagao project send "Blog drafts" --team Family`,
 		Args: cobra.ExactArgs(1),
@@ -537,7 +537,7 @@ func (a *app) projectSendPreview(cmd *cobra.Command, st *Local, g, team string, 
 	if err := st.App.Desk(time.Now).CheckAgentSendProject(ctx, g); err != nil {
 		return err
 	}
-	to, _, err := st.App.Desk(time.Now).ProjectSendTeam(ctx, g, team)
+	to, sentTo, err := st.App.Desk(time.Now).ProjectSendTeam(ctx, g, team)
 	unsynced := errors.Is(err, readmodel.ErrNoWorkspace)
 	if err != nil && !unsynced {
 		return fmt.Errorf("--team: %w", err)
@@ -547,15 +547,18 @@ func (a *app) projectSendPreview(cmd *cobra.Command, st *Local, g, team string, 
 		return err
 	}
 	p := &usecase.DeskSendPreview{Tasks: []usecase.DeskPreviewTask{}, Comments: []usecase.DeskPreviewComment{}, CommentsSent: withComments}
-	create := tPlanCreateProject.F(a.lang, v.Name)
+	project := plannedChange{Kind: "create_project", TaskGID: g, TaskName: v.Name, Description: tPlanCreateProject.F(a.lang, v.Name)}
 	switch {
+	case sentTo != "": // made by an earlier send: the rest goes there (Issue #458)
+		project.Kind, project.Payload = "send_project", map[string]any{"project_gid": sentTo}
+		project.Description = tPlanSendRest.F(a.lang, v.Name, sentTo)
 	case unsynced:
-		create = tPlanTeamUnknown.F(a.lang, create)
+		project.Description = tPlanTeamUnknown.F(a.lang, project.Description)
 	case to.GID != "":
 		p.Team = &to
-		create = tPlanInTeam.F(a.lang, create, strings.Join(strings.Fields(to.Name), " "), to.GID)
+		project.Description = tPlanInTeam.F(a.lang, project.Description, strings.Join(strings.Fields(to.Name), " "), to.GID)
 	}
-	planned := []plannedChange{{Kind: "create_project", TaskGID: g, TaskName: v.Name, Description: create}}
+	planned := []plannedChange{project}
 	for _, t := range tasks {
 		pt := usecase.DeskPreviewOf(t.GID, t.Name, t.ResourceSubtype)
 		p.Tasks = append(p.Tasks, pt)

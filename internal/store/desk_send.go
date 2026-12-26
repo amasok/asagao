@@ -389,6 +389,12 @@ func (s *Store) DeskPlanProjectSend(ctx context.Context, g string) (readmodel.De
 func planProjectSendTx(ctx context.Context, q dbQuerier, p readmodel.DeskProjectRow) (readmodel.DeskProjectSendPlan, error) {
 	out := readmodel.DeskProjectSendPlan{Name: p.Name, SentTo: p.SentTo}
 	var err error
+	if p.SentTo != "" {
+		err = q.QueryRowContext(ctx, "SELECT team_gid FROM projects WHERE gid = ?", p.SentTo).Scan(&out.SentToTeam)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return out, err
+		}
+	}
 	if out.Sections, err = deskSections(ctx, q, p.GID); err != nil {
 		return out, err
 	}
