@@ -245,7 +245,7 @@ var backgroundUses = map[string]string{
 	"fetchTaskTemplates":    "fetches to choose from",
 	"fetchProjectTemplates": "fetches to choose from",
 	"searchAsana":           "searches",
-	"prepareInline":         "fetches images",
+	"loadInline":            "fetches images",
 	"viewImagesOf":          "fetches images",
 	"refreshGitHubItem":     "fetches into the cache",
 	"openStatuses":          "fetches into the cache",

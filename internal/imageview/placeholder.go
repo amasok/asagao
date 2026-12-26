@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"image"
+	"image/color"
 	"image/png"
 	"os"
 	"strings"
@@ -80,6 +81,58 @@ func PlaceholderLines(id, cols, rows int) []string {
 	return lines
 }
 
+// MaxInlinePixels is the largest image ToPNG decodes. It is smaller than MaxPixels because
+// the images in a text are decoded just by looking at a task, not when the user asks for
+// one. 25 million pixels cover a phone's usual photos (12 and 24 megapixels) and a
+// screenshot of a 6K display (20 megapixels), and take about 100MB at 4 bytes a pixel.
+// Half of it is the limit of what takes far more memory for each pixel (heavy).
+const MaxInlinePixels = 25_000_000
+
+// checkInline refuses the images too large for ToPNG.
+func checkInline(cfg image.Config, format string, data []byte) error {
+	most := MaxInlinePixels
+	if heavy(cfg, format, data) {
+		most /= 2
+	}
+	return checkSize(cfg, most)
+}
+
+// heavy reports whether decoding takes more than 4 bytes a pixel: 16-bit colors (8 bytes),
+// and progressive JPEG, whose coefficients are all kept until the end (6 to 16 bytes).
+func heavy(cfg image.Config, format string, data []byte) bool {
+	switch cfg.ColorModel {
+	case color.Gray16Model, color.RGBA64Model, color.NRGBA64Model:
+		return true
+	}
+	return format == "jpeg" && progressive(data)
+}
+
+// progressive reports whether a JPEG's frame header is SOF2. It goes from marker to marker
+// as image/jpeg does, stray bytes between them included.
+func progressive(data []byte) bool {
+	for i := 2; ; {
+		for i < len(data) && data[i] != 0xff {
+			i++
+		}
+		for i < len(data) && data[i] == 0xff {
+			i++
+		}
+		if i+2 >= len(data) {
+			return false
+		}
+		switch marker := data[i]; {
+		case marker == 0xc2:
+			return true
+		case marker == 0xc0, marker == 0xc1: // the other frames image/jpeg reads
+			return false
+		case marker == 0, marker >= 0xd0 && marker <= 0xd7: // no length
+			i++
+		default:
+			i += 1 + int(data[i+1])<<8 + int(data[i+2])
+		}
+	}
+}
+
 // ToPNG decodes an image file (PNG, JPEG or GIF) and returns PNG bytes and its size in pixels.
 // The size is checked from the header first, so a huge image is refused before decoding.
 func ToPNG(data []byte) ([]byte, int, int, error) {
@@ -87,7 +140,7 @@ func ToPNG(data []byte) ([]byte, int, int, error) {
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	if err := checkPixels(cfg); err != nil {
+	if err := checkInline(cfg, format, data); err != nil {
 		return nil, 0, 0, err
 	}
 	if format == "png" {

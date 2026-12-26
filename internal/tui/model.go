@@ -947,6 +947,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if s := m.auditNotes.take(m.lang); s != "" {
 		m.status = s // what the record of the writes could not write (audit.go)
 	}
+	m.leaveInlineOfOthers()
 	return model, tea.Batch(cmd, m.flushInline(), m.followOverview(msg), m.followActivity())
 }
 
@@ -991,8 +992,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (msg inlineLoadedMsg) handle(m *Model) tea.Cmd {
-	m.onInlineLoaded(msg)
-	return nil
+	return m.onInlineLoaded(msg)
 }
 
 func (msg calendarLoadedMsg) handle(m *Model) tea.Cmd {

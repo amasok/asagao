@@ -129,12 +129,14 @@ const MaxPixels = 50_000_000
 var ErrUnknownSize = i18n.Errorf(tUnknownSize)
 
 // checkPixels refuses images whose header claims more than MaxPixels.
-func checkPixels(cfg image.Config) error {
+func checkPixels(cfg image.Config) error { return checkSize(cfg, MaxPixels) }
+
+func checkSize(cfg image.Config, most int) error {
 	if cfg.Width <= 0 || cfg.Height <= 0 {
 		return i18n.Errorf(tBadSize, cfg.Width, cfg.Height)
 	}
-	if int64(cfg.Width)*int64(cfg.Height) > MaxPixels {
-		return i18n.Errorf(tTooLarge, cfg.Width, cfg.Height, MaxPixels/10000)
+	if int64(cfg.Width)*int64(cfg.Height) > int64(most) {
+		return i18n.Errorf(tTooLarge, cfg.Width, cfg.Height, most/10000)
 	}
 	return nil
 }

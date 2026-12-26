@@ -1968,7 +1968,9 @@ inline_images = "auto"     # whether to show images in the text: auto / on / off
 - When an image in the text cannot be loaded, `[image N] (cannot show it: reason)` is shown, and the reason is shown in the status bar.
 
 > [!NOTE]
-> The size of an image is checked before sending it to the terminal, and images over 50 million pixels are not shown. Formats whose size cannot be checked (HEIC, BMP and so on) are not sent to the terminal in full screen; they are opened in the OS's viewer.
+> The size of an image is checked before sending it to the terminal, and images over 50 million pixels are not shown. Formats whose size cannot be checked (HEIC, BMP and so on) are not sent to the terminal in full screen; they are opened in the OS's viewer. A file whose name is not an image's is not opened by itself, though (in full screen, `o` opens it; where images open in the OS's viewer, its location is shown in Finder or the file manager).
+>
+> In the text, images are shown up to 25 million pixels (12.5 million for 16-bit color and progressive JPEG), and up to 256MB as PNG for all the images of a task. An image over the limit shows `[image N] (cannot show it: reason)`. The images in the text are loaded two at a time, in order, and moving to another task stops loading the rest.
 
 ## Appearance and key settings
 

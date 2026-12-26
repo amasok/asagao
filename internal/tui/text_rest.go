@@ -71,6 +71,7 @@ var (
 	tImgHintError     = i18n.New("（表示できません: %s）", " (cannot show it: %s)")
 	tImgHintPreparing = i18n.New("（表示準備中…）", " (preparing...)")
 	tImgUnreadable    = i18n.New("画像として読めません（%s）: %w", "cannot read it as an image (%s): %w")
+	tImgTooMuch       = i18n.New("本文に出す画像の合計が大きすぎます（上限 %dMB）", "the images in the text are too large together (the limit is %dMB)")
 	tImgShowFailed    = i18n.New("画像%d を表示できません: %s", "Cannot show image %d: %s")
 )
 
