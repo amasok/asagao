@@ -7,10 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"os"
 	"strings"
-
-	"golang.org/x/sys/unix"
 )
 
 // Inline images inside a TUI use kitty's "Unicode placeholders": the image is sent once as a
@@ -164,9 +161,9 @@ func ToPNG(data []byte) ([]byte, int, int, error) {
 
 // CellSize returns the terminal cell size in pixels, or 0, 0 if unknown.
 func CellSize() (int, int) {
-	ws, err := unix.IoctlGetWinsize(int(os.Stdout.Fd()), unix.TIOCGWINSZ)
-	if err != nil || ws.Col == 0 || ws.Row == 0 || ws.Xpixel == 0 || ws.Ypixel == 0 {
+	ws, err := stdoutSize()
+	if err != nil || ws.cols == 0 || ws.rows == 0 || ws.xpixel == 0 || ws.ypixel == 0 {
 		return 0, 0
 	}
-	return int(ws.Xpixel) / int(ws.Col), int(ws.Ypixel) / int(ws.Row)
+	return ws.xpixel / ws.cols, ws.ypixel / ws.rows
 }
