@@ -60,7 +60,7 @@ For versions after v0.25.0, you can also check that the archive was built by thi
 ```sh
 gh attestation verify asagao_*_darwin_arm64.tar.gz --repo amasok/asagao
 # The archive Homebrew installs
-brew fetch --cask amasok/tap/asagao
+brew update && brew fetch --cask amasok/tap/asagao
 gh attestation verify "$(brew --cache --cask amasok/tap/asagao)" --repo amasok/asagao
 ```
 
