@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strconv"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -62,12 +64,13 @@ func (s *Server) addBatchTool(srv *mcp.Server) {
 }
 
 func (s *Server) writeBatch(ctx context.Context, _ *mcp.CallToolRequest, in WriteBatchInput) (*mcp.CallToolResult, WriteBatchOutput, error) {
-	bi := app.BatchInput{Reason: in.Reason, DryRun: in.DryRun, Confirm: in.Confirm, Allow: s.AllowWrite.batchAllow}
+	bi := app.BatchInput{Reason: in.Reason, DryRun: in.DryRun, Confirm: in.Confirm, Allow: s.batchAllow}
 	bi.Writes = make([]app.BatchWrite, len(in.Writes))
 	for i, w := range in.Writes {
 		bi.Writes[i] = app.BatchWrite{Op: w.Op, Ref: w.Ref, Args: w.Args, Group: w.Group}
 	}
 	res, err := s.usecases(ctx).Batch(s.Now, nil).Run(ctx, bi)
+	err = s.opAsGiven(err)
 	out := WriteBatchOutput{Writes: res.Writes, ReasonKept: res.ReasonKept, DryRun: res.DryRun, Confirm: res.Confirm}
 	if out.Writes == nil {
 		out.Writes = []app.BatchWriteResult{}
@@ -109,6 +112,28 @@ func (s *Server) pushBatch(ctx context.Context, res app.BatchResult, out *WriteB
 	w := s.pushTarget(ctx, app.PushTarget{TaskGIDs: gids})
 	out.Note = addNote(out.Note, w.Note)
 	return w.Sent
+}
+
+// opAsGiven is err with an op no batch takes in quotes where it names the write, with
+// --tool-prefix: it may be a tool's name, which would be said as another than the one given.
+func (s *Server) opAsGiven(err error) error {
+	be, ok := err.(*app.BatchError)
+	if !ok || s.ToolPrefix.String() == "" || slices.Contains(app.BatchOps, be.Op) {
+		return err
+	}
+	c := *be
+	c.Op = strconv.Quote(be.Op)
+	return &c
+}
+
+// batchAllow is AllowWrite's, its refusal naming the tools allowed as the client calls them:
+// the ops among them too, which are values elsewhere in what write_batch says (toolValues).
+func (s *Server) batchAllow(c app.BatchCheck) error {
+	err := s.AllowWrite.batchAllow(c)
+	if e, ok := err.(*WriteNotAllowedError); ok {
+		e.public = s.ToolPrefix.Public
+	}
+	return err
 }
 
 // batchAllow checks one write of a batch as a call of its op's tool would be checked

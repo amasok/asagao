@@ -280,6 +280,11 @@ func (a *WriteAllow) refusedTools() []string {
 // Summary is what a allows in one line, in l (instructions, errors): the tools, and
 // update_task's arguments with their fields (quoted, made safe for a terminal).
 func (a *WriteAllow) Summary(l i18n.Lang) string {
+	return a.summary(l, func(tool string) string { return tool })
+}
+
+// summary is Summary with the tools named by name.
+func (a *WriteAllow) summary(l i18n.Lang, name func(tool string) string) string {
 	if a == nil {
 		return ""
 	}
@@ -292,8 +297,9 @@ func (a *WriteAllow) Summary(l i18n.Lang) string {
 	}
 	sort.Strings(tools)
 	for i, n := range tools {
+		tools[i] = name(n)
 		if n == "update_task" && !a.tools[n] {
-			tools[i] = n + " (" + a.argsSummary(l) + ")"
+			tools[i] += " (" + a.argsSummary(l) + ")"
 		}
 	}
 	return strings.Join(tools, tAllowListSep.In(l))
@@ -383,6 +389,17 @@ type WriteNotAllowedError struct {
 	// Arg is custom_fields or append_custom_fields; Field and FieldID the field resolved
 	// (its name comes from Asana or GitHub: made safe when written).
 	Arg, Field, FieldID string
+	// public is the name the client calls a tool allowed by (nil: the internal one, which
+	// publicNames changes as any other).
+	public func(tool string) string
+}
+
+// allowed is what is allowed, in l.
+func (e *WriteNotAllowedError) allowed(l i18n.Lang) string {
+	if e.public == nil {
+		return e.Allow.Summary(l)
+	}
+	return e.Allow.summary(l, e.public)
 }
 
 func (e *WriteNotAllowedError) Error() string { return e.Localize(i18n.Default()) }
@@ -396,14 +413,14 @@ func (e *WriteNotAllowedError) Localize(l i18n.Lang) string {
 	case len(e.Args) > 0:
 		allowed, need := e.Allow.argsSummary(l), ""
 		if e.Tool != "update_task" { // (send_to_asana's include_links)
-			allowed = e.Allow.Summary(l)
+			allowed = e.allowed(l)
 		}
 		if e.Tool == "send_to_asana" { // what would allow it is no argument of its own
 			need = tErrLinksNeed.In(l)
 		}
 		return tErrArgsNotAllowed.N(l, len(e.Args), e.Tool, strings.Join(e.Args, tAllowListSep.In(l)), allowed) + need
 	}
-	return tErrWriteNotAllowed.F(l, e.Tool, e.Allow.Summary(l))
+	return tErrWriteNotAllowed.F(l, e.Tool, e.allowed(l))
 }
 
 func (e *WriteNotAllowedError) Unwrap() error { return app.ErrWriteNotAllowed }
