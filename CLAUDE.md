@@ -23,6 +23,7 @@ Asana をローカルの SQLite にキャッシュして扱う Go 製ツール�
 | `internal/sync` | Push (outbox 送信、照合) と Pull (Events API の差分、`modified_since`、全件)。push は flock で排他。部品 (`Pusher`・`Puller`・`Details`・`Goals`・`Templates`・`Search`・`Projects`) ごとに小さなポート、`Syncer` がまとめる。Asana の提供元として `app.Remote` に包まれる (入り口は直に持たない) |
 | `internal/github` (`model`) | GitHub の GraphQL クライアント (読むのと、Projects の Item のフィールドを書く (`write.go`)・下書きと Issue を作る (`send.go`)・Issue と PR にコメントを書く (`comment.go`)。トークンは api.github.com だけ、gh のトークンを借りる)。入り口は import しない |
 | `internal/ghsync` | GitHub の提供元 (`app.Provider`): PR の同期・詳細・1 件を取る。Projects (v2) の定義と Item・Item の詳細を取る (読むのは `app` の `ghprojects_query.go`、設定の `[github] projects` だけ)。outbox の GitHub の行 (`place='github'`、`github.set_field`・`github.create_*`・`github.add_comment`) を送る (`push.go`: 先読み・競合・上限と休み、`push_send.go`: 手元のタスクを作る・印で照合する、`push_comment.go`: コメント。積むのは `app` の `ghfields.go`・`desk_github.go`・`comments_github.go`)。ログインの世代 (`gh_state.generation`) が変われば書かない。`gh_*`・`item_links` の SQL は store の `gh*.go`・`links*.go` だけ (ADR 0012、利用者向けは docs/github.md) |
+| `internal/netlimit` | 進まなくなった HTTP の要求をあきらめる (`Client` で `http.Client` を包む。包むのは `auth` で、Asana との通信に効く)。つながるまで・本文を送る・返事が始まる・返事の続き、のどれかが 60 秒 (`Stall`) 止まったら `StallError`。サーバーに届いたかは分からない。遅い回線の大きな添付を切らないよう、要求全体の時間には上限を付けない |
 | `internal/richtext` | Asana の `html_text` ⇔ エディタ用 Markdown |
 | `internal/termsafe` | 端末の制御文字を取り除く |
 | `internal/imageview` | インライン画像 (kitty プレースホルダ)、添付を開く |
