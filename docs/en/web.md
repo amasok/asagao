@@ -81,7 +81,7 @@ http://localhost:53122/a/apv_k3m9x2b7q4h8d1w6c5ra?t=Zk3…
 
 - The URL works once, for 60 seconds, for that path only. The token is kept in memory only, never written to a file.
 - `--print-url` prints the URL on one line of the standard output instead of opening the browser.
-- It talks to the running `asagao web` over a UNIX socket only you can use (`$XDG_RUNTIME_DIR/asagao/web.sock`, else `~/.local/state/asagao/web.sock`; the folder is 0700, the socket 0600). The other end must be the same user. A folder that is a symbolic link, someone else's, or open to others is not used.
+- It talks to the running `asagao web` over a UNIX socket only you can use (`$XDG_RUNTIME_DIR/asagao/web.sock`, else `~/.local/state/asagao/web.sock`; the folder is 0700, the socket 0600). The other end must be the same user. A folder that is a symbolic link, someone else's, or open to others is not used. Nor is one below a folder that is neither yours nor root's, or that others (its group too) can write to without the sticky bit (when `$XDG_RUNTIME_DIR` is such a place, `~/.local/state` is used; when that is too, it is an error; `chmod go-w` takes the write permission away).
 - It starts on the same conditions as `asagao web` (exit code 2 otherwise).
 - `--lane <lane>` opens the list filtered by that lane (`/l/<lane>`). It cannot be given with an approval ID. A value not of a lane's form (a letter or a digit first, then letters, digits, `-`, `_` and `.`, at most 64) makes no URL and ends with exit code 1.
 

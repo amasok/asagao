@@ -64,14 +64,18 @@ func init() {
 }
 
 // Risky reports whether opening path could run code: a risky extension (ignoring case
-// and trailing dots or spaces), or an executable file, which macOS opens in Terminal.
+// and trailing dots or spaces), an executable file, which macOS opens in Terminal, or on
+// Linux, where the content can choose the application, a content of a risky kind.
 func Risky(path string) bool {
 	ext := strings.ToLower(strings.TrimRight(filepath.Ext(strings.TrimRight(path, ". ")), ". "))
 	if riskyExts[ext] {
 		return true
 	}
 	info, err := os.Stat(path)
-	return err != nil || info.IsDir() || info.Mode()&0o111 != 0
+	if err != nil || !info.Mode().IsRegular() || info.Mode()&0o111 != 0 {
+		return true
+	}
+	return goos == "linux" && riskyContent(path)
 }
 
 // OpenExternal opens files in the OS default viewer (macOS: open, Linux: xdg-open).

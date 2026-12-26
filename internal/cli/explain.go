@@ -59,6 +59,9 @@ func (a *app) runExplain(cmd *cobra.Command, g string) error {
 	if runner == nil {
 		return i18n.Errorf(tExplainNone)
 	}
+	if a.requireApproval { // (the variable is read by the runner itself)
+		runner.RequireApproval()
+	}
 	run, err := runner.Start(g)
 	switch {
 	case errors.Is(err, explain.ErrBadGID):

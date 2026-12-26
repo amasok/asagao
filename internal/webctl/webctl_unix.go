@@ -25,12 +25,16 @@ import (
 // Dir is the folder of web.lock and web.sock: $XDG_RUNTIME_DIR/asagao when
 // XDG_RUNTIME_DIR is an absolute path to a folder of the user's own that only they may
 // use (0700), else $XDG_STATE_HOME/asagao (~/.local/state/asagao). It is made 0700 when
-// missing, and checked every time (checkDir): an error when it is a symbolic link, not the
-// user's own, or open to others (it is not made 0700: someone else made it so).
+// missing, and checked every time (privateDir): an error when it is a symbolic link, not the
+// user's own, or open to others (it is not made 0700: someone else made it so). The folders
+// above it, where they really are, are checked too (safeAncestors): a runtime folder under
+// one that others could change is not used, and a state folder there is an error.
 func Dir() (string, error) {
 	dir := xdg.StateDir()
 	if rt := xdg.RuntimeDir(); rt != "" && privateDir(filepath.Dir(rt)) == nil {
-		dir = rt
+		if real, err := filepath.EvalSymlinks(filepath.Dir(rt)); err == nil && safeAncestors(real) == nil {
+			dir = rt
+		}
 	}
 	parent, err := filepath.EvalSymlinks(filepath.Dir(dir))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -44,6 +48,9 @@ func Dir() (string, error) {
 	// The folders on the way are taken where they really are; the last one must not be
 	// a link.
 	dir = filepath.Join(parent, filepath.Base(dir))
+	if err := safeAncestors(dir); err != nil {
+		return "", err
+	}
 	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return "", i18n.Errorf(tBadDir, dir, err)
 	}

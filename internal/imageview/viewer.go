@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 
 	"github.com/amasok/asagao/internal/i18n"
@@ -108,10 +107,10 @@ func displayName(path string) string {
 
 func terminalBox() Box {
 	b := Box{Cols: 80, Rows: 24}
-	if ws, err := unix.IoctlGetWinsize(int(os.Stdout.Fd()), unix.TIOCGWINSZ); err == nil && ws.Col > 0 {
-		b.Cols, b.Rows = int(ws.Col), int(ws.Row)
-		if ws.Xpixel > 0 && ws.Ypixel > 0 {
-			b.CellW, b.CellH = int(ws.Xpixel)/b.Cols, int(ws.Ypixel)/b.Rows
+	if ws, err := stdoutSize(); err == nil && ws.cols > 0 && ws.rows > 0 {
+		b.Cols, b.Rows = ws.cols, ws.rows
+		if ws.xpixel > 0 && ws.ypixel > 0 {
+			b.CellW, b.CellH = ws.xpixel/b.Cols, ws.ypixel/b.Rows
 		}
 	}
 	return b
