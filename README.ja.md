@@ -61,7 +61,7 @@ v0.25.0 より後の版は、配布物がこのリポジトリの CI で作ら�
 ```sh
 gh attestation verify asagao_*_darwin_arm64.tar.gz --repo amasok/asagao
 # Homebrew で入れるものを確かめるとき
-brew fetch --cask amasok/tap/asagao
+brew update && brew fetch --cask amasok/tap/asagao
 gh attestation verify "$(brew --cache --cask amasok/tap/asagao)" --repo amasok/asagao
 ```
 
