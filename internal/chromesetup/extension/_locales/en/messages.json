@@ -689,12 +689,6 @@
   "composeFailed": {
     "message": "Could not keep it"
   },
-  "composeOutside": {
-    "message": "Scroll so that the whole box and its buttons are seen"
-  },
-  "composeCovered": {
-    "message": "Something is over the frame. You can write in the panel"
-  },
   "composeInPanel": {
     "message": "Write in the panel"
   },
@@ -702,7 +696,7 @@
     "message": "Show one line also when there is nothing local"
   },
   "optionsInlineEmptyText": {
-    "message": "Tasks with nothing yet have “Write locally” too. Off, only tasks with something local have the frame"
+    "message": "Tasks with nothing yet have “Write in the panel” too. Off, only tasks with something local have the frame"
   },
   "inlineMarkTitle": {
     "message": "$N$ local",

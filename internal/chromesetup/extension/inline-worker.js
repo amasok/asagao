@@ -7,9 +7,8 @@
 // numbers of the tasks of the project in front that have something local on them, and how
 // much each ("marks"): those are written into Asana's page.
 
-import { sender, sendable } from "./compose.js";
 import { onHidden, readHidden } from "./hidden.js";
-import { checkLocal, checkMine, checkPage, pageURL } from "./lib.js";
+import { checkLocal, checkPage, pageURL } from "./lib.js";
 
 const ASANA = "https://app.asana.com";
 
@@ -18,7 +17,7 @@ const ASANA = "https://app.asana.com";
 export const PLACES = { task: "inlineTask", project: "inlineProject", side: "inlineSide" };
 
 // EMPTY is the setting (storage.local) that has the detail of a task with nothing local
-// show one line, with "write here": on unless it is false.
+// show one line, with "write in the panel": on unless it is false.
 export const EMPTY = "inlineEmpty";
 
 // MARKS is the setting (storage.local) that has the rows of a list show how much is local
@@ -102,11 +101,10 @@ export function marksOf(data) {
 
 // serve answers the content scripts and the frames. ask(cmd, args) asks asagao once. What it
 // counts is in variables: when Chrome stops the service worker, the counting begins anew.
-// wrote is called when a frame wrote a comment.
-export function serve(chrome, ask, wrote = () => {}) {
+// Nothing they send writes anything: only the panel does (compose.js).
+export function serve(chrome, ask) {
   const slots = new Map(); // "tab place" → { url, running, waiting, kept, trying }
   const starts = new Map(); // place → the times asagao was started for it, of the last minute
-  const send = sender(chrome, (args) => ask("add_comment", args));
 
   // empty is the setting EMPTY. When it cannot be read, it is off.
   async function empty() {
@@ -295,18 +293,6 @@ export function serve(chrome, ask, wrote = () => {}) {
         if (got.error) return { error: got.error, ...where };
         if (m.at === "task") where.empty = await empty();
         return { [m.at === "side" ? "local" : "page"]: got.data, ...where };
-      },
-      // add: writes a local comment on the task the frame showed (gid), which is to be the
-      // one of its tab still: the address is the tab's, and asagao compares the two. The
-      // answer is what sender's send gives: no text, and of a failure only its kind.
-      async add(m, sender) {
-        if (typeof m.gid !== "string" || !/^[0-9]{1,32}$/.test(m.gid) || !sendable(m.text) || checkMine(m.mine) === null) return { error: "bad_request" };
-        if (!(await shown()).includes("task")) return { error: "off" };
-        // (the address is read each time it is sent: what was for the page before is refused)
-        const url = async () => pageURL((await chrome.tabs.get(sender.tab.id)).url);
-        const result = await send({ url, gid: m.gid, text: m.text, mine: checkMine(m.mine) });
-        if (result.ok) wrote();
-        return result;
       },
       // size: how high the frame is, for the content script to make it so.
       async size(m, sender) {
