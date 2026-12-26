@@ -33,7 +33,7 @@ asagao は、質問と、選んだタスク (Asana のタスクかローカル�
 - **THEN** 画面と CLI の出力には、それらが取り除かれた文字だけが出る
 
 ### Requirement: エージェントにトークンを渡さない
-`[agent] command` を動かすとき、asagao は子に渡す環境変数から、名前が `ASANA_`・`ASAGAO_`・`OP_` で始まるもの、`_TOKEN`・`_PAT`・`_KEY`・`_APIKEY`・`_SECRET`・`_PASSWORD`・`_PASSWD`・`_CREDENTIALS`・`_AUTH` で終わるもの (`_API_KEY`・`_SECRET_KEY` なども `_KEY` に当たる)、`SSH_AUTH_SOCK` を、大文字と小文字を区別せずに外す (MUST)。ただし次の要件のエージェント自身の鍵と設定は渡す。
+`[agent] command` を動かすとき、asagao は子に渡す環境変数から、名前が `ASANA_`・`ASAGAO_`・`OP_` で始まるもの、`_TOKEN`・`_PAT`・`_KEY`・`_APIKEY`・`_SECRET`・`_PASSWORD`・`_PASSWD`・`_CREDENTIALS`・`_AUTH`・`_PASS`・`_PASSPHRASE`・`_PWD` で終わるもの (`_API_KEY`・`_SECRET_KEY` なども `_KEY` に当たる)、`SSH_AUTH_SOCK` を、大文字と小文字を区別せずに外す (MUST)。ただし次の要件のエージェント自身の鍵と設定は渡す。
 根拠: Issue #173 (design.md 4 章)、Issue #183、Issue #205
 
 #### Scenario: トークンを渡さない
@@ -57,7 +57,7 @@ asagao は、質問と、選んだタスク (Asana のタスクかローカル�
 - **THEN** 答えに `PGPASSWORD` と `MYSQL_PWD` は出ず、`PGHOST` は出る
 
 ### Requirement: エージェント自身の鍵と設定は渡す
-エージェントが答えるのに使う鍵 `ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CODE_OAUTH_TOKEN`・`OPENAI_API_KEY`・`GEMINI_API_KEY` と、Claude Code をゲートウェイ経由で使う設定 `CLAUDE_CODE_SKIP_BEDROCK_AUTH`・`CLAUDE_CODE_SKIP_VERTEX_AUTH`・`CLAUDE_CODE_SKIP_FOUNDRY_AUTH` は、名前が外す形に当たっても、値に関係なく子に渡す (MUST)。
+エージェントが答えるのに使う鍵 `ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CODE_OAUTH_TOKEN`・`OPENAI_API_KEY`・`GEMINI_API_KEY`・`AWS_BEARER_TOKEN_BEDROCK`・`ANTHROPIC_CUSTOM_HEADERS` と、Claude Code をゲートウェイ経由で使う設定 `CLAUDE_CODE_SKIP_BEDROCK_AUTH`・`CLAUDE_CODE_SKIP_VERTEX_AUTH`・`CLAUDE_CODE_SKIP_FOUNDRY_AUTH` は、名前が外す形に当たっても、値に関係なく子に渡す (MUST)。
 根拠: Issue #183、Issue #205
 
 #### Scenario: ゲートウェイ経由の設定は渡す
