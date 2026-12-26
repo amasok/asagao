@@ -73,7 +73,7 @@ var verbHomes = []verbHome{
 	{id: "manage_tags", keys: keySet{group: groupProject, menu: "g"}, label: tVerbTags},
 
 	{id: "local_activity", keys: keySet{group: groupGo, menu: "l"}, label: tDeskActivityName},
-	{id: "agent_chats", keys: keySet{group: groupGo, menu: "c"}, label: tVerbChats},
+	{id: "agent_chats", keys: keySet{direct: []string{"A"}, group: groupGo, menu: "c"}, label: tVerbChats},
 	{id: "local_progress", keys: keySet{group: groupGo, menu: "p"}, label: tAnchorProgress},
 	{id: "goals", keys: keySet{group: groupGo, menu: "g"}, label: tVerbGoals},
 	{id: "portfolios", keys: keySet{group: groupGo, menu: "f"}, label: tVerbPortfolios},

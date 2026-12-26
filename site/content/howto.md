@@ -84,10 +84,10 @@
 |---|---|---|
 | Claude Code から使えるようにする | `claude mcp add asana -- asagao mcp`（読むだけなら最後に `--read-only`） | [Claude Code に登録する](getting-started.md#6-claude-code-に登録する) |
 | エージェントに頼む | `@` | [エージェントに頼む](tui.md#エージェントに頼む) |
-| 前の会話を開く | `space g c` | [会話の一覧](tui.md#会話の一覧) |
+| 前の会話を開く | `A` | [会話の一覧](tui.md#会話の一覧) |
 | AI の書き込みを、見てから送る | 設定に `[write] approval = "required"` | [承認してから送る設定](setup.md#ai-の書き込みを承認してから送る任意) |
 | AI の書き込みを承認する・捨てる | `!` の「承認待ち」で `y`・`x`（直すのは `e`） | [承認待ち](tui.md#承認待ち) |
-| AI の質問に答える | `!` の「返事待ち」で `c` | [返事待ち](tui.md#返事待ち) |
+| AI の質問に答える | `!` の「返事待ち」で `r` | [返事待ち](tui.md#返事待ち) |
 | AI が書き込めるものを絞る | `asagao mcp --allow-write <書き込み>` | [書き込みを絞る](mcp.md#書き込みを絞る--allow-write) |
 | 共有する JSON から人の名前を外す | `asagao task list --json --redact` | [人の名前を伏せる](agents.md#人の名前を伏せる--redactredact) |
 | リポジトリとプロジェクトを結び付ける | リポジトリに `.asana.json` を置く | [`.asana.json`](agents.md#asanajson) |

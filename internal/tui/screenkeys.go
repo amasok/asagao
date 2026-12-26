@@ -166,15 +166,17 @@ var screenKeys = map[screenID][]screenKey{
 		{command: cmdPickAll, label: tCmdPickEvery, keys: []string{"*"}},
 		{command: cmdOtherTab, label: tCmdOtherTab, keys: []string{"tab"}},
 		{command: cmdPrevTab, label: tCmdPrevTab, keys: []string{"shift+tab"}},
+		{command: cmdChats, label: tCmdChats, keys: []string{"A"}},
 		{label: tActPasskeys, before: []string{"P"}, moved: "space w"},
 		{command: cmdCloseScreen, label: tCmdCloseScreen, keys: []string{"!"}},
 	},
 	screenReplies: {
-		{command: cmdComment, label: tCmdReply, keys: []string{"c"}},
+		{command: cmdComment, label: tCmdReply, keys: []string{"r", "c"}},
 		{command: cmdWaive, label: tCmdWaive, keys: []string{"x"}},
 		{command: cmdAsk, label: tCmdAskIt, keys: []string{"@"}},
 		{command: cmdOut, label: tCmdOut, keys: []string{"o"}},
 		{command: cmdOtherTab, label: tCmdOtherTab, keys: []string{"tab"}},
+		{command: cmdChats, label: tCmdChats, keys: []string{"A"}},
 		{command: cmdCloseScreen, label: tCmdCloseScreen, keys: []string{"!"}},
 	},
 	screenAgents: {
@@ -187,6 +189,7 @@ var screenKeys = map[screenID][]screenKey{
 		{command: cmdAsk, label: tCmdAskIt, keys: []string{"@"}},
 		{command: cmdOut, label: tCmdOut, keys: []string{"o"}},
 		{command: cmdOtherTab, label: tCmdOtherTab, keys: []string{"tab"}},
+		{command: cmdChats, label: tCmdChats, keys: []string{"A"}},
 		{command: cmdCloseScreen, label: tCmdCloseScreen, keys: []string{"!"}},
 	},
 	screenApprovals: {
@@ -199,6 +202,7 @@ var screenKeys = map[screenID][]screenKey{
 		{label: tCmdPreview, before: []string{"J"}, moved: "ctrl+d"},
 		{label: tCmdPreview, before: []string{"K"}, moved: "ctrl+u"},
 		{command: cmdOtherTab, label: tCmdOtherTab, keys: []string{"tab"}},
+		{command: cmdChats, label: tCmdChats, keys: []string{"A"}}, // (on the list, not on one shown whole)
 		{command: cmdCloseScreen, label: tCmdCloseScreen, keys: []string{"!"}},
 	},
 	screenApprovalEdit: { // (handleTableKey; ! closes it too, as on the list under it)
@@ -231,7 +235,7 @@ var screenKeys = map[screenID][]screenKey{
 		{command: cmdNext, label: tCmdTurns, keys: []string{"]"}},
 		{command: cmdOut, label: tCmdCopyAnswer, keys: []string{"o"}},
 		{command: cmdPutLocal, label: tCmdPutLocal, keys: []string{"m"}, before: []string{"d"}, moved: "m"},
-		{command: cmdChats, label: tCmdChats, keys: []string{"tab"}, before: []string{"l"}, moved: "tab"},
+		{command: cmdChats, label: tCmdChats, keys: []string{"tab", "A"}, before: []string{"l"}, moved: "tab"},
 		{command: cmdMore, label: tCmdMoreHere, keys: []string{"space"}},
 	},
 	screenAskWait: {

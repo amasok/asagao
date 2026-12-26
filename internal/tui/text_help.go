@@ -110,6 +110,7 @@ var (
 	tVerbOutside  = i18n.New("外で開く", "open outside")
 	tVerbBrowser  = i18n.New("ブラウザ", "browser")
 	tVerbAsk      = i18n.New("エージェントに頼む", "ask the agent")
+	tVerbTalks    = i18n.New("会話の一覧", "conversations")
 	tVerbWaiting  = i18n.New("待っているもの", "waiting")
 	tVerbGoAhead  = i18n.New("承認して送る", "approve and send")
 	tVerbDrop     = i18n.New("捨てる", "drop")
