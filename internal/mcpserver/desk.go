@@ -463,7 +463,7 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput, shown *as
 		note := tNoteSendProjectDryRun.In(s.Lang)
 		switch {
 		case sentTo != "":
-			note += tNoteProjectMade.F(s.Lang, sentTo)
+			note = tNoteSendDryRun.In(s.Lang) + tNoteProjectMade.F(s.Lang, sentTo) // (not that it is made)
 		case unsynced: // (a confirm of no team: one known by then refuses it)
 			note += tNoteProjectTeamUnknown.In(s.Lang)
 		case team.GID != "":

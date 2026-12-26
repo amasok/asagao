@@ -190,7 +190,7 @@ func TestSendProjectMadeElsewhereAfterDryRun(t *testing.T) {
 					t.Fatalf("refused, but queued %+v (%v)", ops, err)
 				}
 				out := r.dryRun(t, "team", "Dev")
-				if !strings.Contains(out.Note, "made before (77)") {
+				if !strings.Contains(out.Note, "made before (77)") || strings.Contains(out.Note, "is made in Asana") {
 					t.Fatalf("note %q", out.Note)
 				}
 				args["confirm"] = out.Confirm

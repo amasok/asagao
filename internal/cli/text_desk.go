@@ -61,7 +61,7 @@ var (
 	tPlanLinksNotSent  = i18n.New("参照 %d 件は Asana に送りません (上げ終えたらローカルのプロジェクトから外します。--include-links で Asana のプロジェクトにも入れます)", "%d references are not sent to Asana (taken off the local project once it is sent; --include-links puts them in the Asana project too)")
 	tPlanLinksMissing  = i18n.New("Asana に見つからない参照 %d 件は入れずに外します", "%d references not found in Asana are taken off, not put in it")
 	tPlanLinksIncluded = i18n.New("参照 %d 件も Asana のプロジェクト「%s」の同じ名前のセクションに入れます", "put the %d references in the Asana project \"%s\" too, in the sections of the same names")
-	tSentLinksAdded    = i18n.New("  参照 %d 件も新しいプロジェクトに入れました", "  Put %d references in the new project too")
+	tSentLinksAdded    = i18n.New("  参照 %d 件も Asana のプロジェクトに入れました", "  Put %d references in the Asana project too")
 	tSentLinksDropped  = i18n.New("  参照 %d 件は Asana に見つからないため、入れずに外しました", "  %d references not found in Asana were taken off without being put in")
 	tPlanCreateProject = i18n.New("Asana にプロジェクト「%s」を作る", "create the project \"%s\" in Asana")
 	tPlanSendRest      = i18n.New("プロジェクト「%s」の残りを、前に作った Asana のプロジェクト（%s）に送る", "send the rest of the project \"%s\" to the Asana project made before (%s)")
