@@ -83,7 +83,8 @@ export function localize(document, chrome) {
 // openLocal(gid), openReply(gid), moveTo(gid), readAnswer({ id, end }), choose(gid), unfold,
 // go(tab), inlineOff(place). The frames inside Asana's page (inline, inlineProject,
 // inlineSide) have only panel(to), which opens the panel at to: { kind: "page" }, { kind:
-// "desk", gid } or { kind: "local", gid } (a local project, or none), and fold.
+// "desk", gid } or { kind: "local", gid } (a local project, or none), write(event), which opens
+// it with the box to write in, and fold.
 // Where a comment can be written (compose), the views leave a slot (data-slot) for the box to
 // write in, which is made once (composer) and put there by the panel (compose.js).
 export function makeViews(document, { t, lang, act }) {

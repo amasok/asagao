@@ -119,3 +119,18 @@ test("the panel: the tab goes to another task while no answer comes: the second 
   assert.equal(p.browser.session.data[DRAFT].text, "はい");
   assert.deepEqual(p.browser.session.data[DRAFT].mine, { count: 0, last: "" });
 });
+
+test("the panel: hidden between the two tries: nothing is sent again, and no draft is left or made again", async () => {
+  const p = await open();
+  await p.write("はい");
+  p.host.adds.push("silent");
+  await p.press("ローカルに置く");
+  await p.press("隠す");
+  await p.browser.session.remove(DRAFT); // (as sw.js does)
+  mock.timers.tick(TIMEOUT);
+  await calm();
+  mock.timers.tick(TIMEOUT);
+  await calm();
+  assert.equal(p.adds().length, 1);
+  assert.equal(p.browser.session.data[DRAFT], undefined);
+});

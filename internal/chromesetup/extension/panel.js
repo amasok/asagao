@@ -620,20 +620,21 @@ export function start(document, chrome) {
       }
       go("page");
       if (goto.kind === "desk") openLocal(goto.gid);
-      if (goto.kind === "write") await toWrite(goto.at);
+      if (goto.kind === "write") await toWrite(goto);
     } catch {
       // (it stays where it is)
     }
   }
 
   // toWrite has the box to write in opened for the task of the page in front, as soon as it
-  // is shown (draw). Which task that is, only the address of the tab tells: when the tab
-  // goes on before, or the user goes elsewhere in the panel, no box is opened.
-  async function toWrite(at) {
+  // is shown (draw). Which task that is, only the address of the tab tells; from is the
+  // address of the page the button was on, to compare. When the tab went on since, or the
+  // user goes elsewhere in the panel, no box is opened.
+  async function toWrite({ at, url: from }) {
     const run = epoch;
     const [seen] = await chrome.tabs.query({ active: true, currentWindow: true });
     const url = pageURL(seen?.pendingUrl || seen?.url);
-    if (run !== epoch || url === null || tab !== "page" || over.length > 0) return;
+    if (run !== epoch || url === null || (from !== undefined && from !== url) || tab !== "page" || over.length > 0) return;
     wanted = { url, at };
     draw();
     look();

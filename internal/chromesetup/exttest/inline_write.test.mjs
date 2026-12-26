@@ -28,7 +28,7 @@ const calm = async () => {
 
 // world is a browser with one window: a tab at w.tab.url, the service worker's side, and an
 // asagao (w.calls is what it was asked to write). frame() puts a frame in the tab; panel()
-// opens the panel, which waits for w.held before it is given a page.
+// opens the panel, which is given a page only once w.held (when set) is over.
 function world({ bare = false, kept = true } = {}) {
   const browser = fakeBrowser();
   const talk = fakeTalk();
@@ -51,6 +51,13 @@ function world({ bare = false, kept = true } = {}) {
       return {};
     }
     return sample(cmd);
+  };
+  // late is answer, but for a page once w.held is over.
+  const late = (cmd, args, port) => {
+    if (cmd !== "page" || !w.held) return answer(cmd, args);
+    const { id } = port.sent.at(-1);
+    w.held.then(() => port.disconnected || port.onMessage.fire({ v: 3, id, ok: true, data: page(args.url) }));
+    return undefined;
   };
   const open = (options) => {
     const chrome = browser.open({ messages: realTexts("ja"), ...options });
@@ -97,7 +104,7 @@ function world({ bare = false, kept = true } = {}) {
     };
   };
   w.panel = async () => {
-    const chrome = open({ host: answer });
+    const chrome = open({ host: late });
     const document = panelDocument();
     startPanel(document, chrome);
     await calm();
@@ -136,7 +143,7 @@ function world({ bare = false, kept = true } = {}) {
   return w;
 }
 
-test("the frame has a button and no box: pressed, it opens the panel of its window in the press itself, and names no task", async () => {
+test("the frame has a button and no box: pressed, it opens the panel of its window in the press itself, and says of which page only", async () => {
   const w = world();
   const f = await w.frame();
   assert.ok(f.text.includes("パネルで書く") && !f.text.includes("ローカルに書く") && !f.text.includes("返事は TUI で書けます"), f.text);
@@ -144,7 +151,7 @@ test("the frame has a button and no box: pressed, it opens the panel of its wind
   f.document.button("パネルで書く").fire("click");
   assert.deepEqual(w.opened, [{ windowId: 1 }], "not after something was waited for: Chrome would refuse it");
   await calm();
-  assert.deepEqual(w.browser.session.data.goto, { windowId: 1, kind: "write", at: now });
+  assert.deepEqual(w.browser.session.data.goto, { windowId: 1, kind: "write", at: now, url: TASK });
   assert.deepEqual(f.sent, [{ type: "read", at: "task" }], "the service worker is sent nothing");
 });
 
@@ -223,8 +230,10 @@ test("the panel is open already: on the page, on another of its screens, or with
   const f = await w.frame();
   const p = await w.panel();
   assert.ok(!p.writing);
+  assert.equal(p.document.focused, 0);
   await f.press();
   assert.ok(p.writing, "on the page");
+  assert.equal(p.document.focused, 1, "the keys go to the panel, not to the page");
   await p.press("やめる");
   assert.ok(!p.writing);
   const tab = async (label) => {
@@ -280,11 +289,39 @@ test("the tab went on before the box could be shown: none is opened, there or wh
   assert.ok(p.text.includes("＋ ローカルに書く") && !p.writing, "gone by then");
 });
 
+test("the tab went to another task that can be written on, before the panel read where to go: no box is opened", async () => {
+  const w = world();
+  const f = await w.frame();
+  await f.press(); // (of TASK)
+  w.tab.url = THIRD;
+  const p = await w.panel();
+  assert.ok(p.text.includes("三つ目") && p.text.includes("＋ ローカルに書く") && !p.writing, p.text);
+});
+
+test("the user goes elsewhere in the panel before the box is shown: it is not opened when they come back", async () => {
+  const w = world();
+  const f = await w.frame();
+  await f.press();
+  let release;
+  w.held = new Promise((resolve) => (release = resolve));
+  const p = await w.panel();
+  assert.ok(!p.text.includes("ローカルに書く"), "the page is not there yet");
+  const tab = async (label) => {
+    p.document.querySelectorAll("nav")[0].querySelectorAll("button").find((b) => b.textContent.includes(label)).click();
+    await calm();
+  };
+  await tab("あなたの番");
+  release();
+  await calm();
+  await tab("このページ");
+  assert.ok(p.text.includes("＋ ローカルに書く") && !p.writing, p.text);
+});
+
 test("the panel has not heard yet that the tab went on: the box is of the task the tab shows", async () => {
   const w = world();
   const p = await w.panel();
   w.tab.url = THIRD; // (no event yet)
-  await w.browser.session.set({ goto: { windowId: 1, kind: "write", at: now } });
+  await w.browser.session.set({ goto: { windowId: 1, kind: "write", at: now, url: THIRD } });
   await calm();
   assert.ok(p.writing, p.text);
   assert.ok(p.text.includes("「$NAME$」のローカルの会話に 三つ目"), p.text);

@@ -292,7 +292,8 @@ export function panelDocument({ platform } = {}) {
     button: (s) => body.querySelectorAll("button").find((b) => b.shown && b.textContent.includes(s)),
   };
   body.document = document;
-  document.defaultView = { navigator: { platform, clipboard: { writeText: async (s) => document.copied.push(s) } } };
+  document.focused = 0; // how often the window asked for the keys
+  document.defaultView = { focus: () => document.focused++, navigator: { platform, clipboard: { writeText: async (s) => document.copied.push(s) } } };
   return document;
 }
 

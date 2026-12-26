@@ -246,7 +246,8 @@ export function start(document, chrome, window = document.defaultView) {
   // panel opens the side panel at to. It is called in the press itself: Chrome opens the
   // panel only for something the user did. Where to go is left in storage.session for the
   // panel to read: which window, the kind of screen, and the gid of a local task or of a
-  // local project, no name. To write, no task is named: the panel takes the one of its tab.
+  // local project, no name. To write, the address of the page the button was on
+  // goes along: the panel takes the task from its tab, and opens no box when that is another.
   function panel(to) {
     if (!Number.isInteger(windowId)) return;
     try {
@@ -257,6 +258,7 @@ export function start(document, chrome, window = document.defaultView) {
     const kind = ["local", "write"].includes(to.kind) ? to.kind : to.kind === "desk" && isLocal(to.gid) ? "desk" : "page";
     const goto = { windowId, kind, at: Date.now() };
     if (["local", "desk"].includes(kind) && isLocal(to.gid)) goto.gid = to.gid; // (a local task, or a local project)
+    if (kind === "write" && url) goto.url = url;
     chrome.storage.session.set({ goto }).catch(() => {});
   }
 
