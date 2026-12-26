@@ -71,7 +71,24 @@ func TestChatsKey(t *testing.T) {
 	if len(h.ops()) == before {
 		t.Error("complete = A: the user's key does nothing")
 	}
+	// what waits is closed, its marks forgotten; the key told is the one that works there
+	h = waiting(sectionUnsent)(t, map[string][]string{"agent_chats": {"Q"}})
+	h.key("V")
+	if len(h.m.waiting.picked) == 0 || h.m.chatsKeys() != "A" {
+		t.Fatalf("%d marked, told %q", len(h.m.waiting.picked), h.m.chatsKeys())
+	}
+	h.key("A")
+	if len(h.m.waiting.picked) != 0 {
+		t.Error("the marks are kept after A")
+	}
+	h.key("esc")
+	if h.m.overlay != overlayNone {
+		t.Errorf("esc from the conversations goes to %v", h.m.overlay)
+	}
 	h = list(paneList)(t, map[string][]string{"agent_chats": {"Q"}})
+	if k := h.m.chatsKeys(); k != "Q" {
+		t.Errorf("agent_chats = Q: told %q in the list", k)
+	}
 	h.key("Q")
 	if !h.m.showing(overlayChatList) {
 		t.Error("agent_chats = Q: Q does not open the conversations")

@@ -633,8 +633,14 @@ func (m *Model) handleAskWaitKey(key string) tea.Cmd {
 	return seen
 }
 
-// chatsKeys are the keys that list the conversations.
-func (m *Model) chatsKeys() string { return m.actionKey("agent_chats") }
+// chatsKeys are the keys that list the conversations here: [keys] does not change the one of
+// what waits and of a conversation.
+func (m *Model) chatsKeys() string {
+	if m.showing(overlayWaiting) || m.showing(overlayAsk) && !m.askView.waitsForRequest() {
+		return m.screenKeyOf(screenReplies, cmdChats)
+	}
+	return m.actionKey("agent_chats")
+}
 
 // followRequest puts what was just read of the request waited for on its screen, and shows
 // the answer in its place once there is one. Nothing moves under a window or the help.
