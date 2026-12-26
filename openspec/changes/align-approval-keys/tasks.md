@@ -12,8 +12,8 @@
 - [x] 1.6 画面の文: `unsent.go` `unsentKeys`・`unsentFooter`、`proposalverbs.go` `proposalsFooter`、`text_*.go`・`arrive.go`・`internal/app/approvals_edit.go`・`internal/domain/approval/{edit,fields}.go`。7 章の表
 - [x] 1.7 文書 (日英): 9 章のうち、`y`・`x` と `[keys]` に当たる所、passkey を消すキー、サイトの `howto.md` (67・68・89 行)、ヘルプの画像
 - [x] 1.8 テスト: 10 章の 1〜7・10・11。今のテストのキーを直す (期待する結果は変えない)
-- [ ] 1.9 確かめ: `gofmt -l ./cmd ./internal`、`go build ./... && go vet ./...`、`go test -race ./internal/tui/ -run 'Approv|Unsent|Outbox|Waiting|Propos|Arrive|Verb|Keys|Help|GH|Snapshot'`、`go test -race ./internal/cli/ -run 'Keys|Lang|Docs'`、`go test -race ./internal/app/ -run 'Edit'`、`go test -race ./internal/domain/approval/`
-- [ ] 1.10 テストとレビュー (名前を付けないサブエージェント 2 つ。レビューの観点: 3 章の守りが 1 つも緩んでいないこと、押したまま、入力欄の `y`)
+- [x] 1.9 確かめ: `gofmt -l ./cmd ./internal`、`go build ./... && go vet ./...`、`go test -race ./internal/tui/ -run 'Approv|Unsent|Outbox|Waiting|Propos|Arrive|Verb|Keys|Help|GH|Snapshot'`、`go test -race ./internal/cli/ -run 'Keys|Lang|Docs'`、`go test -race ./internal/app/ -run 'Edit'`、`go test -race ./internal/domain/approval/`
+- [x] 1.10 テストとレビュー (名前を付けないサブエージェント 2 つ。レビューの観点: 3 章の守りが 1 つも緩んでいないこと、押したまま、入力欄の `y`)
 
 ## 2. 返事の `r`・会話の一覧の `A`
 
