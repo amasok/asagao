@@ -50,7 +50,7 @@ func approvedCount(t *testing.T, st *store.Store) int {
 	return n
 }
 
-// a approves the one shown and the cursor goes on; the a a (or d) of a finger too quick does
+// y approves the one shown and the cursor goes on; the y y (or x) of a finger too quick does
 // not decide on the next, which the user has not seen.
 func TestApprovalVerbsSecondKeyWaits(t *testing.T) {
 	t.Parallel()
@@ -62,7 +62,7 @@ func TestApprovalVerbsSecondKeyWaits(t *testing.T) {
 	}
 	h.screen()
 	c.at = c.at.Add(time.Second)
-	h.key("a")
+	h.key("y")
 	if !approved(t, st, boardApvSpeed) {
 		t.Fatalf("not approved: %s\n%s", h.m.status, h.screen())
 	}
@@ -70,25 +70,25 @@ func TestApprovalVerbsSecondKeyWaits(t *testing.T) {
 		t.Fatalf("the cursor did not go on")
 	}
 	h.screen()
-	h.key("a", "d")
+	h.key("y", "x")
 	if n := approvedCount(t, st); n != 1 || h.m.waiting.ask != nil {
 		t.Fatalf("a a approved %d, asks %v", n, h.m.waiting.ask != nil)
 	}
 	c.at = c.at.Add(time.Second)
 	h.screen()
 	c.at = c.at.Add(time.Second)
-	h.key("a")
+	h.key("y")
 	if n := approvedCount(t, st); n != 2 {
 		t.Errorf("a after a while: %d approved: %s", n, h.m.status)
 	}
 }
 
-// The keys the tab had before v0.20.0 do nothing but say where they went.
+// The keys the tab had before do nothing but say where they went.
 func TestApprovalVerbsMovedKeys(t *testing.T) {
 	t.Parallel()
 	h, st := waitingJa(t, 160, 40)
 	h.openLogin()
-	for _, k := range []string{"x", "J", "K", "n"} {
+	for _, k := range []string{"a", "d", "J", "K", "n"} {
 		h.m.status = ""
 		h.key(k)
 		if h.m.apv.screen != nil || h.m.waiting.ask != nil || h.m.status == "" {
@@ -108,22 +108,22 @@ func TestApprovalVerbsMovedKeys(t *testing.T) {
 	}
 }
 
-// d asks in a window, which only y (or enter) answers: d d discards nothing.
+// x asks in a window, which only y (or enter) answers: x x discards nothing.
 func TestApprovalVerbsDiscardAsks(t *testing.T) {
 	t.Parallel()
 	h, st := waitingJa(t, 160, 40)
 	h.openLogin()
-	h.key("d", "d", "a", "x")
+	h.key("x", "x", "a", "d")
 	if h.m.waiting.ask == nil || approvalState(t, st, boardApvLogin) != approval.StateAwaiting {
 		t.Fatalf("d d: %s", approvalState(t, st, boardApvLogin))
 	}
-	h.key("n", "d", "y")
+	h.key("n", "x", "y")
 	if s := approvalState(t, st, boardApvLogin); s != approval.StateDiscarded {
 		t.Errorf("d y: %s (%s)", s, h.m.status)
 	}
 }
 
-// The table saves each value as it is decided; a then shows what is sent, and only the a
+// The table saves each value as it is decided; y then shows what is sent, and only the y
 // there approves it, once, with the values shown.
 func TestApprovalTableEditsAreShownBeforeApproved(t *testing.T) {
 	t.Parallel()
@@ -146,27 +146,27 @@ func TestApprovalTableEditsAreShownBeforeApproved(t *testing.T) {
 		t.Fatalf("not saved: %v", p)
 	}
 	c.at = c.at.Add(time.Second)
-	h.key("a")
+	h.key("y")
 	if approved(t, st, boardApvLogin) || h.m.apv.screen == nil || !h.m.apv.screen.review {
 		t.Fatalf("a in the table: approved %v:\n%s", approved(t, st, boardApvLogin), h.screen())
 	}
-	if s := h.screen(); !strings.Contains(s, "もう一度 a") || !strings.Contains(s, "12/24 (木)") {
+	if s := h.screen(); !strings.Contains(s, "もう一度 y") || !strings.Contains(s, "12/24 (木)") {
 		t.Errorf("not shown whole:\n%s", s)
 	}
-	h.key("a") // (at once)
+	h.key("y") // (at once)
 	if approved(t, st, boardApvLogin) {
 		t.Fatal("a a in the table approved")
 	}
 	c.at = c.at.Add(time.Second)
 	h.screen()
 	c.at = c.at.Add(time.Second)
-	h.key("a")
+	h.key("y")
 	if !approved(t, st, boardApvLogin) || approvedCount(t, st) != 1 {
 		t.Errorf("the second a: %d approved: %s\n%s", approvedCount(t, st), h.m.status, h.screen())
 	}
 }
 
-// Nothing rewritten: a in the table approves at once where the list would; on a terminal too
+// Nothing rewritten: y in the table approves at once where the list would; on a terminal too
 // low for the preview, or opened from outside, what it holds is shown first.
 func TestApprovalTableApprovesAsIs(t *testing.T) {
 	t.Parallel()
@@ -193,13 +193,13 @@ func TestApprovalTableApprovesAsIs(t *testing.T) {
 		if len(h.ops()) == 0 || !strings.Contains(h.screen(), "送る中身") {
 			t.Errorf("%s: not drawn:\n%s", tc.name, h.screen())
 		}
-		h.key("a")
+		h.key("y")
 		if approved(t, st, boardApvLogin) != tc.once {
 			t.Errorf("%s: a approved %v: %s", tc.name, !tc.once, h.m.status)
 		}
 		if !tc.once {
 			h.screen()
-			h.key("a")
+			h.key("y")
 			if !approved(t, st, boardApvLogin) {
 				t.Errorf("%s: the a on what it holds: %s\n%s", tc.name, h.m.status, h.screen())
 			}
@@ -207,8 +207,8 @@ func TestApprovalTableApprovesAsIs(t *testing.T) {
 	}
 }
 
-// d leaves a field out, d again puts it back; on a heading it takes the change out (asked),
-// and d on that row puts it back. esc keeps what was decided.
+// x leaves a field out, x again puts it back; on a heading it takes the change out (asked),
+// and x on that row puts it back. esc keeps what was decided.
 func TestApprovalTableLeavesOut(t *testing.T) {
 	t.Parallel()
 	h, st := waitingJa(t, 160, 40)
@@ -225,23 +225,23 @@ func TestApprovalTableLeavesOut(t *testing.T) {
 	h.openLogin()
 	h.key("e")
 	h.tableOn("due_on")
-	h.key("d")
+	h.key("x")
 	if _, ok := payload(0)["due_on"]; ok || !strings.Contains(h.screen(), "送らない") {
 		t.Fatalf("d did not leave the due date out: %s\n%s", h.m.status, h.screen())
 	}
-	h.key("d")
+	h.key("x")
 	if payload(0)["due_on"] != "2026-12-22" {
 		t.Fatalf("d again: %v (%s)", payload(0), h.m.status)
 	}
 	h.tableOn("due_on")
 	h.key("enter")
 	h.retype("2026-12-24")
-	h.key("d", "d") // (left out, then back: the agent's value, not the person's)
+	h.key("x", "x") // (left out, then back: the agent's value, not the person's)
 	if payload(0)["due_on"] != "2026-12-22" {
 		t.Errorf("back at %v, not the agent's", payload(0)["due_on"])
 	}
 	h.tableOn("start_on") // (not in the change)
-	h.key("d")
+	h.key("x")
 	if _, ok := payload(0)["start_on"]; ok || !strings.Contains(h.m.status, "もともと送りません") {
 		t.Errorf("d on a field not in it: %q", h.m.status)
 	}
@@ -250,11 +250,11 @@ func TestApprovalTableLeavesOut(t *testing.T) {
 	rows := h.m.tableRows(v)
 	head := slices.IndexFunc(rows, func(r tableRow) bool { return r.kind == tableHead && r.seq == rows[len(rows)-2].seq })
 	v.table.tablePut(rows, head)
-	h.key("d")
+	h.key("x")
 	if h.m.waiting.ask == nil || payload(1) == nil {
 		t.Fatalf("d on a heading does not ask: %s\n%s", h.m.status, h.screen())
 	}
-	h.key("d")
+	h.key("x")
 	if payload(1) == nil {
 		t.Fatal("d d took a change out")
 	}
@@ -266,7 +266,7 @@ func TestApprovalTableLeavesOut(t *testing.T) {
 	v = h.m.apv.screen
 	rows = h.m.tableRows(v)
 	v.table.tablePut(rows, slices.IndexFunc(rows, func(r tableRow) bool { return r.kind == tableOut }))
-	h.key("d")
+	h.key("x")
 	if payload(1) == nil {
 		t.Errorf("not put back: %s\n%s", h.m.status, h.screen())
 	}
@@ -301,7 +301,7 @@ func TestApprovalTableChangedMeanwhile(t *testing.T) {
 	if rec.Ops[0].Payload["due_on"] != "2026-12-30" {
 		t.Errorf("wrote over the other's: %v", rec.Ops[0].Payload["due_on"])
 	}
-	h.key("a")
+	h.key("y")
 	if approved(t, st, boardApvLogin) {
 		t.Error("a approved what was not seen")
 	}
@@ -313,7 +313,7 @@ func TestArrivedApprovalIsNotApprovedByA(t *testing.T) {
 	t.Parallel()
 	for _, keymap := range bothKeymaps {
 		for _, from := range []string{"cli", "mcp:claude-code"} {
-			for _, keys := range [][]string{{"a"}, {"a", "a", "a"}, {"e", "a"}} {
+			for _, keys := range [][]string{{"y"}, {"y", "y", "y"}, {"e", "y"}} {
 				h, st, c := waitingHand(t, keymap, 160, 40)
 				c.at = c.at.Add(time.Minute)
 				open := func() {
@@ -334,7 +334,7 @@ func TestArrivedApprovalIsNotApprovedByA(t *testing.T) {
 				c.at = c.at.Add(time.Minute)
 				open()
 				c.at = c.at.Add(time.Minute)
-				h.key("a")
+				h.key("y")
 				if approvedCount(t, st) != 0 {
 					t.Errorf("%s, %s: the first a, later, approved", keymap, from)
 				}
@@ -369,7 +369,7 @@ func TestApprovalGuardsInBothKeymaps(t *testing.T) {
 			h, st := waitingOn(t, i18n.Ja, keymap, 160, 40)
 			h.openLogin()
 			spoil(h, st)
-			h.key("a")
+			h.key("y")
 			if approved(t, st, boardApvLogin) {
 				t.Errorf("%s: %s: approved", keymap, name)
 			}

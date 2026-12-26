@@ -443,9 +443,9 @@ func TestArriveApproval(t *testing.T) {
 		t.Errorf("status %q", h.m.status)
 	}
 	c.add(500 * time.Millisecond)
-	h.key("a") // (within the second: not taken)
+	h.key("y") // (within the second: not taken)
 	c.add(time.Second)
-	h.key("a")
+	h.key("y")
 	if approvalState(t, st, tuiApvID2) != approval.StateAwaiting || !strings.Contains(h.m.status, "中身を見てから") {
 		t.Fatalf("a approved it: %q %q", approvalState(t, st, tuiApvID2), h.m.status)
 	}

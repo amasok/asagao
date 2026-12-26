@@ -12,21 +12,21 @@ add_comment text あ×65001 [held plain held-noconv] error: コメントが長�
 add_comment text あ×65536 [held plain held-noconv] error: コメントが長すぎます（65000 文字まで、65536 文字あります）
 add_comment text あ×65537 [held plain held-noconv] error: コメントが長すぎます（65000 文字まで、65537 文字あります）
 add_dependency dependency " x1 " [held row] {"dependency":"x1"}
-add_dependency dependency " " [held] error: dependency を選んでください (送らないなら消す d)
+add_dependency dependency " " [held] error: dependency を選んでください (送らないなら、その欄を消してください)
 add_dependency dependency " " [row] {}
 add_follower user " me " [held row] {"user":"user:me"}
-add_follower user "none" [held row] error: user を選んでください (送らないなら消す d)
-add_follower user " " [held] error: user を選んでください (送らないなら消す d)
+add_follower user "none" [held row] error: user を選んでください (送らないなら、その欄を消してください)
+add_follower user " " [held] error: user を選んでください (送らないなら、その欄を消してください)
 add_follower user " " [row] {}
 add_follower user "nobody" [held row] error: no user nobody
 add_project project " x1 " [held row] {"project":"x1"}
-add_project project " " [held] error: project を選んでください (送らないなら消す d)
+add_project project " " [held] error: project を選んでください (送らないなら、その欄を消してください)
 add_project project " " [row] {}
 add_project section " x1 " [held absent row] {"section":"x1"}
-add_project section " " [held absent] error: section を選んでください (送らないなら消す d)
+add_project section " " [held absent] error: section を選んでください (送らないなら、その欄を消してください)
 add_project section " " [row] {}
 add_tag tag " x1 " [held row] {"tag":"x1"}
-add_tag tag " " [held] error: tag を選んでください (送らないなら消す d)
+add_tag tag " " [held] error: tag を選んでください (送らないなら、その欄を消してください)
 add_tag tag " " [row] {}
 add_time_entry duration_minutes " 1h30m " [held] {"duration_minutes":90}
 add_time_entry duration_minutes "90" [held] {"duration_minutes":90}
@@ -142,13 +142,13 @@ create_task approval_status "却下する" [held absent] {"approval_status":"rej
 create_task approval_status "" [held absent] error: "" は使えません。pending（承認待ち） / approved（承認済み） / rejected（却下） / changes_requested（要修正） のどれかを指定してください
 create_task approval_status "x" [held absent] error: "x" は使えません。pending（承認待ち） / approved（承認済み） / rejected（却下） / changes_requested（要修正） のどれかを指定してください
 create_task custom_type " x1 " [held absent] {"custom_type":"x1"}
-create_task custom_type " " [held absent] error: custom_type を選んでください (送らないなら消す d)
+create_task custom_type " " [held absent] error: custom_type を選んでください (送らないなら、その欄を消してください)
 create_task custom_type_status_option " x1 " [held absent] {"custom_type_status_option":"x1"}
-create_task custom_type_status_option " " [held absent] error: custom_type_status_option を選んでください (送らないなら消す d)
+create_task custom_type_status_option " " [held absent] error: custom_type_status_option を選んでください (送らないなら、その欄を消してください)
 create_task project " x1 " [held absent] {"project":"x1"}
-create_task project " " [held absent] error: project を選んでください (送らないなら消す d)
+create_task project " " [held absent] error: project を選んでください (送らないなら、その欄を消してください)
 create_task section " x1 " [held absent] {"section":"x1"}
-create_task section " " [held absent] error: section を選んでください (送らないなら消す d)
+create_task section " " [held absent] error: section を選んでください (送らないなら、その欄を消してください)
 create_task parent " x1 " [held absent] {"parent":"x1"}
 create_task parent " " [held absent] {"parent":""}
 create_task custom_fields.cf1 " x1 " [held] {"custom_fields":{"cf1":"cf1=x1 (2026-12-24)"}}
@@ -199,12 +199,12 @@ insert_section before " " [held absent] {"before":""}
 insert_section after " x1 " [held absent] {"after":"x1"}
 insert_section after " " [held absent] {"after":""}
 move_my_section section " x1 " [held] {"section":"x1"}
-move_my_section section " " [held] error: section を選んでください (送らないなら消す d)
+move_my_section section " " [held] error: section を選んでください (送らないなら、その欄を消してください)
 move_task project " x1 " [held row] {"project":"x1"}
-move_task project " " [held] error: project を選んでください (送らないなら消す d)
+move_task project " " [held] error: project を選んでください (送らないなら、その欄を消してください)
 move_task project " " [row] {}
 move_task section " x1 " [held row] {"section":"x1"}
-move_task section " " [held] error: section を選んでください (送らないなら消す d)
+move_task section " " [held] error: section を選んでください (送らないなら、その欄を消してください)
 move_task section " " [row] {}
 move_task insert_before " x1 " [held absent row] {"insert_before":"x1"}
 move_task insert_before " " [held absent] {"insert_before":""}
@@ -213,18 +213,18 @@ move_task insert_after " x1 " [held absent row] {"insert_after":"x1"}
 move_task insert_after " " [held absent] {"insert_after":""}
 move_task insert_after " " [row] {}
 remove_dependency dependency " x1 " [held row] {"dependency":"x1"}
-remove_dependency dependency " " [held] error: dependency を選んでください (送らないなら消す d)
+remove_dependency dependency " " [held] error: dependency を選んでください (送らないなら、その欄を消してください)
 remove_dependency dependency " " [row] {}
 remove_follower user " me " [held row] {"user":"user:me"}
-remove_follower user "none" [held row] error: user を選んでください (送らないなら消す d)
-remove_follower user " " [held] error: user を選んでください (送らないなら消す d)
+remove_follower user "none" [held row] error: user を選んでください (送らないなら、その欄を消してください)
+remove_follower user " " [held] error: user を選んでください (送らないなら、その欄を消してください)
 remove_follower user " " [row] {}
 remove_follower user "nobody" [held row] error: no user nobody
 remove_project project " x1 " [held row] {"project":"x1"}
-remove_project project " " [held] error: project を選んでください (送らないなら消す d)
+remove_project project " " [held] error: project を選んでください (送らないなら、その欄を消してください)
 remove_project project " " [row] {}
 remove_tag tag " x1 " [held row] {"tag":"x1"}
-remove_tag tag " " [held] error: tag を選んでください (送らないなら消す d)
+remove_tag tag " " [held] error: tag を選んでください (送らないなら、その欄を消してください)
 remove_tag tag " " [row] {}
 rename_section name " 名前 " [held] {"name":"名前"}
 rename_section name "一\n二" [held] error: 名前に改行は入れられません。1 行で書いてください（続きは説明に書けます）
@@ -389,9 +389,9 @@ update_task approval_status "却下する" [held absent] {"approval_status":"rej
 update_task approval_status "" [held absent] error: "" は使えません。pending（承認待ち） / approved（承認済み） / rejected（却下） / changes_requested（要修正） のどれかを指定してください
 update_task approval_status "x" [held absent] error: "x" は使えません。pending（承認待ち） / approved（承認済み） / rejected（却下） / changes_requested（要修正） のどれかを指定してください
 update_task custom_type " x1 " [held absent] {"custom_type":"x1"}
-update_task custom_type " " [held absent] error: custom_type を選んでください (送らないなら消す d)
+update_task custom_type " " [held absent] error: custom_type を選んでください (送らないなら、その欄を消してください)
 update_task custom_type_status_option " x1 " [held absent] {"custom_type_status_option":"x1"}
-update_task custom_type_status_option " " [held absent] error: custom_type_status_option を選んでください (送らないなら消す d)
+update_task custom_type_status_option " " [held absent] error: custom_type_status_option を選んでください (送らないなら、その欄を消してください)
 update_time_entry duration_minutes " 1h30m " [held] {"duration_minutes":90}
 update_time_entry duration_minutes "90" [held] {"duration_minutes":90}
 update_time_entry duration_minutes "0" [held] error: 時間は 1 分以上にしてください

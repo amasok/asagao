@@ -33,7 +33,7 @@ func TestOutboxItemsFailedAndScroll(t *testing.T) {
 	}
 	h.key("!")
 	s := h.screen()
-	for _, want := range []string{"[未送信 " + fmt.Sprint(len(ops)) + "]", "失敗 1", "403 権限がありません", "a 送り直す d 取り消す"} {
+	for _, want := range []string{"[未送信 " + fmt.Sprint(len(ops)) + "]", "失敗 1", "403 権限がありません", "y 送り直す x 取り消す"} {
 		if !strings.Contains(norm(s), want) {
 			t.Errorf("outbox lacks %q:\n%s", want, s)
 		}

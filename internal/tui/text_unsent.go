@@ -4,13 +4,13 @@ import "github.com/amasok/asagao/internal/i18n"
 
 // The texts of the tab of the changes that have not reached Asana (unsent.go).
 var (
-	tCmdGoOn       = i18n.New("進める（こちらの値で送る・送り直す・この 1 件か印の件だけを送る）", "Go on (send ours, send again, send only this one or the marked ones)")
+	tCmdGoOn       = i18n.New("送る（こちらの値で・送り直す・この 1 件か印の件だけ）", "Send (ours, again, only this one or the marked ones)")
 	tCmdSendAll    = i18n.New("未送信を全部送る", "Send everything not sent yet")
 	tCmdRewrite    = i18n.New("値を直して送る", "Fix the value and send it")
 	tCmdPickUnsent = i18n.New("印を付ける / 外す", "Mark / unmark")
 	tCmdPickEvery  = i18n.New("全部に印を付ける / 外す", "Mark / unmark all")
 
-	tFootGoOn    = i18n.New("進める", "go on")
+	tFootSendNow = i18n.New("送る", "send")
 	tFootRewrite = i18n.New("直す", "fix")
 	tFootDrop    = i18n.New("捨てる", "drop")
 	tFootMarkIt  = i18n.New("印", "mark")
@@ -22,7 +22,7 @@ var (
 	tUnsentRest      = i18n.NewN("残りの %d 件は、次の同期で送ります", "The other %d goes with the next sync", "The other %d go with the next sync")
 	tUnsentAfterSync = i18n.New("同期が終わりしだい送ります", "It is sent once the sync ends")
 	tUnsentOneGoing  = i18n.New("送っています…", "Sending…")
-	tUnsentAsks      = i18n.New("競合の a と、どの d も、y で確かめてから動きます。", "a on a conflict and every d ask y first.")
+	tUnsentAsks      = i18n.New("競合の %s は %s で、どの %s も y で確かめてから動きます。", "%s on a conflict asks %s first, and every %s asks y.")
 	tUnsentCheck     = i18n.New("送れたか確かめています。次の同期で決まります", "Checking whether it was sent: the next sync settles it")
 	tUnsentGoing     = i18n.New("送っています", "Being sent")
 
@@ -44,7 +44,7 @@ var (
 	tUnsentAskOurs    = i18n.New("%s の値を、こちらの値で上書きしますか", "Overwrite %s's value with ours?")
 	tUnsentAskTheirs  = i18n.New("こちらの変更を捨てて、%s の値を残しますか", "Drop our change and keep %s's value?")
 	tUnsentAskCancel  = i18n.New("この変更を取り消しますか", "Cancel this change?")
-	tUnsentAskGoAll   = i18n.NewN("印の %d 件を進めますか", "Go on with the %d marked change?", "Go on with the %d marked changes?")
+	tUnsentAskGoAll   = i18n.NewN("印の %d 件を送りますか", "Send the %d marked change?", "Send the %d marked changes?")
 	tUnsentAskDropAll = i18n.NewN("印の %d 件を捨てますか", "Drop the %d marked change?", "Drop the %d marked changes?")
 	tUnsentMayBeThere = i18n.New("もう Asana に届いているかもしれません", "It may have reached Asana already")
 	tUnsentMayBeOnGH  = i18n.New("もう GitHub に届いているかもしれません", "It may have reached GitHub already")
@@ -54,10 +54,10 @@ var (
 	tUnsentMoreDrop   = i18n.New("ほか %d 件", "and %d more")
 
 	tUnsentSending   = i18n.New("未送信を全部送ります", "Sending everything not sent yet")
-	tUnsentWaitCheck = i18n.New("送れたか確かめているところです。d で取り消すことだけできます",
-		"Asagao is checking whether it was sent: only d (cancel) works")
-	tUnsentNoFix = i18n.New("この変更は直せません。d で取り消して、変え直してください",
-		"This change cannot be fixed. Cancel it with d and make it again")
+	tUnsentWaitCheck = i18n.New("送れたか確かめているところです。%s で取り消すことだけできます",
+		"Asagao is checking whether it was sent: only %s (cancel) works")
+	tUnsentNoFix = i18n.New("この変更は直せません。%s で取り消して、変え直してください",
+		"This change cannot be fixed. Cancel it with %s and make it again")
 	tUnsentGoneOn = i18n.New("この変更は変わっていたので、何も書いていません。読み直しました",
 		"The change was not as shown any more: nothing was written, and it was read again")
 	tUnsentSome     = i18n.New("%d 件を進めました。%d 件はそのままです", "%d done, %d left as they were")

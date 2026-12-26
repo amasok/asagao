@@ -121,7 +121,7 @@ func TestApprovalSavedLateLeavesTheOther(t *testing.T) {
 	for _, msg := range late {
 		h.send(msg)
 	}
-	if !strings.Contains(h.m.status, tApvEditSaved.In(h.m.lang)) || strings.HasPrefix(h.m.status, tApvEditSaved.In(h.m.lang)) {
+	if said := tApvEditSaved.F(h.m.lang, "y"); !strings.Contains(h.m.status, said) || strings.HasPrefix(h.m.status, said) {
 		t.Errorf("status %q does not say what was saved", h.m.status)
 	}
 	h.stillTyping(st, v)
@@ -140,9 +140,9 @@ func TestApprovalSavedLateOpensNothing(t *testing.T) {
 	if h.m.apv.screen != nil {
 		t.Fatalf("a screen opened by itself:\n%s", h.screen())
 	}
-	// (what it holds is not what the user chose: a says to look first)
+	// (what it holds is not what the user chose: y says to look first)
 	h.screen()
-	h.key("a")
+	h.key("y")
 	if got := approvalState(t, st, editApvID); got != approval.StateAwaiting {
 		t.Errorf("approved: %s", got)
 	}
@@ -216,7 +216,7 @@ func TestApprovalReselectMarksItsChange(t *testing.T) {
 func TestApprovalDiscardedLateLeavesTheOther(t *testing.T) {
 	st, h := lateHarness(t)
 	h.cursorOnApproval(editApvID)
-	h.key("d")
+	h.key("x")
 	late := h.keyHeld("y")
 	v := h.typeInOther()
 	h.m.apv.queue = []string{editApvID, "apv_gggggggggggggggggggg"}
@@ -261,7 +261,7 @@ func TestApprovalTakeOutAskedOfItsScreen(t *testing.T) {
 	h.cursorOnApproval(editApvID)
 	h.key("e")
 	h.tableRowOn(tableHead, 2)
-	late := h.keyHeld("d")
+	late := h.keyHeld("x")
 	if len(late) == 0 {
 		t.Fatal("nothing asked")
 	}

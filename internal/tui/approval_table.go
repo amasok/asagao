@@ -24,7 +24,7 @@ import (
 // 章, board 6-2): every field of every change in one table (what Asana has, what the agent
 // proposed, what is sent), changed one value at a time. Each value is saved as soon as it is
 // decided, through the draft of its change (approval_edit.go): what
-// changed meanwhile is refused and read again. a approves from here only what the preview
+// changed meanwhile is refused and read again. y approves from here only what the preview
 // of the list would (tableApprovesNow); anything else is shown whole first.
 
 // apvTable is the state of the table: the row under the cursor (at, and its key, so that it
@@ -201,7 +201,7 @@ func (m *Model) tableRows(v *approvalView) []tableRow {
 	}
 	for _, x := range edits.Excluded {
 		op := outbox.Op{Kind: outbox.Kind(x.Kind), Payload: x.Payload}
-		label := "[" + strconv.Itoa(x.Seq) + "] " + one(format.DescribeChange(l, op)) + "  " + tApvTakenOut.In(l)
+		label := "[" + strconv.Itoa(x.Seq) + "] " + one(format.DescribeChange(l, op)) + "  " + tApvTakenOut.F(l, m.screenKeyOf(screenApprovalEdit, cmdDiscard))
 		out = append(out, tableRow{tableKey: tableKey{kind: tableOut, seq: x.Seq}, entry: -1, label: label})
 	}
 	return append(out, tableRow{tableKey: tableKey{kind: tableAdd}, entry: -1, label: tApvTableAdd.In(l)})
@@ -427,6 +427,10 @@ func (m *Model) handleTableKey(v *approvalView, key string) tea.Cmd {
 		none := key == "enter" && p != nil && !p.plus && p.field != plusCustomField
 		return tea.Batch(cmd, m.cellDone(v, key == "esc", none))
 	}
+	if moved := m.movedScreenKey(screenApprovalEdit, key); moved != "" {
+		m.status = moved
+		return nil
+	}
 	cmd := m.commandFor(screenApprovalEdit, key)
 	switch {
 	case key == "esc" || key == "q":
@@ -608,7 +612,7 @@ func (m *Model) addToTable(v *approvalView) tea.Cmd {
 	return nil
 }
 
-// leaveOut is d on a row: the field is not sent, or, again, is back at the agent's value; a
+// leaveOut is x on a row: the field is not sent, or, again, is back at the agent's value; a
 // change is taken out (asked, with what goes with it) or put back.
 func (m *Model) leaveOut(v *approvalView, row tableRow) tea.Cmd {
 	l := m.lang
@@ -670,8 +674,8 @@ func (m *Model) askExclude(v *approvalView, rng readmodel.ExcludeRange) {
 	}}
 }
 
-// tableApprovesNow reports whether a in v's table approves at once: nobody changed what the
-// agent wrote, and a on the list would approve it (approveFromPreview), which shows the same.
+// tableApprovesNow reports whether y in v's table approves at once: nobody changed what the
+// agent wrote, and y on the list would approve it (approveFromPreview), which shows the same.
 func (m *Model) tableApprovesNow(v *approvalView) bool {
 	if m.cursorApprovalID() != v.id || m.apv.want == v.id || m.anyPicked() || v.sc.Approval.EditedBy != "" {
 		return false
@@ -684,8 +688,8 @@ func (m *Model) tableApprovesNow(v *approvalView) bool {
 		reflect.DeepEqual(app.ShownOf(p.sc), app.ShownOf(v.sc))
 }
 
-// tableApprove is a in the table: approved when tableApprovesNow says so; else what it holds
-// is read again and shown whole, and a there approves it.
+// tableApprove is y in the table: approved when tableApprovesNow says so; else what it holds
+// is read again and shown whole, and y there approves it.
 func (m *Model) tableApprove(v *approvalView) tea.Cmd {
 	if v.edit != nil {
 		m.status = tApvDraftLeft.In(m.lang)
@@ -860,9 +864,10 @@ func (m *Model) renderTable(v *approvalView, w, h int) string {
 	rows := m.tableRows(v)
 	at := t.tableCursor(rows)
 	n := m.tableChanges(v, rows)
-	note := tApvTableNote.In(l)
+	send := m.screenKeyOf(screenApprovalEdit, cmdApprove)
+	note := tApvTableNote.F(l, send)
 	if n > 0 {
-		note = tApvTableDone.N(l, n, n)
+		note = tApvTableDone.N(l, n, n, send, send)
 	}
 	var foot []string
 	for _, s := range wrapLines(note, inner) {

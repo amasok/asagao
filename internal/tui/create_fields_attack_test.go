@@ -31,7 +31,7 @@ func TestApprovalAttackCreateFieldsScreen(t *testing.T) {
 	})
 	h := storeHarness(t, st, 120, 40)
 	h.openApprovals()
-	h.key("a")
+	h.key("y")
 	raw := h.m.render()
 	s := h.screen()
 	for _, want := range []string{"優先度", "高", "メモ"} {

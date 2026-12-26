@@ -251,7 +251,8 @@ func (m *Model) withBindings(actions []action) []action {
 	return m.yieldDefaults(actions)
 }
 
-// ActionIDs lists the names that can be used in config.toml [keys].
+// ActionIDs lists the names of the actions, which can be used in config.toml [keys]
+// (besides them: ScreenSettings).
 func ActionIDs() []string {
 	var ids []string
 	for _, a := range (&Model{}).actions() {
@@ -260,11 +261,12 @@ func ActionIDs() []string {
 	return ids
 }
 
-// ActionKeys are the default keys of an action, as they are pressed ("x", "space t d";
-// "space /": only found by its name).
+// ActionKeys are the default keys of an action (or of a ScreenSetting), as they are pressed
+// ("x", "space t d"; "space /": only found by its name).
 type ActionKeys struct{ ID, Keys string }
 
-// DefaultKeys lists every action (ActionIDs) with its default keys, for asagao keys.
+// DefaultKeys lists every name [keys] takes (ActionIDs, then ScreenSettings) with its
+// default keys, for asagao keys.
 func DefaultKeys() []ActionKeys {
 	var out []ActionKeys
 	for _, a := range (&Model{}).actions() {
@@ -273,6 +275,9 @@ func DefaultKeys() []ActionKeys {
 			keys = "q"
 		}
 		out = append(out, ActionKeys{ID: a.id, Keys: keys})
+	}
+	for _, s := range ScreenSettings() {
+		out = append(out, ActionKeys{ID: s.ID, Keys: s.Key})
 	}
 	return out
 }

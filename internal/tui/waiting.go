@@ -50,8 +50,11 @@ type waitingScreen struct {
 	ask    *waitAsk
 	edit   *unsentEdit    // another value being written for a change not sent (unsent.go)
 	picked map[int64]bool // the changes not sent that are marked (V, *)
-	// settleAt is when the cursor went on to the next one by itself: a and d are not taken
-	// for confirmSettle after it.
+	// lastSend is the last key that sends pressed here, taken or not (sendHeld): kept as what
+	// waits is closed and opened again (resetWaiting).
+	lastSend sendPress
+	// settleAt is when the cursor went on to the next one by itself: the keys that send and
+	// discard are not taken for confirmSettle after it.
 	settleAt time.Time
 	// settleDraw is the approval it went on to, until its preview is drawn (settleAt is then
 	// counted again: what cannot be read yet is not decided on).
@@ -109,7 +112,7 @@ func (m *Model) resetWaiting(section int) {
 	m.apv.section, m.apv.screen, m.apv.queue = section, nil, nil
 	m.forgetPreviews()
 	m.apv.listTop = 0
-	m.waiting = waitingScreen{seq: m.waiting.seq}
+	m.waiting = waitingScreen{seq: m.waiting.seq, lastSend: m.waiting.lastSend}
 }
 
 // openWaiting is !: on the first tab that has something, as far as is known now; settled
@@ -531,19 +534,29 @@ func (m *Model) awaitsHere(c *readmodel.DeskCommentRow) bool {
 
 // --- a question over it ---
 
-// waitAsk is a question asked over what waits: do is done on y.
+// waitAsk is a question asked over what waits: do is done on y (or enter).
 type waitAsk struct {
 	title string
 	lines []string
 	do    func(m *Model) tea.Cmd
+	// enterOnly: y does not answer it, as y is the key that opened it (sendAskEnterOnly).
+	enterOnly bool
 }
 
+// sendAskEnterOnly reports whether a question that the key that sends opened, and that may
+// overwrite what Asana has, is answered with enter alone: when that key is y, y held down
+// must not go through it (Issue #455 design.md 4 章).
+func (m *Model) sendAskEnterOnly() bool { return m.commandFor(screenOutbox, "y") == cmdGoOn }
+
 // handleWaitAsk answers the question: only y and enter do it, n and esc leave
-// it; any other key does nothing, so that d pressed twice neither answers nor hides it.
+// it; any other key does nothing, so that x pressed twice neither answers nor hides it.
 func (m *Model) handleWaitAsk(key string) tea.Cmd {
 	ask := m.waiting.ask
 	switch key {
 	case "y", "enter", "Y":
+		if ask.enterOnly && key != "enter" {
+			return nil
+		}
 		m.waiting.ask = nil
 		return ask.do(m)
 	case "n", "esc", "q":
@@ -581,11 +594,84 @@ func (m *Model) renderWaitAsk(back string, bodyH int) string {
 }
 
 func (m *Model) waitAskFooter() [][2]string {
-	return [][2]string{{"y", tWaitYes.In(m.lang)}, {"esc", tPickCancel.In(m.lang)}}
+	yes := "y"
+	if m.waiting.ask.enterOnly {
+		yes = "enter"
+	}
+	return [][2]string{{yes, tWaitYes.In(m.lang)}, {"esc", tPickCancel.In(m.lang)}}
 }
 
-// waitSettling reports whether a or d comes too soon after the cursor went on to the next
-// one by itself.
+// sendAgain is how long a key that sends is not taken after it was last pressed, taken or
+// not: held down it repeats all the time, and must not go on to the next one.
+const sendAgain = time.Second
+
+// sendPress is a key that sends, and when it was pressed.
+type sendPress struct {
+	key string
+	at  time.Time
+}
+
+// pressedAgain notes that key, one that sends, is pressed now, and reports how long after
+// the press before it is, and whether that was of the same key within sendAgain (or later
+// than now: the clock was set back).
+func (m *Model) pressedAgain(key string) (since time.Duration, again bool) {
+	last, now := m.waiting.lastSend, m.deps.Now()
+	m.waiting.lastSend = sendPress{key: key, at: now}
+	since = now.Sub(last.at)
+	return since, last.key == key && since < sendAgain
+}
+
+// sendScreen is the screen of what waits whose keys send (ok false: none is shown).
+func (m *Model) sendScreen() (s screenID, ok bool) {
+	switch v := m.apv.screen; {
+	case v != nil && v.table != nil:
+		return screenApprovalEdit, true
+	case v != nil, m.apv.section == sectionApprovals:
+		return screenApprovals, true
+	}
+	return screenOutbox, m.apv.section == sectionUnsent
+}
+
+// sendHeld reports whether key, pressed in what waits, is one that sends (or the y of a
+// question over it) that comes within sendAgain of the last time it was pressed: it is
+// dropped, and said to be when it may have been meant (Issue #455 design.md 4 章). Called
+// before anything else drops a key, so that every press counts. Another key pressed between
+// shows that it was let go; one that only says where it went changes nothing.
+func (m *Model) sendHeld(key string) bool {
+	w := &m.waiting
+	ask := m.topIs(layerWaitAsk) && m.showing(overlayWaiting)
+	if !ask && (!m.topIs(layerWaiting) || m.wk != nil || w.edit != nil || m.typingApproval()) {
+		return false // (a value is typed, …)
+	}
+	sends, moved := ask && (key == "y" || key == "Y"), false
+	if s, ok := m.sendScreen(); ok && !ask {
+		cmd := m.commandFor(s, key)
+		sends, moved = cmd == cmdApprove || cmd == cmdGoOn, m.movedScreenKey(s, key) != ""
+	}
+	if !sends {
+		if key != w.lastSend.key && !moved {
+			w.lastSend = sendPress{}
+		}
+		return false
+	}
+	since, again := m.pressedAgain(strings.ToLower(key))
+	if !again {
+		return false
+	}
+	// (before confirmSettle it is a repeat of the terminal's; where enter answers, waiting
+	// does not help)
+	if since >= confirmSettle && !(ask && w.ask.enterOnly) {
+		if said := tWaitHeld.F(m.lang, key); m.status == "" {
+			m.status = said
+		} else if !strings.Contains(m.status, said) {
+			m.status += tStartAfterStatus.In(m.lang) + said
+		}
+	}
+	return true
+}
+
+// waitSettling reports whether a key that sends or discards comes too soon after the cursor
+// went on to the next one by itself.
 func (m *Model) waitSettling() bool {
 	if m.waiting.settleAt.IsZero() {
 		return false

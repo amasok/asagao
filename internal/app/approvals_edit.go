@@ -46,7 +46,7 @@ var (
 	tEditBadDate   = i18n.New("%s の日付が正しくありません: %s", "the date of %s is not valid: %s")
 	tEditBadBool   = i18n.New("completed は true か false です: %s", "completed is true or false: %s")
 	tEditNoText    = i18n.New("承認の書き換えに使う文の変換がありません", "no text conversion to change an approval with")
-	tEditNeedValue = i18n.New("%s を選んでください (送らないなら消す d)", "choose the %s (or remove it with d)")
+	tEditNeedValue = i18n.New("%s を選んでください (送らないなら、その欄を消してください)", "choose the %s (or remove it)")
 	tEditBadChoice = i18n.New("%s に %s は使えません", "%[2]s cannot be the %[1]s")
 )
 

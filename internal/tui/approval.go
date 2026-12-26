@@ -28,8 +28,8 @@ import (
 // The approvals of the agents' writes in the TUI (Issue #246 段 2b, design-tui.md): the
 // outbox overlay (!) has a section of the approvals above its unsent changes (tab switches
 // them); enter shows what an approval holds, with the values before read from Asana again
-// (app.Approvals.Prepare); a there approves what was shown and sends it at once, d
-// discards it. Nothing is approved without its screen having been shown: a on the list
+// (app.Approvals.Prepare); y there approves what was shown and sends it at once, x
+// discards it. Nothing is approved without its screen having been shown: y on the list
 // opens the screens of the approvals chosen one after the other.
 //
 // Everything on these screens is an agent's (or Asana's): it goes through visible, which
@@ -49,10 +49,10 @@ type approvalUI struct {
 	cursor  int
 	picked  map[string]bool
 	screen  *approvalView // the screen of one approval (nil: the list)
-	queue   []string      // the approvals still to show after it (a on the list)
-	pos     int           // the screen's place in what a opened (1-based), and how many
+	queue   []string      // the approvals still to show after it (y on the list)
+	pos     int           // the screen's place in what y opened (1-based), and how many
 	total   int
-	// asking: d was pressed, and what it would take with it is being read (it is named before
+	// asking: x was pressed, and what it would take with it is being read (it is named before
 	// the question, Issue #294).
 	asking bool
 
@@ -64,7 +64,7 @@ type approvalUI struct {
 	previewLoading string                   // the approval being read ("" none)
 	previewAgain   bool                     // the cursor moved while one was read: read its own after
 	// chosen is the approval the user put the cursor on with a key (or by opening the
-	// overlay); armed is chosen once its preview was drawn. a on the list approves only the
+	// overlay); armed is chosen once its preview was drawn. y on the list approves only the
 	// armed one: never one the cursor landed on when the list was read again.
 	chosen, armed string
 	openPending   bool // ! opened it: the first read of the list chooses the cursor's
@@ -72,7 +72,7 @@ type approvalUI struct {
 
 	// want is the approval another process asked to open (asagao open --approval; arrive.go,
 	// Issue #297 design.md 2.3): the first read of the list (wantPending) puts the cursor on
-	// it, but it is not chosen (a on the list only says to look first) until a key chooses.
+	// it, but it is not chosen (y on the list only says to look first) until a key chooses.
 	// Until settleUntil the keys that decide (approvalSettleKeys) are not taken.
 	want        string
 	wantPending bool
@@ -120,12 +120,12 @@ type approvalView struct {
 	lines    []string
 	linesKey viewLinesKey
 	// cut: drawing lines left out a changed line (maxDiffRows): not all that is approved
-	// is shown, so a on the list does not approve it.
+	// is shown, so y on the list does not approve it.
 	cut bool
 
 	// Changing it (approval_table.go, approval_edit.go, Issue #294 段 3): table is what it
-	// sends shown as the table that rewrites it; review: a in the table asked to see it before
-	// it is approved with a again; edit the entry being changed; showAgent: v shows the
+	// sends shown as the table that rewrites it; review: y in the table asked to see it before
+	// it is approved with y again; edit the entry being changed; showAgent: v shows the
 	// agent's texts against the person's.
 	table     *apvTable
 	review    bool
@@ -248,13 +248,13 @@ type (
 		id      string
 		res     app.ApproveResult
 		err     error
-		preview bool // approved with a on the list, from its preview
+		preview bool // approved with y on the list, from its preview
 	}
 	approvalDiscardedMsg struct {
 		ids []string
 		err error
 	}
-	// approvalDiscardPreviewMsg is what discarding ids would take with it (d was pressed).
+	// approvalDiscardPreviewMsg is what discarding ids would take with it (x was pressed).
 	approvalDiscardPreviewMsg struct {
 		ids     []string
 		outside []readmodel.ApprovalOutside
@@ -289,7 +289,7 @@ func (m *Model) loadApprovals() tea.Cmd {
 // to be seen and discarded, never approved.
 func buildFailed(it readmodel.ApprovalItem) bool { return it.State == approval.StateBuildFailed }
 
-// discardable reports whether d may discard it: one that may be chosen, or a batch that
+// discardable reports whether x may discard it: one that may be chosen, or a batch that
 // failed to be built.
 func discardable(it readmodel.ApprovalItem) bool { return it.Choosable() || buildFailed(it) }
 
@@ -519,7 +519,7 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 		return m, nil // (the cursor just went on to the next one: a key pressed twice decides on one only)
 	}
 	if m.apv.asking {
-		return m, nil // (what d would discard is being read)
+		return m, nil // (what x would discard is being read)
 	}
 	if v := m.apv.screen; v != nil {
 		return m, m.handleApprovalScreenKey(v, key)
@@ -601,7 +601,7 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 	case cmdApprove:
 		if w := m.apv.want; w != "" && w == m.cursorApprovalID() && !m.anyPicked() {
 			// opened by another process: not approved before the user chose it (arrive.go)
-			m.status = tArriveApprovalLook.In(m.lang)
+			m.status = tArriveApprovalLook.F(m.lang, m.screenKeyOf(screenApprovals, cmdApprove))
 			return m, nil
 		}
 		if split && !m.anyPicked() { // the one whose preview is shown, at once
@@ -644,7 +644,7 @@ func (m *Model) handleApprovalKey(key string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// chosenToDiscard are the approvals d discards: those chosen with space, or else the one
+// chosenToDiscard are the approvals x discards: those chosen with space, or else the one
 // under the cursor; those that may be chosen, and the batches that failed to be built.
 func (m *Model) chosenToDiscard() []string {
 	var ids []string
@@ -767,8 +767,10 @@ func (m *Model) handleApprovalScreenKey(v *approvalView, key string) tea.Cmd {
 		if changeable(v) {
 			v.table, v.review = &apvTable{}, false
 		}
-	case "x", "u": // (the keys before)
-		m.status = tKeyMoved.F(m.lang, key, "e d")
+	case "a", "d": // (the keys before, unless [keys] gives them back)
+		m.status = m.movedScreenKey(screenApprovals, key)
+	case "u":
+		m.status = tKeyMoved.F(m.lang, key, m.screenKeyOf(screenApprovals, cmdEdit)+" "+m.screenKeyOf(screenApprovalEdit, cmdDiscard))
 	case "J":
 		m.status = tKeyMoved.F(m.lang, key, "ctrl+d")
 	case "K":
@@ -1049,12 +1051,13 @@ func (m *Model) renderApprovalScreen(w, h int) string {
 	for len(lines) < len(warn)+bodyH {
 		lines = append(lines, "")
 	}
-	note := m.st.dim.Render(tApvTableNote.In(m.lang))
+	send := m.screenKeyOf(screenApprovals, cmdApprove)
+	note := m.st.dim.Render(tApvTableNote.F(m.lang, send))
 	switch {
 	case v.kind != apvToDecide:
 		note = ""
 	case v.review && v.phase != apvLoading && v.err == nil:
-		note = m.st.today.Render(tApvAgain.In(m.lang))
+		note = m.st.today.Render(tApvAgain.F(m.lang, send))
 	}
 	lines = append(lines, m.moreBelow(len(body)-(v.top+bodyH)), note)
 	return m.pane(title, lines, w, h, true)
@@ -1123,7 +1126,7 @@ func (m *Model) approvalScreenLines(v *approvalView, inner int) []string {
 		add(m.st.errorText.Render(why + ": " + one(rec.Reason)))
 	}
 	if v.kind == apvNotBuilt { // a batch that failed to be built: never approved (Issue #294)
-		add(m.st.errorText.Render(tApvBuildHelp.In(l)))
+		add(m.st.errorText.Render(tApvBuildHelp.F(l, m.screenKeyOf(screenApprovals, cmdDiscard))))
 	}
 	if b := m.editedBanner(v); b != "" { // a person changed it (approval_edit.go)
 		add(b)

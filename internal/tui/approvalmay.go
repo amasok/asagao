@@ -6,9 +6,9 @@ import (
 	"github.com/amasok/asagao/internal/app"
 )
 
-// Whether a may approve what is shown (Issue #385): one answer for the preview below the
-// list, the full screen and the table, which each say it in their own words. The store
-// decides again as it approves (the state, the fingerprint).
+// Whether y (cmdApprove) may approve what is shown (Issue #385): one answer for the preview
+// below the list, the full screen and the table, which each say it in their own words. The
+// store decides again as it approves (the state, the fingerprint).
 
 // apvKind is what the screen (or the preview) of an approval shows it for.
 type apvKind int
@@ -29,7 +29,7 @@ type apvPhase int
 const (
 	apvReady     apvPhase = iota
 	apvLoading            // Prepare has not answered yet
-	apvApproving          // a was pressed: Approve has not answered yet
+	apvApproving          // y was pressed: Approve has not answered yet
 	apvWriting            // a change of it is being written (or what it takes with it read)
 )
 
@@ -44,7 +44,7 @@ func (v *approvalView) ended(p apvPhase) {
 // sending reports whether something of v is being approved or written.
 func (v *approvalView) sending() bool { return v.phase == apvApproving || v.phase == apvWriting }
 
-// approveFrom is where a was pressed.
+// approveFrom is where y was pressed.
 type approveFrom int
 
 const (
@@ -52,7 +52,7 @@ const (
 	fromScreen                     // the approval itself opened, in full or as the table
 )
 
-// approveAnswer is whether a may approve, or why not.
+// approveAnswer is whether y may approve, or why not.
 type approveAnswer int
 
 const (
@@ -68,7 +68,7 @@ const (
 	approveCut      // a changed line was left out of what was drawn
 )
 
-// mayApprove answers whether a, pressed at from, may approve approval id as v (nil: not
+// mayApprove answers whether y, pressed at from, may approve approval id as v (nil: not
 // read) shows it.
 //
 // Two answers are of the preview only. approveUnseen: the full screen is opened with a key
@@ -116,20 +116,20 @@ func (m *Model) approveShown(v *approvalView, preview bool) tea.Cmd {
 	}
 }
 
-// approveFromScreen is a on the full screen.
+// approveFromScreen is y on the full screen.
 func (m *Model) approveFromScreen(v *approvalView) tea.Cmd {
 	switch m.mayApprove(v.id, v, fromScreen) {
 	case approveYes:
 		return m.approveShown(v, false)
 	case approveNotBuilt:
-		m.status = tApvBuildHelp.In(m.lang)
+		m.status = tApvBuildHelp.F(m.lang, m.screenKeyOf(screenApprovals, cmdDiscard))
 	case approveNotListed: // decided meanwhile (on the web, …)
 		m.status = tApvNoneChosen.In(m.lang)
 		return m.loadApprovals()
 	case approveNotChoosable:
 		m.status = tApvNotChoosable.F(m.lang, m.approvalStateWord(m.apv.all[m.approvalIndexAll(v.id)]))
 		return m.loadApprovals()
-	case approveStale: // read again, and a there approves it
+	case approveStale: // read again, and y there approves it
 		left := v.leftAt
 		cmd := m.openApproval(v.id)
 		m.apv.screen.leftAt = left

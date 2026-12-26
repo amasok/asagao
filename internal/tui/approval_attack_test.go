@@ -39,7 +39,7 @@ func TestApprovalAttackChoosable(t *testing.T) {
 	}
 }
 
-// enter, V, a, e and d on an unsealed approval do nothing to it.
+// enter, V, y, e and x on an unsealed approval do nothing to it.
 func TestApprovalAttackUnsealedCannotBeChosen(t *testing.T) {
 	st := fixtureStore(t)
 	ctx := audit0(tuiApvID)
@@ -48,7 +48,7 @@ func TestApprovalAttackUnsealedCannotBeChosen(t *testing.T) {
 	} // not sealed
 	h := storeHarness(t, st, 120, 40)
 	h.openApprovals()
-	for _, k := range []string{"V", "*", "enter", "a", "e", "d"} {
+	for _, k := range []string{"V", "*", "enter", "y", "e", "x", "a", "d"} {
 		h.key(k)
 		if h.m.apv.screen != nil || h.m.waiting.ask != nil || h.m.apv.picked[tuiApvID] {
 			t.Fatalf("%s acts on an unsealed approval: %+v", k, h.m.apv)
@@ -91,13 +91,13 @@ func TestApprovalAttackHeldCanBeShownAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.openApprovals()
-	h.key("enter", "V", "a")
+	h.key("enter", "V", "y")
 	if h.m.apv.screen != nil || h.m.apv.picked[tuiApvID] {
 		t.Errorf("a sending approval can be chosen: %+v", h.m.apv)
 	}
 }
 
-// Several chosen with V: a shows them one by one, esc drops the rest.
+// Several chosen with V: y shows them one by one, esc drops the rest.
 func TestApprovalAttackChosenShownOneByOne(t *testing.T) {
 	st := fixtureStore(t)
 	agentCall(t, st, tuiApvID, func(ctx context.Context) error {
@@ -112,7 +112,7 @@ func TestApprovalAttackChosenShownOneByOne(t *testing.T) {
 	if len(h.m.apv.picked) != 2 {
 		t.Fatalf("picked = %v", h.m.apv.picked)
 	}
-	h.key("a")
+	h.key("y")
 	v := h.m.apv.screen
 	if v == nil || v.id != tuiApvID || len(h.m.apv.queue) != 1 || h.m.apv.queue[0] != tuiApvID2 || h.m.apv.total != 2 {
 		t.Fatalf("a with two chosen: screen %+v apv %+v", v, h.m.apv)
@@ -142,7 +142,7 @@ func TestApprovalAttackDiscardNeedsY(t *testing.T) {
 	h.openApprovals()
 	for _, k := range []string{"n", "d", "a", "x", "space", "esc"} {
 		if h.m.waiting.ask == nil {
-			h.key("d")
+			h.key("x")
 		}
 		if h.m.waiting.ask == nil {
 			t.Fatalf("d does not ask (before %q)", k)
@@ -155,7 +155,7 @@ func TestApprovalAttackDiscardNeedsY(t *testing.T) {
 			t.Fatalf("d then %q closed the screen", k)
 		}
 	}
-	h.key("d")
+	h.key("x")
 	for _, k := range []string{"y", "enter"} {
 		_, cmd := h.m.Update(keyMsg(k)) // (no time passes)
 		h.run(cmd)
@@ -165,7 +165,7 @@ func TestApprovalAttackDiscardNeedsY(t *testing.T) {
 	}
 }
 
-// The approval was discarded (elsewhere) after its screen was shown: a sends nothing.
+// The approval was discarded (elsewhere) after its screen was shown: y sends nothing.
 func TestApprovalAttackApproveAfterDiscardedElsewhere(t *testing.T) {
 	st := fixtureStore(t)
 	agentCall(t, st, tuiApvID, func(ctx context.Context) error {
@@ -182,7 +182,7 @@ func TestApprovalAttackApproveAfterDiscardedElsewhere(t *testing.T) {
 	if err := st.DiscardApproval(context.Background(), tuiApvID, testNow, false); err != nil {
 		t.Fatal(err)
 	}
-	_, cmd := h.m.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})
+	_, cmd := h.m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
 	if cmd != nil {
 		h.run(cmd)
 	}

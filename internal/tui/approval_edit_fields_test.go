@@ -55,13 +55,13 @@ func TestApprovalEditAddAssigneeChosen(t *testing.T) {
 	if s := h.screen(); !strings.Contains(s, tApvYouAdded.In(h.m.lang)) {
 		t.Errorf("the table does not mark the field added:\n%s", s)
 	}
-	h.key("a") // what it sends, whole
+	h.key("y") // what it sends, whole
 	if s := h.screen(); !strings.Contains(s, "＋") || !strings.Contains(s, "Partner") {
 		t.Errorf("the screen does not mark the field added:\n%s", s)
 	}
 }
 
-// 12d: d leaves the due date out (not sent), shown so; d again puts the agent's value back.
+// 12d: x leaves the due date out (not sent), shown so; x again puts the agent's value back.
 func TestApprovalEditRemoveThenPutBack(t *testing.T) {
 	st := fixtureStore(t)
 	twoChanges(t, st)
@@ -69,20 +69,20 @@ func TestApprovalEditRemoveThenPutBack(t *testing.T) {
 	h.openApprovals()
 	h.key("e")
 	h.tableOn("due_on")
-	h.key("d")
+	h.key("x")
 	if _, ok := entryPayload(t, st, 1)["due_on"]; ok {
 		t.Fatal("the due date is still sent")
 	}
 	if s := h.screen(); !strings.Contains(s, "12/24 (木)") || !strings.Contains(s, tApvLeftOut.In(h.m.lang)) {
 		t.Errorf("the table does not say it is not sent:\n%s", s)
 	}
-	h.key("a") // what it sends, whole
+	h.key("y") // what it sends, whole
 	if s := h.screen(); !strings.Contains(s, "2026-12-24") || !strings.Contains(s, "✎") {
 		t.Errorf("the screen does not say it is not sent:\n%s", s)
 	}
 	h.key("e")
 	h.tableOn("due_on") // (still listed)
-	h.key("d")
+	h.key("x")
 	if p := entryPayload(t, st, 1); p["due_on"] != "2026-12-24" {
 		t.Fatalf("payload = %+v", p)
 	}
@@ -122,7 +122,7 @@ func TestApprovalEditAddTagRow(t *testing.T) {
 	}
 }
 
-// d on the row of what was taken out puts it back, all of it at once.
+// x on the row of what was taken out puts it back, all of it at once.
 func TestApprovalRestoreTakenOut(t *testing.T) {
 	st := fixtureStore(t)
 	twoChanges(t, st)
@@ -130,12 +130,12 @@ func TestApprovalRestoreTakenOut(t *testing.T) {
 	h.openApprovals()
 	h.key("e")
 	h.tableRowOn(tableHead, 2)
-	h.key("d", "y")
+	h.key("x", "y")
 	if p := entryPayload(t, st, 2); p != nil {
 		t.Fatalf("not taken out: %+v", p)
 	}
 	h.tableRowOn(tableOut, 2)
-	h.key("d")
+	h.key("x")
 	if p := entryPayload(t, st, 2); p["name"] != "転居届を出す (AI)" {
 		t.Fatalf("not put back: %+v", p)
 	}

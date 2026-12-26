@@ -138,6 +138,8 @@ var (
 	tHintMove          = i18n.New("移動", "move")
 	tHintMoveGrouped   = i18n.New("分けた値", "regroup")
 	tKeyConflict       = i18n.New("[keys] %s と %s が同じキー「%s」です（先に並ぶ %s だけが動きます）", "[keys] %s and %s have the same key %q (only %s, listed first, works)")
+	tScreenKeyUnusable = i18n.New("[keys] %s に「%s」は使えません（使える字は %s）", "[keys] %s cannot be %q (it takes %s)")
+	tScreenKeyOr       = i18n.New("・", " or ")
 	tNotSentYet        = i18n.New("まだ Asana に送信されていないタスクです", "The task is not in Asana yet")
 	tSyncRunning       = i18n.New("同期中です", "Syncing already")
 	tSyncStarting      = i18n.New("同期しています…", "Syncing…")

@@ -70,7 +70,7 @@ func TestApprovalLaneAttackPickedThenFilterThenDiscard(t *testing.T) {
 		t.Fatalf("picked kept: %v", h.m.apv.picked)
 	}
 	shown := shownIDs(h)
-	h.key("d")
+	h.key("x")
 	name := h.m.approvalName(h.m.apv.items[h.m.apv.cursor])
 	if a := h.m.waiting.ask; a == nil || a.title != tApvDiscardTitle.N(h.m.lang, 1, 1) || !strings.Contains(a.lines[0], name) {
 		t.Fatalf("d would discard %+v, cursor %q", a, name)
@@ -100,7 +100,7 @@ func TestApprovalLaneAttackApproveAfterFilter(t *testing.T) {
 		h.key("V")
 	}
 	h.pickLane("prj-b")
-	h.key("a")
+	h.key("y")
 	if v := h.m.apv.screen; v != nil {
 		if it := h.m.apv.items; len(it) == 0 || v.id != h.m.cursorApprovalID() || len(h.m.apv.queue) != 0 {
 			t.Fatalf("screen %q queue %v", v.id, h.m.apv.queue)
@@ -110,10 +110,10 @@ func TestApprovalLaneAttackApproveAfterFilter(t *testing.T) {
 }
 
 // A key right after the filter changed does not decide on the preview of what was
-// chosen before: a, e, x leave the hidden ones awaiting.
+// chosen before: y, e, x leave the hidden ones awaiting.
 func TestApprovalLaneAttackKeysAfterFilterNeverTouchHidden(t *testing.T) {
 	t.Parallel()
-	for _, key := range []string{"a", "e", "x", "d"} {
+	for _, key := range []string{"y", "e", "x", "d"} {
 		t.Run(key, func(t *testing.T) {
 			t.Parallel()
 			st := laneStore(t)
@@ -123,7 +123,7 @@ func TestApprovalLaneAttackKeysAfterFilterNeverTouchHidden(t *testing.T) {
 			h.pickLane("prj-a")
 			cur := h.m.cursorApprovalID()
 			h.key(key)
-			if key == "d" {
+			if key == "x" {
 				h.key("y")
 			}
 			for _, id := range []string{laneApvB1, laneApvB2, laneApvN1} {
@@ -162,7 +162,7 @@ func TestApprovalLaneAttackEmptyFilterKeys(t *testing.T) {
 	if s := norm(h.screen()); !strings.Contains(s, "prj-a の承認待ちはありません · ほかに 3 件") {
 		t.Errorf("empty line:\n%s", h.screen())
 	}
-	for _, k := range []string{"enter", "a", "d", "e", "V", "*", "j", "k", "ctrl+d", "ctrl+u"} {
+	for _, k := range []string{"enter", "y", "x", "a", "d", "e", "V", "*", "j", "k", "ctrl+d", "ctrl+u"} {
 		h.key(k)
 		if h.m.apv.screen != nil || h.m.waiting.ask != nil || !h.m.showApprovals() {
 			t.Fatalf("%q opened something with nothing shown", k)
@@ -272,8 +272,8 @@ func TestApprovalLaneAttackArriveHiddenClearsMarks(t *testing.T) {
 	if h.m.apv.armed != "" {
 		t.Errorf("armed %q", h.m.apv.armed)
 	}
-	h.key("a")
-	h.key("d")
+	h.key("y")
+	h.key("x")
 	h.key("y")
 	assertHiddenAwaiting(t, st, laneApvA1, laneApvA2, laneApvB1, laneApvB2, laneApvN1)
 }

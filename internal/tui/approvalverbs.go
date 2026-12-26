@@ -15,10 +15,10 @@ import (
 )
 
 // The tab of the approvals (Issue #326, openspec tui-verbs design-4.md 3 章, board 6-1):
-// what decides on one (a, e, d), and how it is drawn. What may be approved is told by the
+// what decides on one (y, e, x), and how it is drawn. What may be approved is told by the
 // checks of approvalsplit.go.
 
-// settleCursor notes that the cursor went on by itself to the approval it is on now: a and d
+// settleCursor notes that the cursor went on by itself to the approval it is on now: y and x
 // are not taken for confirmSettle, counted again once it is drawn.
 func (m *Model) settleCursor() {
 	m.waiting.settleAt, m.waiting.settleDraw = m.deps.Now(), m.cursorApprovalID()
@@ -228,7 +228,7 @@ func (m *Model) changesFirst(v *approvalView, inner int) []string {
 		add(m.st.errorText.Render(why + ": " + one(rec.Reason)))
 	}
 	if v.kind == apvNotBuilt {
-		add(m.st.errorText.Render(tApvBuildHelp.In(l)))
+		add(m.st.errorText.Render(tApvBuildHelp.F(l, m.screenKeyOf(screenApprovals, cmdDiscard))))
 	}
 	if b := m.editedBanner(v); b != "" {
 		add(b)

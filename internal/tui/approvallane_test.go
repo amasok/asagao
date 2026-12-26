@@ -234,7 +234,7 @@ func TestArriveApprovalsKeepsFilterWithoutLane(t *testing.T) {
 	}
 }
 
-// a on the list, of an approval waiting for one the filter hides, names it and its lane.
+// y on the list, of an approval waiting for one the filter hides, names it and its lane.
 func TestApprovalLaneWaitsForHiddenOnA(t *testing.T) {
 	st := fixtureStore(t)
 	agentCallLane(t, st, laneApvB1, "prj-b", func(ctx context.Context) error {
@@ -246,8 +246,8 @@ func TestApprovalLaneWaitsForHiddenOnA(t *testing.T) {
 	h := laneHarness(t, st, "prj-a")
 	h.openApprovals()
 	h.key("V")
-	h.key("a")
-	h.key("a")
+	h.key("y")
+	h.key("y")
 	if approvalState(t, st, laneApvA1) != approval.StateAwaiting {
 		t.Fatal("approved before the one queued earlier")
 	}

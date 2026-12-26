@@ -21,7 +21,7 @@ func TestApprovalPreviewNotChosenWhenListRefills(t *testing.T) {
 	h.send(approvalsLoadedMsg{items: all[1:]})
 	h.previewLoaded("refilled")
 	h.screen()
-	h.key("a")
+	h.key("y")
 	if got := approvalState(t, st, tuiApvID2); got != approval.StateAwaiting {
 		t.Fatalf("one a approved an approval no key chose: %s", got)
 	}
@@ -37,7 +37,7 @@ func TestApprovalPreviewNotChosenWhenListRefills(t *testing.T) {
 	h2.key("!")
 	h2.previewLoaded("reopened")
 	h2.screen()
-	h2.key("a")
+	h2.key("y")
 	if got := approvalState(t, st2, h2.m.apv.items[0].ID); got != approval.StateSending {
 		t.Fatalf("opening did not choose the cursor's: %s (chosen %q)", got, h2.m.apv.chosen)
 	}
@@ -71,7 +71,7 @@ func TestApprovalPreviewChangedNeedsKey(t *testing.T) {
 	h.send(approvalsLoadedMsg{items: items})
 	h.previewLoaded("changed")
 	h.screen()
-	h.key("a")
+	h.key("y")
 	if got := approvalState(t, st, tuiApvID); got != approval.StateAwaiting {
 		t.Fatalf("approved a changed one without a key: %s", got)
 	}
@@ -92,7 +92,7 @@ func TestApprovalPreviewChangedOnApproveNeedsKey(t *testing.T) {
 	if h.m.apv.armed == tuiApvID {
 		t.Fatalf("armed again without a key")
 	}
-	h.key("a")
+	h.key("y")
 	if got := approvalState(t, st, tuiApvID); got != approval.StateAwaiting {
 		t.Fatalf("approved what changed without a key: %s", got)
 	}

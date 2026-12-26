@@ -530,7 +530,7 @@ func (m *Model) renderOutbox(w, h int) string {
 		}
 	}
 	lines := m.outboxLines(max(10, w-4))
-	panel := m.sendPanel(max(10, w-4)) // (what a sends first: unsentsend.go)
+	panel := m.sendPanel(max(10, w-4)) // (what y sends first: unsentsend.go)
 	visible := max(1, h-3-len(panel))
 	m.outboxView.top = clamp(m.outboxView.top, 0, max(0, len(lines)-visible))
 	if !m.showApprovals() { // (board 6-3: no title; what asks first is said below)
@@ -540,7 +540,7 @@ func (m *Model) renderOutbox(w, h int) string {
 		}
 		shown = append(shown, panel...)
 		if len(m.outboxView.ops) > 0 {
-			shown = append(shown, m.st.dim.Render(ansi.Truncate(tUnsentAsks.In(m.lang), max(10, w-4), "…")))
+			shown = append(shown, m.st.dim.Render(ansi.Truncate(m.unsentAsks(), max(10, w-4), "…")))
 		}
 		return m.boxPane(shown, w, h, true)
 	}

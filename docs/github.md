@@ -342,7 +342,7 @@ asagao comment add gh:PVTI_lADOAbc "手元でも再現しました" --dry-run   
 asagao comment add gh:PVTI_lADOAbc "手元でも再現しました"             # 同じ引数で送る
 ```
 
-- **取り消せません。** その Issue や PR を見られる人の全員に見え、`@名前` と書いた人に知らせが届きます。送ったコメントを直す・消すのは GitHub でします。送る前なら、未送信の変更から取り消せます（TUI の「未送信」の `d`、`asagao outbox discard`）。
+- **取り消せません。** その Issue や PR を見られる人の全員に見え、`@名前` と書いた人に知らせが届きます。送ったコメントを直す・消すのは GitHub でします。送る前なら、未送信の変更から取り消せます（TUI の「未送信」の `x`、`asagao outbox discard`）。
 - CLI は、人が打つときも `--dry-run` が先です。1 回の dry run で送れるのは 1 回で、文か行き先が変わったらやり直します。`--confirm` は使いません。
 - 下書きには書けません（Issue にすると書けます）。コメントは 60,000 文字までで、空の文・制御文字・見えない文字は断ります。
 - Project を変える権利は要りません。要るのは、そのリポジトリの Issue や PR にコメントを書く権限です（classic PAT は `repo`、公開のリポジトリだけなら `public_repo`。`token = "gh"` で足りなければ `gh auth refresh -s repo`）。足りないときは、そのコメントだけが失敗になり、フィールドの変更は送り続けます。

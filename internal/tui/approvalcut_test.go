@@ -60,7 +60,7 @@ func TestApprovalDiffFoldsUnchanged(t *testing.T) {
 	}
 }
 
-// More than 2,000 changed lines: the preview says why, a on the list does not approve it,
+// More than 2,000 changed lines: the preview says why, y on the list does not approve it,
 // and the full screen warns above what scrolls.
 func TestApprovalPreviewCutNotApproved(t *testing.T) {
 	st := fixtureStore(t)
@@ -78,7 +78,7 @@ func TestApprovalPreviewCutNotApproved(t *testing.T) {
 	if h.m.apv.armed != tuiApvID || !p.cut {
 		t.Fatalf("armed %q cut %v", h.m.apv.armed, p.cut)
 	}
-	h.key("a")
+	h.key("y")
 	if got := approvalState(t, st, tuiApvID); got != approval.StateAwaiting {
 		t.Fatalf("approved from the list with changed lines not shown: %s", got)
 	}

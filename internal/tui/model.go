@@ -525,7 +525,7 @@ func New(ctx context.Context, deps Deps) *Model {
 		m.dark = false
 	}
 	m.st = newStyles(m.dark, m.deps.Accent)
-	if c := append(KeyConflicts(m.lang, deps.KeyBindings), LostKeys(m.lang, deps.KeyBindings)...); len(c) > 0 { // told once the screen is up
+	if c := slices.Concat(KeyConflicts(m.lang, deps.KeyBindings), LostKeys(m.lang, deps.KeyBindings), ScreenKeyNotices(m.lang, deps.KeyBindings)); len(c) > 0 { // told once the screen is up
 		m.status = tKeyConflictPrefix.F(m.lang, strings.Join(c, tKeyConflictJoin.In(m.lang)))
 	}
 	if n := ClassicNotice(m.lang, deps.Keymap); n != "" { // (keysnotice.go)
@@ -1329,7 +1329,10 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if key == "ctrl+c" {
 		return m, tea.Quit
 	}
-	top := m.top()      // (layers.go)
+	top := m.top()       // (layers.go)
+	if m.sendHeld(key) { // the key that sends, held down (waiting.go); first, to count those dropped below
+		return m, nil
+	}
 	if m.tooSoon(key) { // an answer to a question only just opened (window.go)
 		return m, nil
 	}

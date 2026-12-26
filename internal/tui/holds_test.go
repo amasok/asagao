@@ -170,7 +170,7 @@ var viewFields = map[string]string{
 	"statusView": "offset updates",
 	"tl":         "dayW follow start",
 	"vw":         "chosen err loading me project views",
-	"waiting":    "agentCursor agents choose loaded replies replyCursor seq settleAt settleDraw top",
+	"waiting":    "agentCursor agents choose lastSend loaded replies replyCursor seq settleAt settleDraw top",
 	"win":        "cursor group kind top",
 	"work":       "mu n said shut",
 }

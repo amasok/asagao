@@ -117,7 +117,7 @@ func TestApprovalSplitScreens(t *testing.T) {
 	s := h.screen()
 	for _, want := range []string{"┃ ☐ ソファを買う", "┃   mcp:claude ・ ", "│ ☐ 転居届を出す", "╭ 変更の中身 ─",
 		"3 か所", "名前    ソファを買う → ログイン画面の文言を直す", "説明    1 行けずる ・ 3 行足す", "+ ボタンの文言は「送信」から「ログイン」に直す。",
-		"a 承認する"} {
+		"y 承認する"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("100x32 lacks %q:\n%s", want, s)
 		}
@@ -173,7 +173,7 @@ func TestApprovalPreviewTriggers(t *testing.T) {
 		t.Errorf("reload: the preview kept the old one: %q", p.listFP)
 	}
 	// discarded: the cursor's next approval is read
-	h.key("d", "y")
+	h.key("x", "y")
 	if got := approvalState(t, st, tuiApvID2); got != approval.StateDiscarded {
 		t.Fatalf("state = %s", got)
 	}
@@ -275,7 +275,7 @@ func TestApprovalPreviewKeys(t *testing.T) {
 func TestApprovalPreviewApproveGuards(t *testing.T) {
 	t.Parallel()
 	press := func(h *harness) tea.Cmd {
-		_, cmd := h.m.Update(keyMsg("a"))
+		_, cmd := h.m.Update(keyMsg("y"))
 		return cmd
 	}
 	h, st := splitHarness(t, 100, 32)
@@ -286,20 +286,20 @@ func TestApprovalPreviewApproveGuards(t *testing.T) {
 	}
 	// an error
 	h.m.apv.previews[tuiApvID] = &approvalView{id: tuiApvID, err: fmt.Errorf("x")}
-	h.key("a")
+	h.key("y")
 	if got := approvalState(t, st, tuiApvID); got != approval.StateAwaiting {
 		t.Fatalf("approved with an error: %s", got)
 	}
 	p := h.previewLoaded("after an error")
 	// read but not drawn yet
-	h.key("a")
+	h.key("y")
 	if got := approvalState(t, st, tuiApvID); got != approval.StateAwaiting || h.m.status != "中身を確かめてから承認します" {
 		t.Fatalf("approved before drawn: %s %q", got, h.m.status)
 	}
 	// stale: read again, then approved only after drawn again
 	h.screen()
 	p.loadedAt = testNow.Add(-6 * time.Minute)
-	h.key("a")
+	h.key("y")
 	if got := approvalState(t, st, tuiApvID); got != approval.StateAwaiting {
 		t.Fatalf("a stale preview was approved: %s", got)
 	}
@@ -310,7 +310,7 @@ func TestApprovalPreviewApproveGuards(t *testing.T) {
 	// its content changed since it was read
 	h.screen()
 	p.sc.Fingerprint = "not what it holds"
-	h.key("a")
+	h.key("y")
 	if got := approvalState(t, st, tuiApvID); got != approval.StateAwaiting || !strings.Contains(h.m.status, "中身が変わった") {
 		t.Fatalf("approved a changed one: %s %q", got, h.m.status)
 	}
@@ -318,7 +318,7 @@ func TestApprovalPreviewApproveGuards(t *testing.T) {
 	// V: the screens of those chosen
 	h.key("V")
 	h.screen()
-	h.key("a")
+	h.key("y")
 	if v := h.m.apv.screen; v == nil || v.id != tuiApvID {
 		t.Errorf("V then a does not open the screen: %+v", v)
 	}
@@ -341,13 +341,13 @@ func TestApprovalPreviewArmedAfterShift(t *testing.T) {
 	}
 	h.send(approvalsLoadedMsg{items: h.m.apv.items[1:]}) // the first went (approved elsewhere)
 	h.screen()
-	h.key("a")
+	h.key("y")
 	if got := approvalState(t, st, tuiApvID2); got != approval.StateAwaiting {
 		t.Fatalf("one a approved the approval the cursor landed on: %s", got)
 	}
 	h.key("j") // chosen with a key, then drawn
 	h.screen()
-	h.key("a")
+	h.key("y")
 	if got := approvalState(t, st, tuiApvID2); got != approval.StateSending {
 		t.Fatalf("not approved after choosing it: %s", got)
 	}
