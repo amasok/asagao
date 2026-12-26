@@ -264,6 +264,13 @@ func (m *Model) arriveBefore(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true // (a key typed on after the comment was sent is not the answer)
 		}
 		m.arrive.askFor = nil
+		m.noteEnter(k.String())
+		if m.leftSaid {
+			// (said while the question hid it: a comment sent just before could not be saved. It is
+			// read first, and y asks again once it was)
+			a.ask = k.String() == "y"
+			return nil, true
+		}
 		m.status = ""
 		if k.String() != "y" {
 			return nil, true // (the mark stays: ctrl+o moves later)
