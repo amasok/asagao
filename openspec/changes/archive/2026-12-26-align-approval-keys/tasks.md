@@ -22,6 +22,6 @@
 - [x] 2.3 文書 (日英): 9 章の残り (返事待ち・会話の画面・会話の一覧・見張り中のエージェントに頼む・ほかの操作・`docs/local.md`・`howto.md` の 87・90 行)
 - [x] 2.4 テスト: 10 章の 8・9
 - [x] 2.5 確かめ: `gofmt`・`go build`・`go vet`、`go test -race ./internal/tui/ -run 'Waiting|Repl|Chat|Ask|Verb|Keys|Space'`
-- [ ] 2.6 レビュー (1 つだけ。カンプとの照合と英語版)
+- [x] 2.6 レビュー (1 つだけ。カンプとの照合と英語版)
 - [x] 2.7 カンプ (リーダー。9 章の一覧)
-- [ ] 2.8 archive (`OPENSPEC_TELEMETRY=0 openspec archive align-approval-keys -y`)。`tui-keys`・`write-approval` の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
+- [x] 2.8 archive (`OPENSPEC_TELEMETRY=0 openspec archive align-approval-keys -y`)。`tui-keys`・`write-approval` の `## Purpose` を見直し、`npm run spec:index` の差分を含めて、実装とは別のコミットにする
