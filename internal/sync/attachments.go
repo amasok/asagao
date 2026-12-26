@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/asana/model"
 	localgid "github.com/amasok/asagao/internal/domain/gid"
@@ -216,10 +217,42 @@ func cachedFile(dir, gid string) string {
 // whitespace / brackets, which would break the path when used as a Markdown link target.
 var unsafeChars = regexp.MustCompile(`[/\\:\x00-\x1f\s()<>\[\]]`)
 
+const (
+	// maxName is how many bytes of an attachment's name its cached file keeps: file systems
+	// take 255 for the whole name, "<gid>-" included.
+	maxName = 200
+	// maxExt is the longest ending taken for an extension (with its dot): longer than any
+	// that opening a file goes by (imageview.Risky).
+	maxExt = 32
+)
+
 func safeName(name string) string {
-	name = unsafeChars.ReplaceAllString(name, "_")
+	name = shorten(unsafeChars.ReplaceAllString(name, "_"))
 	if name == "" || name == "." || name == ".." {
 		return "file"
 	}
 	return name
+}
+
+// shorten cuts name to maxName bytes, between characters. The extension stays, also one
+// followed by dots (opening "x.command..." goes by it): a file that is not opened by its
+// name is not opened by the short one either. Two attachments with the same short name
+// have files of their own, by the gid before it.
+func shorten(name string) string {
+	if len(name) <= maxName {
+		return name
+	}
+	name = strings.TrimRight(name, ".")
+	ext := filepath.Ext(name)
+	if len(ext) > maxExt {
+		ext = ""
+	}
+	stem := strings.TrimSuffix(name, ext)
+	if n := maxName - len(ext); len(stem) > n {
+		for n > 0 && !utf8.RuneStart(stem[n]) {
+			n--
+		}
+		stem = stem[:n]
+	}
+	return stem + ext
 }

@@ -165,6 +165,25 @@ func TestDeskCommentAfter(t *testing.T) {
 	}
 }
 
+// The newest comment is the one written last, also when the clock was set back between two:
+// one that was written must be found, or it is sent a second time.
+func TestDeskCommentNewestWhenTheClockWentBack(t *testing.T) {
+	ctx := context.Background()
+	s := openDeskStore(t)
+	g := chromeTask(t, s)
+	c1, err := s.DeskAddComment(ctx, g, "一", desk.ByChrome, testNow)
+	must(t, err)
+	c2, err := s.DeskAddComment(ctx, g, "二", desk.ByChrome, testNow.Add(-2*time.Hour))
+	must(t, err)
+	if text, ok, err := s.DeskCommentAfter(ctx, g, desk.ByChrome, c1); err != nil || !ok || text != "二" {
+		t.Errorf("after the first: %q, %v (%v)", text, ok, err)
+	}
+	want := readmodel.CommentsMine{Count: 2, Last: c2}
+	if got, err := s.DeskCommentsMine(ctx, g, desk.ByChrome); err != nil || !got.Same(want) {
+		t.Errorf("mine %+v (%v), want %+v", got, err, want)
+	}
+}
+
 // The user's reply from Chrome ends the wait for a reply, and leaves "no reply needed" as
 // it is: only an agent that writes again asks again.
 func TestDeskChromeIsAPerson(t *testing.T) {

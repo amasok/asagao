@@ -50,6 +50,12 @@ export const PER_MINUTE = 60; // asagao is started that often for one place, at 
 export const KEEP = 3000; // what was read for "ready" is that long the answer to the frame's first "read"
 export const MAX_HEIGHT = 640;
 
+// PASSING are the failures that may be over in a moment (the store is locked, no answer in
+// time): "ready" reads again after each of AGAIN, since the content script, which is told
+// only "no", asks no more for a minute. Any other (no asagao, no store) stays as it is.
+const PASSING = ["busy", "timeout"];
+export const AGAIN = [1000, 3000, 9000];
+
 const MOVED = Symbol("moved"); // the tab went on meanwhile: nothing was read for it
 
 // from tells who sent a message: "script" for the content script of a page of Asana, "frame"
@@ -98,7 +104,7 @@ export function marksOf(data) {
 // counts is in variables: when Chrome stops the service worker, the counting begins anew.
 // wrote is called when a frame wrote a comment.
 export function serve(chrome, ask, wrote = () => {}) {
-  const slots = new Map(); // "tab place" → { url, running, waiting, kept }
+  const slots = new Map(); // "tab place" → { url, running, waiting, kept, trying }
   const starts = new Map(); // place → the times asagao was started for it, of the last minute
   const send = sender(chrome, (args) => ask("add_comment", args));
 
@@ -210,6 +216,27 @@ export function serve(chrome, ask, wrote = () => {}) {
     }
   }
 
+  // patient is pageOf for "ready", read again a few times while it fails with one of PASSING
+  // and the tab stays there. Those who ask about the same address meanwhile share it.
+  function patient(tab, at, url) {
+    const slot = slotOf(tab, at);
+    if (slot.trying?.url === url) return slot.trying.got;
+    const trying = { url };
+    slot.trying = trying;
+    trying.got = (async () => {
+      for (const wait of AGAIN) {
+        const got = await pageOf(tab, at, url);
+        if (!PASSING.includes(got.error)) return got;
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        if ((await still(tab, at, url)) !== "same") return got;
+      }
+      return pageOf(tab, at, url);
+    })().finally(() => {
+      if (slot.trying === trying) slot.trying = null;
+    });
+    return trying.got;
+  }
+
   const answers = {
     script: {
       // inline: where a frame may be.
@@ -237,7 +264,7 @@ export function serve(chrome, ask, wrote = () => {}) {
         if (typeof m.at !== "string" || !Object.hasOwn(PLACES, m.at)) return { put: false };
         const url = about(m.at, sender.tab.url);
         if (url === null || !(await shown()).includes(m.at)) return { put: false };
-        const got = await pageOf(sender.tab.id, m.at, url);
+        const got = await patient(sender.tab.id, m.at, url);
         if (got === MOVED || got.data === undefined || (await still(sender.tab.id, m.at, url)) !== "same") return { put: false };
         const put = has(m.at, got.data, m.at === "task" && (await empty()));
         if (put) slotOf(sender.tab.id, m.at).kept = { url, got, at: Date.now() };

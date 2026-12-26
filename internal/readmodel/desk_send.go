@@ -89,11 +89,13 @@ type DeskProjectSendPlan struct {
 	Name string
 	// SentTo is the Asana project it was made as by an earlier send ("" not made yet):
 	// what is left of it then is only a part of what that send was shown.
-	SentTo   string
-	Sections []DeskSectionRow
-	Tasks    []DeskSendPlan
-	Links    []DeskLinkRow
-	Deps     []DeskDepRow // the links any of all its tasks is a side of
+	SentTo string
+	// SentToTeam is the gid of SentTo's team, as the cache has it ("" none, or not known).
+	SentToTeam string
+	Sections   []DeskSectionRow
+	Tasks      []DeskSendPlan
+	Links      []DeskLinkRow
+	Deps       []DeskDepRow // the links any of all its tasks is a side of
 }
 
 // DeskSubtaskProject is a project a subtask sent with its values is put in too (to have

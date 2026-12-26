@@ -1,7 +1,9 @@
 name: Release
 
-# A v* tag (v0.2.0 and so on) builds the binaries with goreleaser (.goreleaser.yaml), makes
-# the GitHub release, and writes the cask to amasok/homebrew-tap.
+# A v* tag (v0.2.0 and so on) builds the binaries with goreleaser (.goreleaser.yaml) into a
+# draft release, attests them, publishes the release, and writes the cask to
+# amasok/homebrew-tap. In this order, a step that fails leaves no version without its
+# attestation, and no cask whose archives can't be downloaded.
 #
 # Needed before the first tag: the repository amasok/homebrew-tap, and the secret
 # HOMEBREW_TAP_GITHUB_TOKEN, a fine-grained token with Contents: write on that repository
@@ -62,7 +64,6 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
       # Signed proof that this workflow built these files, for `gh attestation verify`.
       # The binaries have no Apple signature, so this is how to check where they come from.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -70,3 +71,20 @@ jobs:
           subject-path: |
             dist/*.tar.gz
             dist/*_checksums.txt
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+      - name: Write the cask to the tap
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          CASK: repos/amasok/homebrew-tap/contents/Casks/asagao.rb
+        run: |
+          sha=$(gh api "$CASK" --jq .sha)
+          base64 -w0 dist/homebrew/Casks/asagao.rb > "$RUNNER_TEMP/cask"
+          gh api -X PUT "$CASK" --silent \
+            -f message="asagao $TAG" -f sha="$sha" -F content=@"$RUNNER_TEMP/cask" \
+            -f 'committer[name]=asagao-release' -f 'committer[email]=noreply@github.com' \
+            -f 'author[name]=asagao-release' -f 'author[email]=noreply@github.com'

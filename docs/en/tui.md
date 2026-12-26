@@ -814,7 +814,7 @@ Writes from the TUI do not use confirm tokens (because you see "before" on the s
 Attachments are opened with `enter` (or `o a`) and deleted with `d` (images in the viewer, others in the OS's app).
 
 > [!NOTE]
-> On macOS, files are opened after being marked as downloaded (quarantine), so Gatekeeper checks them. Kinds of files that run programs or scripts, change settings or lead to other places when opened (apps, scripts, `.terminal`, `.webloc`, `.jar`, disk images such as `.dmg` and `.iso`, what a browser opens such as `.html`, `.svg` and `.xml`, configuration profiles, certificates and so on) are not opened; their location is shown in Finder (on Linux, the file manager).
+> On macOS, files are opened after being marked as downloaded (quarantine), so Gatekeeper checks them. Kinds of files that run programs or scripts, change settings or lead to other places when opened (apps, scripts, `.terminal`, `.webloc`, `.jar`, disk images such as `.dmg` and `.iso`, what a browser opens such as `.html`, `.svg` and `.xml`, configuration profiles, certificates and so on) are not opened; their location is shown in Finder (on Linux, the file manager). On Linux, where the content can decide the application, the start of the content is looked at too, whatever the name is: HTML, XML, a script, a program and so on have their location shown in the same way (so does a text with HTML tags in it).
 
 ##### Pull requests
 

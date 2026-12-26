@@ -207,12 +207,13 @@ type DeskProjectSendShown struct {
 	tasks    []shownTask
 	links    []string
 	deps     []readmodel.DeskDepRow
-	team     *string // the gid of the team told (InTeam); nil: not compared
+	sentTo   string  // the Asana project it was made as already ("" none): where the rest goes
+	team     *string // the gid of the team told (InTeam); nil: the send's
 }
 
 // InTeam is s with the team told to the user, by gid ("" none): the project is made in that
 // one only (Issue #453). For a caller that finds the team again as it sends; one that sends
-// to the very team it showed needs no comparing.
+// to the very team it showed has no need of it. Not for a project told to be made already.
 func (s DeskProjectSendShown) InTeam(gid string) *DeskProjectSendShown {
 	s.team = &gid
 	return &s
@@ -222,7 +223,7 @@ func (s DeskProjectSendShown) InTeam(gid string) *DeskProjectSendShown {
 type shownTask struct{ gid, tasks, comments string }
 
 func showProjectSend(p readmodel.DeskProjectSendPlan) *DeskProjectSendShown {
-	s := &DeskProjectSendShown{head: fingerprint(p.Name), sections: printSections(p.Sections), deps: sentDeps(projectTasks(p), p.Deps)}
+	s := &DeskProjectSendShown{head: fingerprint(p.Name), sentTo: p.SentTo, sections: printSections(p.Sections), deps: sentDeps(projectTasks(p), p.Deps)}
 	for _, t := range p.Tasks {
 		s.tasks = append(s.tasks, shownTask{gid: t.Tasks[0].GID, tasks: printTasks(t, true), comments: printComments(t.Comments)})
 	}
@@ -255,7 +256,9 @@ func printLink(l readmodel.DeskLinkRow) string {
 // is the send's). A project made already by an earlier send (the same call again, or one
 // for the tasks it could not send) has only a part of what was shown left: that is let
 // through while all that is left is as it was shown (Issue #442), so that sending it again
-// is the first send, not a refusal; its team is not asked, for none is made.
+// is the first send, not a refusal. It is to be where it was told: the very project shown
+// as made already, or one in the team told (another entry point may have made it in another
+// one since, Issue #458).
 func (s *DeskProjectSendShown) check(team string, comments, links bool) func(readmodel.DeskProjectSendPlan) error {
 	if s == nil {
 		return nil
@@ -263,13 +266,20 @@ func (s *DeskProjectSendShown) check(team string, comments, links bool) func(rea
 	sameTask := func(a, b shownTask) bool {
 		return a.gid == b.gid && a.tasks == b.tasks && (!comments || a.comments == b.comments)
 	}
+	told := team
+	if s.team != nil {
+		told = *s.team
+	}
 	return func(p readmodel.DeskProjectSendPlan) error {
 		now := showProjectSend(p)
 		same := now.head == s.head && now.sections == s.sections
 		if p.SentTo == "" {
-			same = same && (s.team == nil || *s.team == team) && slices.Equal(now.deps, s.deps) && (!links || slices.Equal(now.links, s.links)) &&
+			same = same && s.sentTo == "" && inTeamTold(team, told) && slices.Equal(now.deps, s.deps) && (!links || slices.Equal(now.links, s.links)) &&
 				slices.EqualFunc(now.tasks, s.tasks, sameTask)
 		} else {
+			if s.team != nil || s.sentTo != p.SentTo {
+				same = same && inTeamTold(p.SentToTeam, told)
+			}
 			for _, d := range now.deps {
 				same = same && slices.Contains(s.deps, d)
 			}

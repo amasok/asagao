@@ -11,6 +11,7 @@ export const SAVE_AFTER = 300; // a draft is kept that long after the last key
 export const KEPT = 5; // drafts, the newest
 export const OLD = 3_600_000; // a draft older than that is gone
 export const VISIBLE_FOR = 500; // the box is to be seen whole that long before it sends
+export const SAVED_WITHIN = 1000; // a draft is read once those being kept are, or after that long
 export const WHY_AFTER = 1000; // why it cannot send yet is said that long after it was opened (the frame grows first)
 
 const DRAFT = "draft:"; // and the gid of the task, in storage.session
@@ -41,7 +42,9 @@ export const sendable = (text) => typeof text === "string" && clean(text) === te
 export function drafts(chrome, now = Date.now) {
   const area = chrome.storage.session;
   const key = (gid) => DRAFT + gid;
-  const fresh = (d) => d !== null && typeof d === "object" && typeof d.text === "string" && Number.isFinite(d.at) && Math.abs(now() - d.at) < OLD;
+  // (one from after now is of before the clock was set back: it stays, since what it was sent
+  // with is all that keeps its text from being written twice)
+  const fresh = (d) => d !== null && typeof d === "object" && typeof d.text === "string" && Number.isFinite(d.at) && now() - d.at < OLD;
 
   async function all() {
     return Object.entries(await area.get(null)).filter(([k]) => k.startsWith(DRAFT));
@@ -66,7 +69,9 @@ export function drafts(chrome, now = Date.now) {
     async save(gid, text, mine) {
       try {
         if (await readHidden(chrome)) return false;
-        const d = { text: text.slice(0, KEEP_CHARS), at: now() };
+        // (after all others, also when the clock was set back: the newest five are to stay)
+        const last = Math.max(...(await all()).filter(([k, v]) => k !== key(gid) && fresh(v)).map(([, v]) => v.at));
+        const d = { text: text.slice(0, KEEP_CHARS), at: last > now() ? last + 1 : now() };
         const with_ = mine === undefined ? (await kept.read(gid))?.mine : mine;
         if (with_) d.mine = with_;
         await area.set({ [key(gid)]: d });
@@ -234,6 +239,7 @@ export function makeComposer(ui, { t, kept, send, guard = null, changed = () => 
   let timer;
   let quiet; // the timer of the time after opening in which why it is not seen is not said
   let saving = Promise.resolve();
+  const unsaved = new Map(); // gid → { text }: what is being kept as its draft, "" for none
   const watch = guard ? guard(ui.box, render) : null;
   const label = `${t("composePut")} ${mac ? "⌘⏎" : "Ctrl+⏎"}`;
 
@@ -260,6 +266,25 @@ export function makeComposer(ui, { t, kept, send, guard = null, changed = () => 
     if (ui.panel) ui.panel.hidden = !(opened && (why || error === "composeFailed" || error === "composeUnsure"));
   }
 
+  // keep has text be the draft of task gid ("": none), after what was to be kept before.
+  function keep(gid, text) {
+    const mine = { text };
+    unsaved.set(gid, mine);
+    saving = saving
+      .then(() => (text === "" ? kept.remove(gid) : kept.save(gid, text)))
+      .catch(() => {})
+      .then(() => {
+        if (unsaved.get(gid) === mine) unsaved.delete(gid);
+      });
+  }
+
+  // saved waits until what was to be kept is, SAVED_WITHIN at most: the storage may hang.
+  async function saved() {
+    let limit;
+    await Promise.race([saving, new Promise((resolve) => (limit = setTimeout(resolve, SAVED_WITHIN)))]);
+    clearTimeout(limit);
+  }
+
   // save keeps what is written as the draft, or takes the draft away when nothing is.
   function save() {
     clearTimeout(timer);
@@ -267,7 +292,7 @@ export function makeComposer(ui, { t, kept, send, guard = null, changed = () => 
     if (!task) return;
     const { gid } = task;
     const text = ui.text.value;
-    saving = saving.then(() => (text.trim() === "" ? kept.remove(gid) : kept.save(gid, text))).catch(() => {});
+    keep(gid, text.trim() === "" ? "" : text);
   }
 
   // open shows the box; why it cannot send is said only when that lasts.
@@ -282,9 +307,14 @@ export function makeComposer(ui, { t, kept, send, guard = null, changed = () => 
     render();
   }
 
+  // restore brings back the draft of the task shown: as it is once what was written here
+  // before is kept, and not an older one. One that is still being kept is taken from here.
   async function restore() {
     const mine = epoch;
-    const d = await kept.read(task.gid);
+    const { gid } = task;
+    await saved();
+    if (mine !== epoch) return;
+    const d = unsaved.get(gid) ?? (await kept.read(gid));
     if (mine !== epoch || !d || d.text === "" || ui.text.value !== "") return;
     ui.text.value = d.text;
     open();
@@ -338,7 +368,7 @@ export function makeComposer(ui, { t, kept, send, guard = null, changed = () => 
     opened = false;
     error = null;
     ui.text.value = "";
-    saving = saving.then(() => kept.remove(gid));
+    keep(gid, "");
     render();
   });
   // Written from another place (the frame that came back, the panel) with the same text:

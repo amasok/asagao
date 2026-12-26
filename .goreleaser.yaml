@@ -58,6 +58,12 @@ changelog:
       - "^test:"
       - "^Merge branch "
 
+# The release stays a draft here: release.yml publishes it once the attestation is made, so
+# that no version is out without one.
+release:
+  draft: true
+  replace_existing_draft: true # for a run started again after a failure
+
 # A cask, not a formula: goreleaser deprecated `brews` in v2.10, since the formulas it made
 # only repackaged the prebuilt binary, which is what casks are for.
 homebrew_casks:
@@ -66,14 +72,12 @@ homebrew_casks:
     directory: Casks
     homepage: https://github.com/amasok/asagao
     description: Asana in the terminal (TUI / CLI / MCP server) with an offline SQLite cache
-    commit_author:
-      name: asagao-release
-      email: noreply@github.com
-    commit_msg_template: "asagao {{ .Tag }}"
+    # Only written to dist/homebrew: nobody can download the archives of a draft, so
+    # release.yml writes the cask to the tap after it publishes the release.
+    skip_upload: "true"
     repository:
       owner: amasok
       name: homebrew-tap
-      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
     # The binary is not signed or notarized, so Gatekeeper would refuse to run it the first
     # time ("cannot be opened because the developer cannot be verified"). Installing it with
     # Homebrew is the user's choice to trust it; take the quarantine flag off the binary.
