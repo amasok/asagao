@@ -125,10 +125,26 @@ func TestAttackSendKeyHeldAfterDiscardAnswer(t *testing.T) {
 		if !approved(t, st, boardApvLogin) { // (discarded)
 			t.Fatalf("%s: y did not discard: %s", name, h.m.status)
 		}
+		h.screen()
+		c.at = c.at.Add(500 * time.Millisecond) // (the terminal's delay before it repeats)
 		h.hold(c, "y", 40)
 		if n := approvedCount(t, st); n != 1 {
 			t.Errorf("%s: %d decided with y held on: %s", name, n, h.m.status)
 		}
+	}
+}
+
+// y held from before the question can be answered never answers it: what was dropped while
+// it was too soon counts.
+func TestAttackSendKeyHeldFromTheOpeningOfAQuestion(t *testing.T) {
+	t.Parallel()
+	h, st, c := waitingHand(t, settings.KeymapVerbs, 160, 40)
+	h.openLogin()
+	h.ready(c)
+	h.key("x")
+	h.hold(c, "y", 40)
+	if h.m.waiting.ask == nil || approved(t, st, boardApvLogin) {
+		t.Errorf("y held answered the question: %s", h.m.status)
 	}
 }
 
