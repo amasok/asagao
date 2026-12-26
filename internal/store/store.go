@@ -257,7 +257,12 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 		txAudit.Store(tx, buf)
 		defer txAudit.Delete(tx)
 	}
+	defer txShrunk.Delete(tx)
 	if err := fn(tx); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if err := finishShrunkTx(ctx, tx); err != nil {
 		tx.Rollback()
 		return err
 	}

@@ -1381,7 +1381,7 @@ When the terminal is 20 lines high or more, the tab "To approve" is split: the a
 
 Holding `y` down, or pressing it again and again, approves one only. For the next one, let go of `y` and wait a second before pressing it (a `y` before that is not taken). `y` in the table and on the unsent changes is the same.
 
-Holding `enter` down after it answered a confirmation does nothing more once that closed (it does not open the task under it). `enter` let go and pressed again is taken; only the first one within 0.7 seconds of the closing is dropped, as it cannot be told from a repeat.
+Holding `enter` down after it answered a confirmation does nothing more once that closed (it does not open the task under it). `enter` let go and pressed again is taken; only the first one within 0.7 seconds of the closing is dropped, as it cannot be told from a repeat (where a key is set to repeat only after more than 0.7 seconds, a held `enter` is taken too).
 
 The screen of the passkeys that approve in [asagao web](web.md) opens anywhere with `space w`: `a` registers one, `x` deletes one. When `[web_approval]` is off, it only says so.
 

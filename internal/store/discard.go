@@ -78,6 +78,9 @@ func (s *Store) DiscardDeletedTask(ctx context.Context, taskGID, reason string, 
 			if err := deskReturnOp(ctx, tx, op, desk.ActionReturnRejected, true, now); err != nil {
 				return err
 			}
+			if err := noteShrunkTx(ctx, tx, id); err != nil {
+				return err
+			}
 			if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", id); err != nil {
 				return err
 			}

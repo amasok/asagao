@@ -135,6 +135,30 @@ func TestArriveWaitsForWhatWasLeft(t *testing.T) {
 		t.Error("y does not move")
 	}
 
+	// it fails while the task to move to is still being looked for
+	h, _ = arriveHarness(t, viewsStore(t))
+	_, cmd := h.m.Update(Arrived(OpenRequest{From: "cli", StartAt: StartAt{Task: "601"}, At: h.m.deps.Now()}, make(chan string, 1)))
+	h.m.Update(writeDoneMsg{err: leftIn(i18n.Ja, errors.New("locked"), left)})
+	h.run(cmd)
+	if h.selected() != "601" || strings.Count(h.m.status, left) != 1 || !strings.Contains(h.m.status, "実家 を開きました") {
+		t.Errorf("while moving: %q", h.m.status)
+	}
+
+	// an agent's place comes under the question: the one answered is asked about again
+	h, c = arriveHarness(t, viewsStore(t))
+	h.m.editorOpen = true
+	h.arrive(cliOpen(StartAt{Task: "601"}))
+	h.send(editorDoneMsg{msg: statusMsg("")})
+	h.arrive(agentOpen("x", StartAt{Project: "1001"}))
+	fails(h)
+	c.add(time.Second)
+	h.key("y", "j")
+	c.add(time.Second)
+	h.key("y")
+	if h.selected() != "601" {
+		t.Errorf("answered y, moved to %q", h.m.currentProject())
+	}
+
 	// it fails while the bottom line already asks whether to move
 	for _, k := range []string{"n", "enter", "y"} {
 		h, c := arriveHarness(t, viewsStore(t))

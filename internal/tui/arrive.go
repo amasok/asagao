@@ -268,7 +268,10 @@ func (m *Model) arriveBefore(msg tea.Msg) (tea.Cmd, bool) {
 		if m.leftSaid {
 			// (said while the question hid it: a comment sent just before could not be saved. It is
 			// read first, and y asks again once it was)
-			a.ask = k.String() == "y"
+			if k.String() == "y" { // (the one answered, though another came meanwhile)
+				a.at, a.ask = now, true
+				m.arrive.held = a
+			}
 			return nil, true
 		}
 		m.status = ""

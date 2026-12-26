@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -375,6 +376,34 @@ func finishQueueTx(ctx context.Context, tx *sql.Tx, id string) error {
 		return err
 	}
 	return summarizeApprovalTx(ctx, tx, id)
+}
+
+// txShrunk maps the transactions to the approvals that lost an entry in them, whichever
+// way it was dropped (s.tx writes their summaries again at the end).
+var txShrunk sync.Map // *sql.Tx -> []string
+
+// noteShrunkTx remembers the approval of outbox entry id, about to be removed.
+func noteShrunkTx(ctx context.Context, tx *sql.Tx, id int64) error {
+	var of string
+	if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT approval_id FROM outbox WHERE id = ?", id), &of); err != nil || of == "" {
+		return err
+	}
+	ids := shrunkOf(tx)
+	if !slices.Contains(ids, of) {
+		txShrunk.Store(tx, append(ids, of))
+	}
+	return nil
+}
+
+func shrunkOf(tx *sql.Tx) []string {
+	ids, _ := txShrunk.Load(tx)
+	of, _ := ids.([]string)
+	return of
+}
+
+// finishShrunkTx is finishQueueTx of the approvals noteShrunkTx remembered.
+func finishShrunkTx(ctx context.Context, tx *sql.Tx) error {
+	return finishQueuesTx(ctx, tx, shrunkOf(tx))
 }
 
 // finishQueuesTx is finishQueueTx of approvals ids, whose entries an undoing changed.

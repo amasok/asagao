@@ -25,6 +25,32 @@ func makerApproval(t *testing.T, s *Store, queue func(ctx context.Context) strin
 	return g
 }
 
+// newTask makes a task in p1.
+func newTask(t *testing.T, s *Store) func(ctx context.Context) string {
+	return func(ctx context.Context) string {
+		g, err := s.CreateTaskLocal(ctx, NewTask{Name: "新しい", WorkspaceGID: "w1", ProjectGID: "p1"}, testNow)
+		must(t, err)
+		return g
+	}
+}
+
+// A task deleted in Asana takes what was queued for it out of the approvals too.
+func TestSummaryAfterDeletedInAsana(t *testing.T) {
+	s := madeStore(t)
+	ctx := asBatch(testApprovalID, "理由")
+	commentFirst(t, s, ctx)
+	want := summaryOf(t, s)
+	must(t, s.UpdateTaskLocal(ctx, "t7", map[string]any{"due_on": "2026-12-24"}, testNow))
+	must(t, s.FinishBatch(ctx, testApprovalID, nil))
+	sealed(t, s, testApprovalID)
+	setApproval(t, s, approval.StateHeld)
+	_, err := s.DiscardDeletedTask(push(), "t7", "gone", testNow)
+	must(t, err)
+	if got := summaryOf(t, s); got != want {
+		t.Errorf("says %q, want %q", got, want)
+	}
+}
+
 // dropMaker throws makerApproval's away.
 func dropMaker(t *testing.T, s *Store) {
 	t.Helper()
@@ -51,6 +77,13 @@ func TestSummaryFollowsWhatIsDropped(t *testing.T) {
 		{"a move to a section", func(t *testing.T, s *Store, ctx context.Context) {
 			section := makerApproval(t, s, func(ctx context.Context) string { return newSection(t, s, ctx, "新", "") })
 			must(t, s.MoveTaskLocal(ctx, "t7", "p1", section, testNow))
+		}},
+		{"a parent", func(t *testing.T, s *Store, ctx context.Context) {
+			must(t, s.SetParentLocal(ctx, "t1", makerApproval(t, s, newTask(t, s)), Position{}, testNow))
+		}},
+		{"a comment on a task", func(t *testing.T, s *Store, ctx context.Context) {
+			_, err := s.AddCommentLocal(ctx, makerApproval(t, s, newTask(t, s)), "x", UserRef{GID: "me"}, testNow)
+			must(t, err)
 		}},
 	} {
 		for _, state := range []approval.State{approval.StateAwaiting, approval.StateHeld, approval.StateFailed} {

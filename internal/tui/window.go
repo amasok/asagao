@@ -331,7 +331,8 @@ func (m *Model) noteConfirm(before any) {
 }
 
 // enterFirst is how long after enter closed a confirmation the next one is taken for the
-// same press held down: terminals wait up to 660ms before they repeat a key. enterNext is
+// same press held down: a key repeats within 660ms with the usual settings (one set to wait
+// longer is not told from a press). enterNext is
 // how long after one so taken: they repeat well within it, and a person who pressed it again
 // is heard at the next press.
 const (
