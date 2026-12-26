@@ -169,6 +169,41 @@ func TestSendProjectMadeAlreadyNeedsNoTeam(t *testing.T) {
 	}
 }
 
+// Another entry point makes the project after the dry run: its confirm sends the rest there
+// when it is in the team told, and is refused in another (Issue #458).
+func TestSendProjectMadeElsewhereAfterDryRun(t *testing.T) {
+	for team, refused := range map[string]bool{"901": true, "902": false} {
+		t.Run(team, func(t *testing.T) {
+			ctx := context.Background()
+			r := newTeamRig(t, true, asana.Team{GID: "901", Name: "Sales"}, asana.Team{GID: "902", Name: "Dev"})
+			args := r.args("team", "Dev", "confirm", r.dryRun(t, "team", "Dev").Confirm)
+			made := asana.Project{GID: "77", Name: "引っ越しの下書き", Team: &asana.Ref{GID: team}}
+			if err := r.st.UpsertProjects(ctx, "w1", []asana.Project{made}, "me"); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.st.DeskProjectSent(ctx, r.project, "77", desk.ByTUI, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			if refused {
+				wantError(t, r.cs, "send_to_asana", args, "start again from dry_run")
+				if ops, err := r.st.PendingOps(ctx); err != nil || len(ops) != 0 {
+					t.Fatalf("refused, but queued %+v (%v)", ops, err)
+				}
+				out := r.dryRun(t, "team", "Dev")
+				if !strings.Contains(out.Note, "made before (77)") {
+					t.Fatalf("note %q", out.Note)
+				}
+				args["confirm"] = out.Confirm
+			}
+			var sent SendToAsanaOutput
+			mustCall(t, r.cs, "send_to_asana", args, &sent)
+			if sent.ProjectGID != "77" || len(sent.Moved) != 1 || len(r.made()) != 0 {
+				t.Errorf("send = %+v", sent)
+			}
+		})
+	}
+}
+
 // A project whose earlier create had no answer is found in Asana: nothing is sent to it
 // when it is in another team than the dry run told, until a dry run tells that it is made.
 func TestSendProjectFoundInOtherTeam(t *testing.T) {

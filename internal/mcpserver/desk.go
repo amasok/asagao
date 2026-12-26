@@ -490,7 +490,11 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput, shown *as
 				note += tNoteLinksNotSent.F(s.Lang, p.Links)
 			}
 		}
-		tok, err := s.confirmSend(in, nil, whole.Shown.InTeam(team.GID))
+		told := whole.Shown
+		if sentTo == "" { // (made already: told as that project, whatever its team)
+			told = told.InTeam(team.GID)
+		}
+		tok, err := s.confirmSend(in, nil, told)
 		if err != nil {
 			return nil, SendToAsanaOutput{}, err
 		}
@@ -516,8 +520,8 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput, shown *as
 		IncludeLinks: in.IncludeLinks, Shown: projectShown}, syncer)
 	if err != nil && res.ProjectGID == "" {
 		if errors.Is(err, app.ErrDeskSendChanged) {
-			// Found made in another team, the project is one made already from now on, whose
-			// team is not compared: only a dry run from now on may let the rest go there.
+			// What the earlier dry runs told is no longer so (the project may be found made in
+			// another team): only a dry run from now on may let the rest go there.
 			s.asanaConfirms.forget(in.GID)
 		}
 		return nil, SendToAsanaOutput{}, sendChangedErr(err)
