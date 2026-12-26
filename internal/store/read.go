@@ -888,7 +888,7 @@ func (s *Store) DefaultWorkspace(ctx context.Context) (string, error) {
 	var gid string
 	err := s.db.QueryRowContext(ctx, "SELECT gid FROM workspaces ORDER BY name LIMIT 1").Scan(&gid)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", i18n.Errorf(tNoWorkspaceYet)
+		return "", readmodel.ErrNoWorkspace
 	}
 	return gid, err
 }

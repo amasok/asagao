@@ -332,7 +332,7 @@ func (m *Model) createProject(name string) tea.Cmd {
 		if err != nil {
 			return teamChoiceMsg{name: name, err: err}
 		}
-		return createIn(m.ctx, l, online, name, team)
+		return createIn(m.ctx, l, online, name, team.GID)
 	})
 }
 

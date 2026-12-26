@@ -116,11 +116,12 @@ const requireApprovalName = "ASAGAO_REQUIRE_APPROVAL"
 
 // env is environ as the command gets it (design.md 6 章): narrowed as for the agent of
 // [agent] (childenv.Narrow: no ASANA_, ASAGAO_ or OP_ names, no tokens, keys or passwords,
-// no URL with a password), PWD as it is (the folder is not changed). Narrow drops
+// no URL with a password) and without the agents' own keys too (Issue #453: a command that
+// asks an AI reads its key itself), PWD as it is (the folder is not changed). Narrow drops
 // ASAGAO_REQUIRE_APPROVAL with the rest: when asagao's own environment has it on, "=1" is
 // put back, so that the writes of an asagao run by the command still wait for approval.
 func env(environ []string) []string {
-	out := childenv.Narrow(environ)
+	out := childenv.WithoutAgentKeys(childenv.Narrow(environ))
 	for _, kv := range environ {
 		if k, v, _ := strings.Cut(kv, "="); k == requireApprovalName && approvalOn(v) {
 			return append(out, requireApprovalName+"=1")

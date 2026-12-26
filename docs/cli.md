@@ -212,7 +212,7 @@ $ asagao task field 1209000000000031 PR --append https://github.com/o/r/pull/2 -
 | `project status <プロジェクト>` / `project status post` | ステータス更新を見る / 投稿する |
 | `project create <名前> [--team]` / `project archive <プロジェクト> [--undo]` | プロジェクトを作る / アーカイブ（オンラインのみ） |
 | `project create <名前> --local-only` | ローカルだけのプロジェクトを作る（オフラインでも、ログインしていなくても作れる） |
-| `project send <ローカル> [--team] [--with-comments] [--include-links]` | ローカルのプロジェクトを Asana に新しいプロジェクトとして作り、セクションとタスク（サブタスクも）を上げる（オンラインのみ）。途中で止まったら、もう一度実行すると続きから上げる。`--dry-run` で作るものを確かめられ、設定 `[local] send_warn_words` の言葉があれば知らせる（`--json` は `warn_words`。[言葉を決める](setup.md#上げる前に知らせる言葉を決める任意)）。参照で並べた Asana のタスクは既定では外し、`--include-links` で新しいプロジェクトの同じ名前のセクションにも入れる（キャッシュに無いものは入れずに外す） |
+| `project send <ローカル> [--team] [--with-comments] [--include-links]` | ローカルのプロジェクトを Asana に新しいプロジェクトとして作り、セクションとタスク（サブタスクも）を上げる（オンラインのみ）。途中で止まったら、もう一度実行すると続きから上げる。`--dry-run` で作るものと、作る先のチーム（`--json` は `send.team`）を確かめられ、設定 `[local] send_warn_words` の言葉があれば知らせる（`--json` は `warn_words`。[言葉を決める](setup.md#上げる前に知らせる言葉を決める任意)）。参照で並べた Asana のタスクは既定では外し、`--include-links` で新しいプロジェクトの同じ名前のセクションにも入れる（キャッシュに無いものは入れずに外す） |
 | `project ask <プロジェクト> [質問...] [--chat <id>\|last] [--prompt-only]` | プロジェクトについて、設定 `[agent]` のエージェントに質問し、答えを標準出力に出す（質問と答えは会話として残す）。材料は、プロジェクトの説明、セクションの順に未完了のタスクとそこに置いたローカルのタスク、最近 14 日に完了したタスク（1,000 件まで、キャッシュから。取りにいかない）。プロジェクトは gid か名前（ローカルのプロジェクトも）。同期していないプロジェクトは断る。質問・`--chat`・`--prompt-only`・止め方は `task ask` と同じ。[設定と限界](agents.md#タスクについてエージェントに聞くagent) |
 | `project rm <ローカル> --yes` | ローカルのプロジェクトを中のセクション・タスク・コメントごと削除（Asana のプロジェクトは探さず、変えない）。消したものは `backups/desk-deleted.jsonl` に残り、TUI の「⌂ ローカルの動き」から戻せる。上げている途中のタスクがあると消さない |
 | `project teams` | プロジェクトを作れるチーム |

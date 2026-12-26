@@ -331,7 +331,7 @@ func (s *Server) sendToAsana(ctx context.Context, _ *mcp.CallToolRequest, in Sen
 		MyTasks: in.MyTasks, IncludeSubtasks: in.IncludeSubtasks == nil || *in.IncludeSubtasks,
 		IncludeComments: in.IncludeComments, DryRun: in.DryRun, WithSubtaskFields: in.WithSubtaskFields, Shown: taskShown}, check)
 	if err != nil {
-		return nil, SendToAsanaOutput{}, err
+		return nil, SendToAsanaOutput{}, sendChangedErr(err)
 	}
 	if res.DryRun != nil {
 		tok, err := s.confirmSend(in, res.DryRun.Shown, nil)
@@ -406,6 +406,14 @@ func (s *Server) pushSent(ctx context.Context, out *SendToAsanaOutput, from stri
 	out.Note = strings.Join(note, "; ")
 }
 
+// sendChangedErr is err, a refusal of what a dry run did not tell saying to call it again.
+func sendChangedErr(err error) error {
+	if errors.Is(err, app.ErrDeskSendChanged) {
+		return i18n.Errorf(tErrSendChanged, err)
+	}
+	return err
+}
+
 // sendProject is send_to_asana for a local project: made in Asana right away (online only),
 // its tasks queued and pushed.
 func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput, shown *asanaShown) (*mcp.CallToolResult, SendToAsanaOutput, error) {
@@ -424,6 +432,12 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput, shown *as
 		// what the send would refuse (Issue #296): a task the user must check
 		if err := s.usecases(ctx).Desk(s.Now).CheckAgentSendProject(ctx, in.GID); err != nil {
 			return nil, SendToAsanaOutput{}, err
+		}
+		// the team it is made in, refused here when the send would refuse it (Issue #453)
+		team, sentTo, err := s.usecases(ctx).Desk(s.Now).ProjectSendTeam(ctx, in.GID, in.Team)
+		unsynced := errors.Is(err, readmodel.ErrNoWorkspace)
+		if err != nil && !unsynced {
+			return nil, SendToAsanaOutput{}, fmt.Errorf("team: %w", err)
 		}
 		// The fingerprint is read before what is told: a change made between the two reads
 		// refuses the send (told the newer, sent only as the older), never lets it through.
@@ -447,6 +461,17 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput, shown *as
 			return nil, SendToAsanaOutput{}, err
 		}
 		note := tNoteSendProjectDryRun.In(s.Lang)
+		switch {
+		case sentTo != "":
+			note += tNoteProjectMade.F(s.Lang, sentTo)
+		case unsynced: // (a confirm of no team: one known by then refuses it)
+			note += tNoteProjectTeamUnknown.In(s.Lang)
+		case team.GID != "":
+			p.Team = &team
+			note += tNoteProjectTeam.F(s.Lang, team.Name, team.GID)
+		default:
+			note += tNoteProjectNoTeam.In(s.Lang)
+		}
 		// the Asana tasks listed in it by reference (Issue #313, design.md 8 章)
 		var found int
 		if p.Links, found, err = s.usecases(ctx).Desk(s.Now).ProjectSendLinks(ctx, in.GID); err != nil {
@@ -465,7 +490,7 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput, shown *as
 				note += tNoteLinksNotSent.F(s.Lang, p.Links)
 			}
 		}
-		tok, err := s.confirmSend(in, nil, whole.Shown)
+		tok, err := s.confirmSend(in, nil, whole.Shown.InTeam(team.GID))
 		if err != nil {
 			return nil, SendToAsanaOutput{}, err
 		}
@@ -483,14 +508,19 @@ func (s *Server) sendProject(ctx context.Context, in SendToAsanaInput, shown *as
 	if err != nil {
 		return nil, SendToAsanaOutput{}, i18n.Errorf(tErrSendProjectAsana, err)
 	}
-	team, err := s.query().TeamForNewProject(ctx, in.Team)
+	team, _, err := s.usecases(ctx).Desk(s.Now).ProjectSendTeam(ctx, in.GID, in.Team)
 	if err != nil {
 		return nil, SendToAsanaOutput{}, fmt.Errorf("team: %w", err)
 	}
-	res, err := s.usecases(ctx).Desk(s.Now).SendProject(ctx, app.DeskSendProjectInput{GID: in.GID, Team: team, IncludeComments: in.IncludeComments,
+	res, err := s.usecases(ctx).Desk(s.Now).SendProject(ctx, app.DeskSendProjectInput{GID: in.GID, Team: team.GID, IncludeComments: in.IncludeComments,
 		IncludeLinks: in.IncludeLinks, Shown: projectShown}, syncer)
 	if err != nil && res.ProjectGID == "" {
-		return nil, SendToAsanaOutput{}, err
+		if errors.Is(err, app.ErrDeskSendChanged) {
+			// Found made in another team, the project is one made already from now on, whose
+			// team is not compared: only a dry run from now on may let the rest go there.
+			s.asanaConfirms.forget(in.GID)
+		}
+		return nil, SendToAsanaOutput{}, sendChangedErr(err)
 	}
 	out := SendToAsanaOutput{ProjectGID: res.ProjectGID, Moved: res.Moved, Kept: res.Kept(), Progress: res.Progress, Sent: true,
 		LinksAdded: res.LinksAdded, LinksDropped: res.LinksDropped}

@@ -63,6 +63,7 @@ var (
 	tErrSendAsanaNotLocal   = i18n.New("send_to_asana に渡せるのはローカルだけの (desk:) タスクかプロジェクトです。%q は違います", "send_to_asana needs a local-only (desk:) task or project; %q is not one")
 	tErrSendTaskTeam        = i18n.New("team はローカルだけのプロジェクトを送るときのものです。タスクの送り先は project・parent・my_tasks です", "team is for sending a local-only project; a task goes to project, parent or my_tasks")
 	tErrSendProjectArgs     = i18n.New("project・section・parent・my_tasks はタスクを送るときのものです。ローカルだけのプロジェクトは Asana の新しいプロジェクトとして送ります (チームは team で選びます)", "project, section, parent and my_tasks are for sending a task; a local-only project is sent as a new Asana project (team picks its team)")
+	tErrSendChanged         = i18n.New("dry_run で見せたもの (プロジェクトなら、作る先のチームも) と違います。dry_run からやり直してください: %w", "it is not what the dry run told (for a project, the team it is made in too); start again from dry_run: %w")
 	tErrSendProjectSubtasks = i18n.New("include_subtasks: ローカルだけのプロジェクトは、タスクとサブタスクをすべて連れて送ります", "include_subtasks: a local-only project is sent with all of its tasks and subtasks")
 	tErrSendProjectAsana    = i18n.New("ローカルだけのプロジェクトを送るには Asana が要ります: %w", "sending a local-only project needs Asana: %w")
 	tErrCopyLocalAlready    = i18n.New("copy_to_local に渡せるのは Asana のタスクです。%s はもうローカルだけのものです", "copy_to_local needs an Asana task; %s is local-only already")

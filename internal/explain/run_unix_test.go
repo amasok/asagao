@@ -140,6 +140,10 @@ func TestRunEnvironment(t *testing.T) {
 	t.Setenv("OP_SERVICE_ACCOUNT_TOKEN", "secret-op")
 	t.Setenv("SSH_AUTH_SOCK", "/tmp/agent.sock")
 	t.Setenv("DATABASE_URL", "postgres://u:secret-db@db/x")
+	t.Setenv("PGPASSWORD", "secret-pg")
+	for _, k := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "GEMINI_API_KEY"} {
+		t.Setenv(k, "secret-ai") // (Issue #453: [agent] gets them, this command does not)
+	}
 	t.Setenv("EXPLAIN_TEST_PLAIN", "kept")
 	out := filepath.Join(t.TempDir(), "env")
 	cmd := script(t, "env > "+out)

@@ -64,6 +64,8 @@ var (
 	tSentLinksAdded    = i18n.New("  参照 %d 件も新しいプロジェクトに入れました", "  Put %d references in the new project too")
 	tSentLinksDropped  = i18n.New("  参照 %d 件は Asana に見つからないため、入れずに外しました", "  %d references not found in Asana were taken off without being put in")
 	tPlanCreateProject = i18n.New("Asana にプロジェクト「%s」を作る", "create the project \"%s\" in Asana")
+	tPlanTeamUnknown   = i18n.New("%s（まだ同期していないので、チームは分かりません）", "%s (the team is not known before the first sync)")
+	tPlanInTeam        = i18n.New("%s（チーム: %s、%s）", "%s (team: %s, %s)")
 	tPlanCreateIn      = i18n.New("Asana にタスク「%s」を作る（→ %s）", "create the task \"%s\" in Asana (→ %s)")
 	tProjectRmYes      = i18n.New("ローカルのプロジェクト%sを削除します", "this deletes the local project%s")
 	hProjectRmYes      = i18n.New("よろしければ --yes を付けて実行してください（消したものは TUI の「ローカルの動き」から戻せます）", "add --yes to go ahead (what is deleted can be put back from Local activity in the TUI)")

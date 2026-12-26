@@ -148,8 +148,9 @@ func depPair(d readmodel.DeskDepRow) readmodel.DeskDepRow {
 // moment: Tasks how many top-level tasks go, Comments how many comments they have, Links
 // how many Asana tasks are listed in it by reference (LinksFound: those in the cache), and
 // the words of [local] send_warn_words in it (CommentWarnWords: only in the comments).
+// SentTo is the Asana project an earlier send made ("" none), where what is left goes.
 type DeskProjectSendPreview struct {
-	Name              string
+	Name, SentTo      string
 	Tasks, Comments   int
 	Links, LinksFound int
 	Deps              DeskSendDeps
@@ -172,7 +173,7 @@ func (d *Desk) PreviewProjectSend(ctx context.Context, g string) (DeskProjectSen
 	if err != nil {
 		return out, err
 	}
-	out = DeskProjectSendPreview{Name: plan.Name, Tasks: len(plan.Tasks), Links: len(plan.Links), Shown: showProjectSend(plan)}
+	out = DeskProjectSendPreview{Name: plan.Name, SentTo: plan.SentTo, Tasks: len(plan.Tasks), Links: len(plan.Links), Shown: showProjectSend(plan)}
 	for _, t := range plan.Tasks {
 		out.Comments += len(t.Comments)
 	}
@@ -206,6 +207,15 @@ type DeskProjectSendShown struct {
 	tasks    []shownTask
 	links    []string
 	deps     []readmodel.DeskDepRow
+	team     *string // the gid of the team told (InTeam); nil: not compared
+}
+
+// InTeam is s with the team told to the user, by gid ("" none): the project is made in that
+// one only (Issue #453). For a caller that finds the team again as it sends; one that sends
+// to the very team it showed needs no comparing.
+func (s DeskProjectSendShown) InTeam(gid string) *DeskProjectSendShown {
+	s.team = &gid
+	return &s
 }
 
 // shownTask is a top-level task of a project shown, with its subtasks.
@@ -241,11 +251,12 @@ func printLink(l readmodel.DeskLinkRow) string {
 }
 
 // check is the check of DeskClaimProjectSendShown: the whole project is as it was shown
-// (nil for a send without a confirmation). A project made already by an earlier send
-// (the same call again, or one for the tasks it could not send) has only a part of what
-// was shown left: that is let through while all that is left is as it was shown (Issue
-// #442), so that sending it again is the first send, not a refusal.
-func (s *DeskProjectSendShown) check(comments, links bool) func(readmodel.DeskProjectSendPlan) error {
+// (nil for a send without a confirmation), and is made in the team it was shown with (team
+// is the send's). A project made already by an earlier send (the same call again, or one
+// for the tasks it could not send) has only a part of what was shown left: that is let
+// through while all that is left is as it was shown (Issue #442), so that sending it again
+// is the first send, not a refusal; its team is not asked, for none is made.
+func (s *DeskProjectSendShown) check(team string, comments, links bool) func(readmodel.DeskProjectSendPlan) error {
 	if s == nil {
 		return nil
 	}
@@ -256,7 +267,7 @@ func (s *DeskProjectSendShown) check(comments, links bool) func(readmodel.DeskPr
 		now := showProjectSend(p)
 		same := now.head == s.head && now.sections == s.sections
 		if p.SentTo == "" {
-			same = same && slices.Equal(now.deps, s.deps) && (!links || slices.Equal(now.links, s.links)) &&
+			same = same && (s.team == nil || *s.team == team) && slices.Equal(now.deps, s.deps) && (!links || slices.Equal(now.links, s.links)) &&
 				slices.EqualFunc(now.tasks, s.tasks, sameTask)
 		} else {
 			for _, d := range now.deps {

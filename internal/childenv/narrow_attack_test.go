@@ -34,6 +34,37 @@ func TestAttackDropEnvBoundaries(t *testing.T) {
 	}
 }
 
+// The secrets no suffix tells are dropped by their whole name, and names near them that
+// hold no secret are kept (Issue #453).
+func TestDropEnvSecretNames(t *testing.T) {
+	for _, k := range []string{"PGPASSWORD", "pgpassword", "MYSQL_PWD", "SQLCMDPASSWORD", "SNOWSQL_PWD", "SSHPASS", "BORG_PASSPHRASE",
+		"PULUMI_CONFIG_PASSPHRASE", "RCLONE_CONFIG_PASS", "DOCKER_AUTH_CONFIG", "AZURE_STORAGE_CONNECTION_STRING"} {
+		if !dropEnv(k, "x") {
+			t.Errorf("%q kept", k)
+		}
+	}
+	for _, k := range []string{"PWD", "OLDPWD", "PGPASSFILE", "PGUSER", "PGHOST", "MYSQL_HOST", "SSH_ASKPASS", "BORG_REPO", "RCLONE_CONFIG",
+		"DOCKER_CONFIG", "KUBECONFIG", "AWS_PROFILE"} {
+		if dropEnv(k, "x") {
+			t.Errorf("%q dropped", k)
+		}
+	}
+}
+
+// The agents' own keys, in any case, are what WithoutAgentKeys takes off what Narrow left:
+// for the command of [explain], not for the agent's (Issue #453).
+func TestWithoutAgentKeys(t *testing.T) {
+	keys := []string{"ANTHROPIC_API_KEY=k", "ANTHROPIC_AUTH_TOKEN=k", "CLAUDE_CODE_OAUTH_TOKEN=k", "openai_api_key=k", "GEMINI_API_KEY=k",
+		"CLAUDE_CODE_SKIP_BEDROCK_AUTH=1"}
+	in := append([]string{"PATH=/bin", "GH_TOKEN=g"}, keys...)
+	if got, want := Narrow(in), append([]string{"PATH=/bin"}, keys...); !slices.Equal(got, want) {
+		t.Errorf("Narrow = %q, want %q", got, want)
+	}
+	if got, want := WithoutAgentKeys(Narrow(in)), []string{"PATH=/bin"}; !slices.Equal(got, want) {
+		t.Errorf("WithoutAgentKeys = %q, want %q", got, want)
+	}
+}
+
 // A value with a URL that has a password is dropped, whatever the name (Issue #205).
 func TestAttackDropEnvURLPassword(t *testing.T) {
 	drop := []string{
