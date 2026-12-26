@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/amasok/asagao/internal/childenv"
+	"github.com/amasok/asagao/internal/domain/rich"
 )
 
 // Attachments come from other people (anyone who can comment on a task), so opening one
@@ -31,20 +32,32 @@ func command(name string, args ...string) *exec.Cmd {
 	return cmd
 }
 
-// riskyExts run code, change settings or open other locations when opened.
+// riskyExts run code, change settings or open other locations when opened. In order:
+// programs and Automator / Shortcuts files, scripts, Java, places on other computers (and
+// Safari's and Finder's files that lead there), remote desktops and VPNs, pages a browser
+// opens from file:// with their scripts, installers, disk images and virtual machines,
+// profiles and certificates, plug-ins of the system, extensions of applications that run
+// code, Linux programs and packages, Windows programs (for Wine). Office documents with
+// macros are not here: Office asks before it runs them.
 var riskyExts = map[string]bool{}
 
 func init() {
 	for _, e := range strings.Fields(`
-		app command terminal tool workflow action service shortcut definition
-		sh bash zsh csh tcsh ksh fish py pyc pl rb php js jse jxa scpt scptd applescript osascript lua tcl
+		app command terminal term tool workflow wflow action caction service shortcut definition
+		sh bash zsh csh tcsh ksh fish py pyw pyc pyz pyzw pl rb php js mjs cjs jse jxa scpt scptd applescript osascript lua tcl
 		jar class jnlp
-		webloc inetloc fileloc afploc ftploc atloc mailloc newsloc smbloc vncloc url desktop lnk webarchive alfredworkflow
-		rdp rdg vnc ica tblk
-		pkg mpkg xip dmg iso img sparseimage sparsebundle mobileconfig configprofile
-		bundle plugin prefpane saver kext dylib so qlgenerator mdimporter osax xpc wdgt widget
-		appimage run bin out elf deb rpm snap flatpakref
-		exe msi msp com bat cmd ps1 psm1 vbs vbe wsf wsh hta scr cpl reg inf gadget msc
+		webloc inetloc fileloc afploc ftploc atloc mailloc newsloc smbloc vncloc nslloc url desktop lnk webarchive alfredworkflow
+		webbookmark webhistory download ssdownload savedsearch cannedsearch
+		rdp rdg vnc ica tblk ovpn remmina vv internetconnect networkconnect
+		html htm xhtml xhtm xht shtml jhtml mht mhtml svg svgz xml xsl xslt xbl swf
+		pkg mpkg xip air ipa ipsw apk
+		dmg dmgpart smi iso img udif cdr dvdr toast asif sparseimage sparsebundle backupbundle vhd vhdx ova ovf vbox
+		mobileconfig configprofile provisionprofile mobileprovision
+		cer cert crt der pem p7b p7c p12 pfx pkcs12 keychain keychain-db
+		bundle plugin prefpane sysprefex saver kext dylib so qlgenerator mdimporter osax seplugin appex xpc wdgt widget
+		safariextz crx xpi vsix oxt mcpb dxt alfredpreferences popclipext popclipextz bttpreset kmmacros lbaction vbox-extpack
+		appimage run bin out elf deb rpm snap flatpak flatpakref flatpakrepo ymp
+		exe msi msp msix appx com pif bat cmd ps1 psm1 vbs vbe wsf wsh hta chm scr cpl reg inf gadget msc
 	`) {
 		riskyExts["."+e] = true
 	}
@@ -72,12 +85,24 @@ func OpenExternal(paths ...string) error {
 // files are not opened but shown in Finder (macOS) or their folder is opened (Linux);
 // revealed lists them so the caller can say so.
 func OpenFiles(paths ...string) (revealed []string, err error) {
+	return openUnless(Risky, paths)
+}
+
+// OpenImages opens the images of a task in the OS viewer. A text may name any attachment as
+// its image, so only files with an image's name are opened without the user having chosen
+// them: the others are shown in the file manager, as risky files are.
+func OpenImages(paths ...string) error {
+	_, err := openUnless(func(p string) bool { return !rich.IsImageName(p) || Risky(p) }, paths)
+	return err
+}
+
+func openUnless(reveal func(path string) bool, paths []string) (revealed []string, err error) {
 	var open []string
 	for _, p := range paths {
 		if err := quarantine(p); err != nil {
 			return nil, err
 		}
-		if Risky(p) {
+		if reveal(p) {
 			revealed = append(revealed, p)
 		} else {
 			open = append(open, p)

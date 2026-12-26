@@ -3,8 +3,11 @@ package imageview
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/amasok/asagao/internal/i18n"
 )
 
 // fakeOpen records the commands OpenFiles would start.
@@ -47,6 +50,18 @@ func TestRisky(t *testing.T) {
 			t.Errorf("Risky(%q) = %v, want %v", name, got, want)
 		}
 	}
+	for _, ext := range strings.Fields(`term cdr dvdr toast udif wflow provisionprofile internetconnect networkconnect
+		webbookmark webhistory html htm xhtml svg mht mhtml HTML Svg caction dmgpart asif backupbundle nslloc sysprefex
+		shtml xht xml ovpn flatpak vsix crx cer p12`) {
+		if !Risky(file(t, dir, "x."+ext, 0o600)) {
+			t.Errorf("Risky(x.%s) = false", ext)
+		}
+	}
+	for _, ext := range strings.Fields("png jpg jpeg gif webp heic bmp tiff pdf txt md csv json docx xlsx pptx zip mp4 mov") {
+		if Risky(file(t, dir, "x."+ext, 0o600)) {
+			t.Errorf("Risky(x.%s) = true", ext)
+		}
+	}
 	// macOS opens an executable file without extension in Terminal.
 	if !Risky(file(t, dir, "run-me", 0o755)) {
 		t.Error("an executable file must be risky")
@@ -74,6 +89,29 @@ func TestOpenFilesRevealsRiskyFiles(t *testing.T) {
 	want = []string{"xdg-open " + pdf, "xdg-open " + dir}
 	if strings.Join(*cmds, "|") != strings.Join(want, "|") {
 		t.Errorf("linux: cmds %q, want %q", *cmds, want)
+	}
+}
+
+// A text can name any attachment as its image. One without an image's name is not opened in
+// another application by itself: it is told, and opened when the user asks.
+func TestNotAnImageIsNotOpenedByItself(t *testing.T) {
+	dir := t.TempDir()
+	pdf, heic := file(t, dir, "123-report.pdf", 0o600), file(t, dir, "124-IMG.HEIC", 0o600)
+	external := func(i int) error { t.Errorf("image %d was opened", i); return nil }
+	for _, protocol := range []string{ProtocolITerm, ProtocolKitty} {
+		var out strings.Builder
+		draw(i18n.Ja, &out, []string{pdf}, 0, protocol, Box{Cols: 80, Rows: 24}, external)
+		if !strings.Contains(out.String(), "report.pdf: ") || !strings.Contains(out.String(), "o 外部ビューアで開く") {
+			t.Errorf("%s: %q", protocol, out.String())
+		}
+	}
+
+	cmds := fakeOpen(t, "darwin") // the terminals that show no image
+	if err := Run(i18n.Ja, []string{pdf, heic}, ProtocolOpen); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"open " + heic, "open -R " + pdf}; !slices.Equal(*cmds, want) {
+		t.Errorf("commands %q, want %q", *cmds, want)
 	}
 }
 
