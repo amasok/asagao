@@ -136,7 +136,7 @@ func (s *Store) DeskCommentAfter(ctx context.Context, task, by, last string) (te
 	err = s.deskRead(ctx, func(tx *sql.Tx) error {
 		var newest string
 		switch err := tx.QueryRowContext(ctx, `SELECT gid, text_md FROM desk_comments
-			WHERE task_gid = ? AND created_by = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`, task, by).Scan(&newest, &text); {
+			WHERE task_gid = ? AND created_by = ? ORDER BY rowid DESC LIMIT 1`, task, by).Scan(&newest, &text); {
 		case errors.Is(err, sql.ErrNoRows):
 			return nil
 		case err != nil:
@@ -279,11 +279,12 @@ func (w *deskWrite) editComment(c readmodel.DeskCommentRow, at commentAt, textMD
 }
 
 // deskCommentsMine is how many comments of task (a local-only task or a thread) by wrote,
-// and the last one's gid.
+// and the last one's gid: the one written last (rowid), not the one with the latest time,
+// which is another when the clock was set back.
 func deskCommentsMine(ctx context.Context, q dbQuerier, task, by string) (readmodel.CommentsMine, error) {
 	var m readmodel.CommentsMine
 	err := q.QueryRowContext(ctx, `SELECT count(*), COALESCE((SELECT gid FROM desk_comments
-			WHERE task_gid = ?1 AND created_by = ?2 ORDER BY created_at DESC, rowid DESC LIMIT 1), '')
+			WHERE task_gid = ?1 AND created_by = ?2 ORDER BY rowid DESC LIMIT 1), '')
 		FROM desk_comments WHERE task_gid = ?1 AND created_by = ?2`, task, by).Scan(&m.Count, &m.Last)
 	return m, err
 }

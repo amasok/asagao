@@ -63,7 +63,11 @@ func (r *Runner) Start(gid string) (*Run, error) {
 	}
 
 	cmd := exec.Command(path, Args(r.argv, gid)[1:]...)
-	cmd.Env = env(childenv.Environ())
+	environ := childenv.Environ()
+	if r.approvalRequired() {
+		environ = append(environ, requireApprovalName+"=1")
+	}
+	cmd.Env = env(environ)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = null, null, stderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
@@ -118,8 +122,9 @@ const requireApprovalName = "ASAGAO_REQUIRE_APPROVAL"
 // [agent] (childenv.Narrow: no ASANA_, ASAGAO_ or OP_ names, no tokens, keys or passwords,
 // no URL with a password) and without the agents' own keys too (Issue #453: a command that
 // asks an AI reads its key itself), PWD as it is (the folder is not changed). Narrow drops
-// ASAGAO_REQUIRE_APPROVAL with the rest: when asagao's own environment has it on, "=1" is
-// put back, so that the writes of an asagao run by the command still wait for approval.
+// ASAGAO_REQUIRE_APPROVAL with the rest: when asagao's own environment has it on (or Start
+// added it for --require-approval), "=1" is put back, so that the writes of an asagao run
+// by the command still wait for approval.
 func env(environ []string) []string {
 	out := childenv.WithoutAgentKeys(childenv.Narrow(environ))
 	for _, kv := range environ {

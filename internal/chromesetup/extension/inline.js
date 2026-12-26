@@ -67,8 +67,12 @@
   const MAX_HEIGHT = 640;
   const SIDE_WIDTH = 160; // a sidebar narrower than that has no frame
   const MAX_MARKS = 100; // the tasks of one list that have a mark, at most
-  const MARK_PUTS = 5; // the mark of a row put again that often, the row has none any more
+  // The mark of a task put that often in that long: something takes it away each time, and
+  // the row has none any more. The first is one that does so at once, the second one that
+  // does so every few seconds. Asana drawing a row anew now and then is neither.
+  const MARK_FIGHTS = [{ within: 10_000, puts: 5 }, { within: 600_000, puts: 20 }];
   const MARKS_AGAIN = 10_000; // with no answer about the counts, it is asked again after that long
+  const READY_AGAIN = [1000, 3000, 9000]; // with no answer to "ready", it is asked again after each of these
 
   let show = []; // the places that may have a frame
   let said = false; // the service worker said which, by itself
@@ -87,7 +91,7 @@
   let counts = null; // { key, at, by: number of a task → how much is local on it }, as answered
   let counting = null; // { key }: what is asked for now
   let ids = null; // the observer of the ids: a row used again for another task changes only that
-  const badges = new Map(); // row → { gid, n, span (null once given up), puts }
+  const badges = new Map(); // row → { gid, n, span (null once given up), puts: when it was put }
 
   // page is the address without what names no task (the query and the fragment).
   const page = () => location.origin + location.pathname;
@@ -195,8 +199,16 @@
   async function ask(at) {
     const mine = { page: pageOf(at), state: "pending" };
     asked.set(at, mine);
-    const got = await send({ type: "ready", at });
-    if (dead || asked.get(at) !== mine) return;
+    let got;
+    for (const wait of [...READY_AGAIN, null]) {
+      got = await send({ type: "ready", at });
+      if (dead || asked.get(at) !== mine) return;
+      // (an answer, also "no", is not asked for again: the service worker tried by itself)
+      if ((got ?? null) !== null || wait === null) break;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      if (dead || asked.get(at) !== mine) return;
+      if (mine.page !== pageOf(at)) break; // (another page: look asks about that one)
+    }
     if (got?.put === true) mine.state = "yes";
     else none(at, mine);
     clearTimeout(timer);
@@ -358,6 +370,10 @@
     return span;
   }
 
+  // fighting tells whether a mark put at these times is one that is taken away each time.
+  // (a time after now is from before the clock was set back, and does not count)
+  const fighting = (puts, now) => MARK_FIGHTS.some((f) => puts.filter((t) => t <= now && now - t < f.within).length >= f.puts);
+
   // mark has each row of the list that is seen carry the mark of its own task, and no other:
   // Asana uses a row again for another task as the list is scrolled.
   function mark(anew) {
@@ -369,9 +385,18 @@
     const old = !counts || Math.abs(Date.now() - counts.at) >= ASK_AGAIN;
     if (key === null) counting = null;
     else if (rows.length > 0 && old && counting?.key !== key && document.visibilityState === "visible") count(key);
-    const seen = new Set();
+    // The rows that went since the last look. One made anew for the same task at the same
+    // time goes on with the count of its puts: it may be made anew because of the mark.
+    const now = Date.now();
+    const there = new Set(rows.map(([row]) => row));
+    const went = new Map();
+    for (const [row, held] of badges) {
+      if (there.has(row)) continue;
+      held.span?.remove();
+      badges.delete(row);
+      went.set(held.gid, held);
+    }
     for (const [row, { gid, after }] of rows) {
-      seen.add(row);
       const n = counts?.by.get(gid);
       let held = badges.get(row);
       if (held && (held.gid !== gid || held.n !== n)) {
@@ -383,13 +408,10 @@
       if (held && (held.span === null || (held.span.isConnected && held.span.previousElementSibling === after))) continue;
       // (taken away, or not after the name any more; one that is taken away each time is given up)
       held?.span.remove();
-      const puts = (held?.puts ?? 0) + 1;
-      badges.set(row, { gid, n, puts, span: puts > MARK_PUTS ? null : badge(after, n) });
-    }
-    for (const [row, held] of badges) {
-      if (seen.has(row)) continue;
-      held.span?.remove();
-      badges.delete(row);
+      const before = held ?? went.get(gid);
+      const puts = (before?.puts ?? []).slice(-MARK_FIGHTS.at(-1).puts);
+      const over = before?.span === null || fighting(puts, now);
+      badges.set(row, { gid, n, puts: over ? puts : [...puts, now], span: over ? null : badge(after, n) });
     }
   }
 

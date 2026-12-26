@@ -116,7 +116,11 @@ test("an answer of another kind, or a broken one, is never yes, and the content 
       assert.deepEqual(await w.send({ type: "ready", at }, script()), { put: false }, `${at} ${JSON.stringify(data)?.slice(0, 80)}`);
     }
     const failing = worker({ give: () => Promise.reject(Object.assign(new Error("/Users/x secret"), { code: "busy" })) });
-    assert.deepEqual(await failing.send({ type: "ready", at }, script()), { put: false }, at);
+    let got;
+    failing.chrome.runtime.onMessage.fire({ type: "ready", at }, script(), (a) => (got = a));
+    await after(14_000); // (it is read again a few times first)
+    await calm();
+    assert.deepEqual(got, { put: false }, at);
   }
 });
 

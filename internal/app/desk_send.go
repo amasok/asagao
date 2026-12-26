@@ -754,15 +754,8 @@ func (d *Desk) SendProject(ctx context.Context, in DeskSendProjectInput, api Des
 			return out, fmt.Errorf("%w (%v)", ErrDeskProjectPending, err)
 		}
 		if p != nil {
-			// An earlier send made it, maybe in another team than this one tells (Issue
-			// #453): it is kept as the project's, but nothing goes there until that is told.
-			// (The references stay: whether they go too is the next send's to say.)
-			other := p.Team != nil && p.Team.GID != in.Team
-			if err := st.DeskProjectSentWith(ctx, in.GID, p.GID, in.IncludeLinks || other, d.By, d.Clock()); err != nil {
+			if err := d.takeFoundProject(ctx, st, in, p); err != nil {
 				return out, err
-			}
-			if other {
-				return out, i18n.Errorf(tDeskPrjOtherTeam, p.GID, termsafe.String(p.Team.Name), ErrDeskSendChanged)
 			}
 			real = p.GID
 			break
@@ -957,13 +950,45 @@ func ProjectNotMadeBefore(ctx context.Context) bool {
 	return v
 }
 
+// inTeamTold reports whether an Asana project of team got is in the team a send told
+// (gids). got is "" when Asana did not say, or for a project without a team: that is the
+// team told only when none was told (a workspace without teams).
+func inTeamTold(got, told string) bool { return got == told }
+
+// takeFoundProject records p, found in Asana after a creation of local project in.GID whose
+// answer was lost, as what it was made as. It may be in another team than in tells (Issue
+// #453, #458): it is kept as the project's, but nothing goes there until that is told
+// (ErrDeskSendChanged). The references stay then: whether they go too is the next send's
+// to say.
+func (d *Desk) takeFoundProject(ctx context.Context, st DeskSendStore, in DeskSendProjectInput, p *model.Project) error {
+	var team model.Ref
+	if p.Team != nil {
+		team = *p.Team
+	}
+	same := inTeamTold(team.GID, in.Team)
+	if err := st.DeskProjectSentWith(ctx, in.GID, p.GID, in.IncludeLinks || !same, d.By, d.Clock()); err != nil {
+		return err
+	}
+	switch {
+	case same:
+		return nil
+	case team.GID == "":
+		return i18n.Errorf(tDeskPrjNoTeamSaid, p.GID, ErrDeskSendChanged)
+	}
+	return i18n.Errorf(tDeskPrjOtherTeam, p.GID, termsafe.String(team.Name), ErrDeskSendChanged)
+}
+
 // createProject creates local project g in Asana, claimed at since: when the answer is
-// lost it is looked for (since since); not found, the claim stays, to look again later.
+// lost it is looked for (since since; takeFoundProject); not found, the claim stays, to
+// look again later.
 func (d *Desk) createProject(ctx context.Context, st DeskSendStore, api DeskProjectAPI, in DeskSendProjectInput, name string, since time.Time) (string, error) {
 	p, unknown, err := api.CreateProjectUnchecked(ctx, name, in.Team)
 	if err != nil && unknown {
 		if found, ferr := api.FindProjectMadeSince(ctx, name, since); ferr == nil && found != nil {
-			p, err = found, nil
+			if err := d.takeFoundProject(ctx, st, in, found); err != nil {
+				return "", err
+			}
+			return found.GID, nil
 		}
 	}
 	if err != nil {

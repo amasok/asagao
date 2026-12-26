@@ -151,7 +151,8 @@ func removeStaleDryRuns(now time.Time) {
 type plannedChange struct {
 	// Kind is the outbox kind (update_task, create_task, ...), or for a change made on
 	// Asana directly create_project, archive_project, unarchive_project, add_member,
-	// remove_member; for an outbox entry resolved: keep_local, keep_remote, retry, discard.
+	// remove_member, send_project (the rest of a local project, to the Asana project made
+	// before: payload project_gid); for an outbox entry resolved: keep_local, keep_remote, retry, discard.
 	//
 	// A change to the local-only (desk:) data, which goes to no outbox, is desk_ and what
 	// the desk's activity records (desk_create_task, desk_complete_task, ...), with
