@@ -41,7 +41,7 @@
 - **THEN** TUI の `o` の窓の `p` の行は選べず、理由が出る。`asagao explain` も動かさずに理由を出す
 
 ### Requirement: 説明のコマンドに端末と秘密を渡さない
-説明のコマンドは、新しいセッション (制御端末なし) で、標準入力を空に、標準出力を捨てて動かさなければならない (MUST)。環境変数は、`[agent]` のコマンドと同じ決まりで絞り、さらに `[agent]` には渡すエージェント自身の鍵と設定も落とす: 名前が `ASANA_`・`ASAGAO_`・`OP_` で始まるもの、トークン・鍵・パスワードの名前のもの、`SSH_AUTH_SOCK`、`PGPASSWORD` など名前の決まった秘密、値にパスワード付きの URL があるもの、AI のエージェントの鍵 (`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CODE_OAUTH_TOKEN`・`OPENAI_API_KEY`・`GEMINI_API_KEY`・`AWS_BEARER_TOKEN_BEDROCK`・`ANTHROPIC_CUSTOM_HEADERS`) と `CLAUDE_CODE_SKIP_*_AUTH` を渡してはならない (MUST NOT)。鍵が要るコマンドは、自分で読む。
+説明のコマンドは、新しいセッション (制御端末なし) で、標準入力を空に、標準出力を捨てて動かさなければならない (MUST)。環境変数は、`[agent]` のコマンドと同じ決まりで絞り、さらに `[agent]` には渡すエージェント自身の鍵と設定も落とす: 名前が `ASANA_`・`ASAGAO_`・`OP_` で始まるもの、トークン・鍵・パスワードの名前のもの、`SSH_AUTH_SOCK`、`PGPASSWORD` など名前の決まった秘密、値にパスワード付きの URL があるもの、エージェント自身の鍵と設定 (ask-agent の「エージェント自身の鍵と設定は渡す」に並ぶもの全部。`ANTHROPIC_API_KEY`・`AWS_BEARER_TOKEN_BEDROCK` など) を渡してはならない (MUST NOT)。鍵が要るコマンドは、自分で読む。
 根拠: Issue #445 (explain-command design.md 4・6 章)、Issue #453
 
 #### Scenario: トークンを環境変数で持っている
