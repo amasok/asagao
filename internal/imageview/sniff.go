@@ -74,14 +74,11 @@ func javaArchive(head []byte) bool {
 	if len(head) < header {
 		return false
 	}
-	name, extra := int(binary.LittleEndian.Uint16(head[26:])), binary.LittleEndian.Uint16(head[28:])
 	if bytes.HasPrefix(head[header:], []byte("META-INF/")) {
 		return true
 	}
-	if extra == 0 {
-		return false
-	}
-	at := header + name
+	// (file(1) looks after the name even when the extra field is empty.)
+	at := header + int(binary.LittleEndian.Uint16(head[26:]))
 	return at+2 > len(head) || bytes.HasPrefix(head[at:], []byte("\xfe\xca")) // (a name past what was read: not known)
 }
 

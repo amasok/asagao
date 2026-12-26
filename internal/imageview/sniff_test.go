@@ -49,6 +49,7 @@ func TestRiskyContentOnLinux(t *testing.T) {
 		"exe":              "MZ\x90\x00",
 		"jar":              "PK\x03\x04" + strings.Repeat("\x00", 26) + "META-INF/MANIFEST.MF",
 		"jar-extra":        "PK\x03\x04" + strings.Repeat("\x00", 22) + "\x05\x00\x04\x00a.txt\xfe\xca\x00\x00",
+		"jar-no-extra":     "PK\x03\x04" + strings.Repeat("\x00", 22) + "\x05\x00\x00\x00a.txt\xfe\xca\x00\x00",
 		"jar-far":          "PK\x03\x04" + strings.Repeat("\x00", 22) + "\xff\xff\x04\x00" + strings.Repeat("a", 9000),
 		"bm":               "BM <html><script>alert(1)</script>",
 		"lp":               strings.Repeat("a", 34) + "LP <html><script>x</script>",
