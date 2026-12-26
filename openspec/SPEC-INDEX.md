@@ -11,7 +11,7 @@
 | [ask-agent](specs/ask-agent/spec.md) | TUI・CLI・MCP から、タスク・木・プロジェクト (TUI では印を付けた 20 件までのタスクも) の中身と質問を 1 つの文章にまとめて、設定 `[a… | 18 |
 | [audit-log](specs/audit-log/spec.md) | Records the writes that the TUI, the CLI and the MCP server make to Asana and Gi… | 8 |
 | [auth-token](specs/auth-token/spec.md) | Asana にログインし、トークンを保存して使う振る舞いの基準。OAuth (PKCE) と Personal Access Token (PAT)、トークンの… | 14 |
-| [chrome-extension](specs/chrome-extension/spec.md) | Asana を開いている Chrome の横のサイドパネルに、この PC にだけあるもの (ローカルのサブタスク・会話、結び付けた PR) と、利用者を待ってい… | 20 |
+| [chrome-extension](specs/chrome-extension/spec.md) | Asana を開いている Chrome の横のサイドパネルに、この PC にだけあるもの (ローカルのサブタスク・会話、結び付けた PR) と、利用者を待ってい… | 21 |
 | [docs-and-help](specs/docs-and-help/spec.md) | How asagao's help and documents are written and kept true: the CLI help, the fir… | 3 |
 | [explain-command](specs/explain-command/spec.md) | 利用者が `config.toml` の `[explain] command` に置いた自分のコマンドで、タスクの説明 (自分で作ったページなど) を開く領域… | 7 |
 | [git-link](specs/git-link/spec.md) | コミットメッセージに書いたタスクの参照 (`#<gid>`、`asana#<gid か custom ID>`) を読み、そのタスクにコミットを記録するコメント… | 8 |
@@ -195,7 +195,8 @@ Asana を開いている Chrome の横のサイドパネルに、この PC に�
 - Asana のページの決まった場所にだけ枠を置く
 - 枠に出すものはタブの URL だけで決める
 - ページの中の欄は控えめに出し、続きはパネルに任せる
-- ローカルのコメントをその場で足す
+- ローカルのコメントをパネルから足す
+- ページの中の枠からは書かせずパネルを開く
 - 一覧の印は設定で選んだときだけ出す
 
 詳細: [specs/chrome-extension/spec.md](specs/chrome-extension/spec.md)

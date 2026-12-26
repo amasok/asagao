@@ -85,7 +85,7 @@ export function localize(document, chrome) {
 // inlineSide) have only panel(to), which opens the panel at to: { kind: "page" }, { kind:
 // "desk", gid } or { kind: "local", gid } (a local project, or none), and fold.
 // Where a comment can be written (compose), the views leave a slot (data-slot) for the box to
-// write in, which is made once (composer) and put there by who shows them (compose.js).
+// write in, which is made once (composer) and put there by the panel (compose.js).
 export function makeViews(document, { t, lang, act }) {
   const dot = lang === "ja" ? " ・ " : " · ";
 
@@ -497,7 +497,7 @@ export function makeViews(document, { t, lang, act }) {
   const slot = () => el("div", { data: { slot: "" } });
 
   // composer is the box to write a local comment in, closed: its elements, for makeComposer
-  // (compose.js) to bring to life. The block that is to be seen whole before it sends is box.
+  // (compose.js) to bring to life.
   function composer() {
     const open = el("button", { type: "button", className: "little", textContent: `＋ ${t("composeOpen")}` });
     const target = el("p", { className: "small", dir: "auto" });
@@ -506,23 +506,22 @@ export function makeViews(document, { t, lang, act }) {
     const cancel = el("button", { type: "button", className: "little", textContent: t("composeCancel") });
     const count = el("span", { className: "small", hidden: true });
     const note = el("p", { className: "small note", hidden: true, attrs: { role: "status" } });
-    const panel = act.panel ? toPanel(t("composeInPanel")) : null;
-    if (panel) panel.hidden = true;
     const box = el("div", { className: "box", hidden: true }, target, text, el("div", { className: "line" }, put, cancel, count, el("span", { className: "grow" }), small(t("composeNotSent"))));
-    const node = el("div", { className: "compose", hidden: true }, open, box, note, panel);
-    return { node, open, box, target, text, put, cancel, count, note, panel };
+    const node = el("div", { className: "compose", hidden: true }, open, box, note);
+    return { node, open, box, target, text, put, cancel, count, note };
   }
 
   // inline is what the frame in the detail of a task shows of d: the subtasks not done
   // first, the last of the conversation with the oldest first, and how much more the panel
-  // has. With compose, a slot for the box to write in comes below the conversation. Nothing
-  // when there is nothing local, but one line with the slot when empty is set.
-  function inline(d, { compose = false, empty = false } = {}) {
-    const can = compose && canCompose(d);
+  // has. Below the conversation is the button that opens the panel to write. Nothing when
+  // there is nothing local, but one line with that button when empty is set.
+  function inline(d, { empty = false } = {}) {
+    const can = canCompose(d);
+    const write = can ? button(t("composeInPanel"), (event) => act.write(event), "little") : null;
     const label = { className: "inline", attrs: { "aria-label": t("inlineLabel") } };
     if (!(d.subtasksTotal > 0 || d.commentsTotal > 0 || d.pullsTotal > 0)) {
       if (!can || !empty) return [];
-      return [el("section", { ...label, className: "inline bare" }, el("div", { className: "head" }, icon("local"), h2(t("local")), el("span", { className: "muted", textContent: t("inlineNothing") })), slot())];
+      return [el("section", { ...label, className: "inline bare" }, el("div", { className: "head" }, icon("local"), h2(t("local")), el("span", { className: "muted", textContent: t("inlineNothing") })), write)];
     }
     const subtasks = [...d.subtasks.filter((s) => !s.completed), ...d.subtasks.filter((s) => s.completed)].slice(0, INLINE.subtasks);
     const comments = d.comments.slice(-INLINE.comments);
@@ -536,7 +535,7 @@ export function makeViews(document, { t, lang, act }) {
         subtasks.length > 0 ? rows(subtasks.map(inlineSubtask)) : null,
         comments.length > 0 ? el("ul", { className: "talk" }, ...comments.map((c, i) => inlineComment(c, d.awaiting && i === comments.length - 1))) : null,
         d.awaiting && !can ? p(t("replyInTUI"), "small more") : null,
-        can ? slot() : null,
+        write,
         rest > 0 ? line(t("inlineRest", rest)) : null,
         d.pullsTotal > 0 ? line(t("inlinePulls", d.pullsTotal)) : null,
       ),

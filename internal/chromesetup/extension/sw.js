@@ -21,9 +21,8 @@ chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" }).catch((
 
 const lang = () => language(chrome.i18n.getUILanguage());
 
-// What is shown inside Asana's pages. A comment written there may be the reply that was
-// awaited: it is counted anew at once.
-serve(chrome, (cmd, args) => once(chrome, { lang: lang() }, cmd, args), () => look());
+// What is shown inside Asana's pages.
+serve(chrome, (cmd, args) => once(chrome, { lang: lang() }, cmd, args));
 
 // The icon opens the panel.
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });

@@ -1,6 +1,6 @@
 // Writing a local comment on the Asana task in front (add_comment; design-write.md): the
-// text as the host takes it, the drafts, the sending, and what the box to write in does. The
-// frame inside Asana's page and the panel share it. Nothing here goes to Asana.
+// text as the host takes it, the drafts, the sending, and what the box to write in does. Only
+// the panel has the box, not the frame inside Asana's page. Nothing here goes to Asana.
 
 import { readHidden } from "./hidden.js";
 import { checkMine } from "./lib.js";
@@ -10,9 +10,7 @@ export const NEAR = 1800; // above that many, how many are left is said
 export const SAVE_AFTER = 300; // a draft is kept that long after the last key
 export const KEPT = 5; // drafts, the newest
 export const OLD = 3_600_000; // a draft older than that is gone
-export const VISIBLE_FOR = 500; // the box is to be seen whole that long before it sends
 export const SAVED_WITHIN = 1000; // a draft is read once those being kept are, or after that long
-export const WHY_AFTER = 1000; // why it cannot send yet is said that long after it was opened (the frame grows first)
 
 const DRAFT = "draft:"; // and the gid of the task, in storage.session
 const KEEP_CHARS = 4 * MAX; // of a draft: more than can be sent is not kept
@@ -159,7 +157,7 @@ export async function place(ask, args) {
 // goes with what the conversation is then. But the mine of one sent before and not known to
 // be written stays until the host compared it (COMPARED): an answer from before it looked
 // (the page went on, no store) tells nothing of that one. What was written on meanwhile
-// (in another frame, or the panel) is not touched: the draft is read again when it ends, and
+// (in the panel of another window) is not touched: the draft is read again when it ends, and
 // of another text only its mine is seen to. Two of the same task at a time are one.
 export function sender(chrome, ask, now = Date.now) {
   const kept = drafts(chrome, now);
@@ -224,12 +222,10 @@ const ERRORS = { limit: "composeLimit", full: "composeFull", comment_changed: "c
 // makeComposer is the box to write in: ui is its elements (views.composer). It is made once
 // and shown for one task at a time: show({ gid, name, mine }), or show(null) for none.
 //   send({ gid, text, mine })  writes it: what sender's send gives
-//   guard(block, changed)      watches whether the block is seen: { ok(), why() }, why being
-//                              "outside", "covered" or null. Without it, it is taken as seen
 //   changed()                  is called when the conversation is to be read again
 // One function sends, for the button and for the keys: only for something the user did
-// (isTrusted), not while a character is being composed, and only while the block is seen.
-export function makeComposer(ui, { t, kept, send, guard = null, changed = () => {}, mac = false }) {
+// (isTrusted), and not while a character is being composed.
+export function makeComposer(ui, { t, kept, send, changed = () => {}, mac = false }) {
   let task = null;
   let opened = false;
   let sending = false;
@@ -237,10 +233,8 @@ export function makeComposer(ui, { t, kept, send, guard = null, changed = () => 
   let error = null; // the key of what is said
   let epoch = 0; // of the task shown: what began for another is dropped
   let timer;
-  let quiet; // the timer of the time after opening in which why it is not seen is not said
   let saving = Promise.resolve();
   const unsaved = new Map(); // gid → { text }: what is being kept as its draft, "" for none
-  const watch = guard ? guard(ui.box, render) : null;
   const label = `${t("composePut")} ${mac ? "⌘⏎" : "Ctrl+⏎"}`;
 
   function render() {
@@ -253,17 +247,15 @@ export function makeComposer(ui, { t, kept, send, guard = null, changed = () => 
     if (ui.target.textContent !== name) ui.target.textContent = name;
     const text = clean(ui.text.value);
     const n = length(text);
-    const why = opened && watch && quiet === undefined ? watch.why() : null;
     ui.count.hidden = n <= NEAR;
     ui.count.textContent = n > MAX ? t("composeOver", n - MAX) : t("composeLeft", MAX - n);
-    ui.put.disabled = sending || text.trim() === "" || n > MAX || Boolean(watch && !watch.ok());
+    ui.put.disabled = sending || text.trim() === "" || n > MAX;
     ui.put.textContent = sending ? t("composePutting") : label;
     ui.text.readOnly = sending;
     ui.cancel.disabled = sending;
-    const said = why === "outside" ? t("composeOutside") : why === "covered" ? t("composeCovered") : error ? t(error) : "";
+    const said = error ? t(error) : "";
     if (ui.note.textContent !== said) ui.note.textContent = said;
     ui.note.hidden = said === "";
-    if (ui.panel) ui.panel.hidden = !(opened && (why || error === "composeFailed" || error === "composeUnsure"));
   }
 
   // keep has text be the draft of task gid ("": none), after what was to be kept before.
@@ -295,16 +287,19 @@ export function makeComposer(ui, { t, kept, send, guard = null, changed = () => 
     keep(gid, text.trim() === "" ? "" : text);
   }
 
-  // open shows the box; why it cannot send is said only when that lasts.
+  // open shows the box.
   function open() {
     opened = true;
     error = null;
-    clearTimeout(quiet);
-    quiet = setTimeout(() => {
-      quiet = undefined;
-      render();
-    }, WHY_AFTER);
     render();
+  }
+
+  // write opens the box, unless it is open, and puts the cursor in it.
+  function write() {
+    if (!task) return;
+    if (!opened) open();
+    ui.text.focus();
+    ui.box.scrollIntoView?.({ block: "nearest" }); // (with the buttons below the text)
   }
 
   // restore brings back the draft of the task shown: as it is once what was written here
@@ -324,7 +319,6 @@ export function makeComposer(ui, { t, kept, send, guard = null, changed = () => 
     if (event?.isTrusted !== true || event.isComposing || composing || sending || !task || !opened) return;
     const text = clean(ui.text.value);
     if (!sendable(text)) return;
-    if (watch && !watch.ok()) return render();
     const mine = epoch;
     const { gid } = task;
     sending = true;
@@ -355,9 +349,7 @@ export function makeComposer(ui, { t, kept, send, guard = null, changed = () => 
   }
 
   ui.open.addEventListener("click", (event) => {
-    if (event?.isTrusted !== true || !task) return;
-    open();
-    ui.text.focus();
+    if (event?.isTrusted === true) write();
   });
   ui.put.addEventListener("click", submit);
   ui.cancel.addEventListener("click", () => {
@@ -371,7 +363,7 @@ export function makeComposer(ui, { t, kept, send, guard = null, changed = () => 
     keep(gid, "");
     render();
   });
-  // Written from another place (the frame that came back, the panel) with the same text:
+  // Written from another place (the panel of another window) with the same text:
   // what is here is that comment, and pressed again it would be a second.
   kept.heard?.((gid, text) => {
     if (!task || task.gid !== gid || sending || clean(ui.text.value) !== text) return;
@@ -408,6 +400,13 @@ export function makeComposer(ui, { t, kept, send, guard = null, changed = () => 
 
   return {
     node: ui.node,
+    // write opens it for the task shown, as the press of its own button does: what is
+    // written, or comes back as the draft, is not touched.
+    write,
+    // shown is whether it is of a task now.
+    get shown() {
+      return task !== null;
+    },
     // show has the box be of task next, or of none. Of the same task, only what it is sent
     // with (and the name) changes: what is written is not touched.
     show(next) {

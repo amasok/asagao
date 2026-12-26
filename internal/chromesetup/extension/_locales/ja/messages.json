@@ -689,12 +689,6 @@
   "composeFailed": {
     "message": "置けませんでした"
   },
-  "composeOutside": {
-    "message": "入力欄とボタンが全部見えるように、スクロールしてください"
-  },
-  "composeCovered": {
-    "message": "枠の上に何か重なっています。パネルで書けます"
-  },
   "composeInPanel": {
     "message": "パネルで書く"
   },
@@ -702,7 +696,7 @@
     "message": "ローカルのものが無いときも 1 行出す"
   },
   "optionsInlineEmptyText": {
-    "message": "まだ何も無いタスクにも「ローカルに書く」を出します。切ると、ローカルのものがあるタスクにだけ出ます"
+    "message": "まだ何も無いタスクにも「パネルで書く」を出します。切ると、ローカルのものがあるタスクにだけ出ます"
   },
   "inlineMarkTitle": {
     "message": "ローカルのもの $N$ 件",

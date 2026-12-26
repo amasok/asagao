@@ -151,6 +151,7 @@ export function start(document, chrome) {
   let over; // what was opened over it, the last in front: { kind: "desk", gid } or { kind: "answer", id, end }, with top, how far what is below was scrolled
   let chosen; // the gid of the local project whose tasks are listed, undefined for the first
   let unfolded; // the answers read before are listed
+  let wanted; // the user pressed "write" in the frame inside a page: { url (of the page), at }, until the box is shown
   let moved; // the user went to another screen, which is not drawn yet: { top }
 
   let target; // the address of the page in front, null when it is none of Asana's, undefined before it is known
@@ -193,7 +194,7 @@ export function start(document, chrome) {
     clearTimeout(slow);
     clearTimeout(lackTimer);
     ticking = connecting = oldWorker = false;
-    hello = helloConn = trouble = lastError = answer = turn = marking = moved = front = inside = lack = null;
+    hello = helloConn = trouble = lastError = answer = turn = marking = moved = wanted = front = inside = lack = null;
     target = shownFor = rev = polled = chosen = revTold = undefined;
     tab = "page";
     over = [];
@@ -470,6 +471,7 @@ export function start(document, chrome) {
   // enter shows the screen in front now, which the user went to; top is how far down.
   function enter(top = 0) {
     moved = { top };
+    wanted = null;
     marking = lastError = null; // (they were of the screen before)
     loads++; // (what was being read is not waited for)
     clearTimeout(slow);
@@ -560,6 +562,7 @@ export function start(document, chrome) {
     const next = pageURL(seen?.pendingUrl || seen?.url);
     if (next === target) return;
     target = next;
+    if (wanted?.url !== next) wanted = null; // (it was for the page before)
     if (tab !== "page") return; // (it is read when the user goes there)
     if (over.length > 0) {
       over = [];
@@ -617,9 +620,23 @@ export function start(document, chrome) {
       }
       go("page");
       if (goto.kind === "desk") openLocal(goto.gid);
+      if (goto.kind === "write") await toWrite(goto.at);
     } catch {
       // (it stays where it is)
     }
+  }
+
+  // toWrite has the box to write in opened for the task of the page in front, as soon as it
+  // is shown (draw). Which task that is, only the address of the tab tells: when the tab
+  // goes on before, or the user goes elsewhere in the panel, no box is opened.
+  async function toWrite(at) {
+    const run = epoch;
+    const [seen] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const url = pageURL(seen?.pendingUrl || seen?.url);
+    if (run !== epoch || url === null || tab !== "page" || over.length > 0) return;
+    wanted = { url, at };
+    draw();
+    look();
   }
 
   // seeInside reads where the content script of the page in front could put a frame.
@@ -814,6 +831,12 @@ export function start(document, chrome) {
       main.scrollTop = moved.top;
       main.focus({ preventScroll: true }); // (what was pressed is gone)
       moved = null;
+    }
+    if (wanted && Math.abs(Date.now() - wanted.at) > GOTO_FRESH) wanted = null;
+    if (wanted && wanted.url === target && composer.shown) {
+      wanted = null;
+      document.defaultView?.focus?.(); // (the panel was open: the keys still go to the page)
+      composer.write();
     }
     const guide = GUIDES.includes(state);
     tabs.hidden = guide;

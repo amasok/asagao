@@ -151,6 +151,47 @@ func TestContentScriptStaysApart(t *testing.T) {
 	}
 }
 
+// Nothing can be written from the frame inside Asana's page (ADR 0015, 6): what may be laid
+// over it cannot be told there. Neither the frame nor what the service worker answers to it
+// has the box to write in, or the command that writes.
+func TestFrameCannotWrite(t *testing.T) {
+	writes := regexp.MustCompile(`compose\.js|composer|add_comment|sendable`)
+	for _, name := range []string{"inline.js", "inline-page.js", "inline-worker.js", "inline.html", "inline.css"} {
+		b, err := fs.ReadFile(Extension(), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// (a comment may say where it is written instead)
+		code := regexp.MustCompile(`(?m)^\s*//.*$`).ReplaceAllString(string(b), "")
+		if m := writes.FindString(code); m != "" {
+			t.Errorf("%s has %q", name, m)
+		}
+	}
+}
+
+// The space beside each frame's box: none in the detail of a task, where Asana has it
+// already (also for the one line of a task with nothing local), and its own at the others.
+func TestFrameMargins(t *testing.T) {
+	b, err := fs.ReadFile(Extension(), "inline.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for selector, want := range map[string]string{".inline": "8px 0", ".inline.strip": "8px 24px", ".inline.side": "10px 8px 4px", ".inline.bare": ""} {
+		rule := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(selector) + ` \{([^}]*)\}`).FindStringSubmatch(string(b))
+		if rule == nil {
+			t.Errorf("no rule of %s", selector)
+			continue
+		}
+		got := ""
+		if m := regexp.MustCompile(`\bmargin: ([^;]*);`).FindStringSubmatch(rule[1]); m != nil {
+			got = m[1]
+		}
+		if got != want {
+			t.Errorf("%s has the margin %q, want %q", selector, got, want)
+		}
+	}
+}
+
 // The files install writes: all of the repository's, with _locales; and a name of the
 // extension that is nobody's in formerFiles.
 func TestBundle(t *testing.T) {

@@ -1,14 +1,13 @@
 // Writing a local comment from the panel, and what the service worker does about what is
-// written (Issue #436, design-write.md 1, 4 and 5): the same box as in the frame, sent to an
-// asagao of its own; the drafts go when the user hides; a comment written in a frame is
-// counted at once.
+// written (Issue #436, design-write.md 1, 4 and 5): it is sent to an asagao of its own, and
+// the drafts go when the user hides.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 
 import { SAVE_AFTER } from "../extension/compose.js";
 import { TIMEOUT } from "../extension/host.js";
 import { start } from "../extension/panel.js";
-import { ID, OWN, fakeBrowser, fakeTalk, fakeWorker, panelDocument, realTexts, sample, settled } from "./fakes.mjs";
+import { fakeBrowser, fakeTalk, fakeWorker, panelDocument, realTexts, sample, settled } from "./fakes.mjs";
 
 const GID = "1200000000000001";
 const TASK = `https://app.asana.com/0/0/${GID}/f`;
@@ -257,14 +256,4 @@ test("the service worker: hidden, the drafts go, and nothing else of the session
   await w.browser.local.set({ hidden: true });
   for (let i = 0; i < 30; i++) await settled();
   assert.deepEqual(Object.keys(w.browser.session.data).sort(), ["placed:7", "rev"]);
-});
-
-test("the service worker: a comment written in a frame is counted at once", async () => {
-  const w = await worker();
-  const frame = { id: ID, frameId: 5, origin: OWN.origin, url: `${OWN.origin}/inline.html#task`, tab: w.chrome.tab };
-  const got = await new Promise((resolve) => w.chrome.runtime.onMessage.fire({ type: "add", gid: GID, text: "はい", mine: { count: 0, last: "" } }, frame, resolve));
-  for (let i = 0; i < 30; i++) await settled();
-  assert.deepEqual(got, { ok: true });
-  assert.deepEqual(w.asked, ["add_comment", "poll"]);
-  assert.equal(w.icon.text, "6");
 });

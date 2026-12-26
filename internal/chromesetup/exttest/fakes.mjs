@@ -234,7 +234,12 @@ class Element {
   addEventListener(name, f) {
     this.on[name] = f;
   }
-  focus() {}
+  // focus is the document's (panelDocument): what is not shown does not get it.
+  focus() {
+    let top = this;
+    while (top.parentNode) top = top.parentNode;
+    if (top.document && this.shown) top.document.activeElement = this;
+  }
   click() {
     return this.on.click({ isTrusted: true });
   }
@@ -262,7 +267,7 @@ class Element {
 }
 
 // panelDocument is the document of panel.html.
-export function panelDocument() {
+export function panelDocument({ platform } = {}) {
   const body = new Element("body");
   const ids = { hide: "button", status: "span", tabs: "nav", notice: "div", main: "main", foot: "footer" };
   const els = new Map(Object.entries(ids).map(([id, tag]) => [id, new Element(tag)]));
@@ -286,7 +291,8 @@ export function panelDocument() {
     // button is the one whose text has s.
     button: (s) => body.querySelectorAll("button").find((b) => b.shown && b.textContent.includes(s)),
   };
-  document.defaultView = { navigator: { clipboard: { writeText: async (s) => document.copied.push(s) } } };
+  body.document = document;
+  document.defaultView = { navigator: { platform, clipboard: { writeText: async (s) => document.copied.push(s) } } };
   return document;
 }
 
@@ -299,20 +305,10 @@ export function frameDocument({ hash = "#task", above = ["https://app.asana.com"
   body.append(main);
   const on = {};
   const observed = [];
-  const watched = []; // the IntersectionObservers: { f, options, of }
   const window = {
     top,
     location: { hash, ancestorOrigins: above },
     navigator: { platform },
-    IntersectionObserver: class {
-      constructor(f, options) {
-        Object.assign(this, { f, options });
-        watched.push(this);
-      }
-      observe(of) {
-        this.of = of;
-      }
-    },
     ResizeObserver: class {
       constructor(f) {
         this.f = f;
@@ -341,12 +337,6 @@ export function frameDocument({ hash = "#task", above = ["https://app.asana.com"
     resize(height) {
       main.getBoundingClientRect = () => ({ height });
       for (const f of observed) f([]);
-    },
-    watched,
-    // sees is what the browser tells of what is watched: how much of it is in the window
-    // (ratio), and whether nothing is over it (visible).
-    sees(ratio, visible) {
-      for (const w of watched) w.f([{ intersectionRatio: ratio, isVisible: visible }]);
     },
     button: (s) => body.querySelectorAll("button").find((b) => b.shown && b.textContent.includes(s)),
   };

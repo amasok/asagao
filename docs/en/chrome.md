@@ -45,7 +45,7 @@ The time since the last sync is at the bottom. Names and the like are as of that
 
 ### Inside Asana's page
 
-When you open the detail of a task in Asana, a "Local" section shows between the subtasks and the comments. You notice that there is something local without opening the panel, and you can [write in the local conversation](#writing-in-the-local-conversation) right there.
+When you open the detail of a task in Asana, a "Local" section shows between the subtasks and the comments. You notice that there is something local without opening the panel, and "Write in the panel" lets you [write in the local conversation](#writing-in-the-local-conversation) in the panel.
 
 ```
 │ Subtasks                                                │ ← Asana
@@ -54,14 +54,14 @@ When you open the detail of a task in Asana, a "Local" section shows between the
 │ ┃ ○ Take screenshots of the English screen            AI │
 │ ┃ (AI) AI claude  15:01  [Awaiting reply]                │
 │ ┃      May I make them all "Sign in"?                    │
-│ ┃ [+ Write locally]                                     │
+│ ┃ [Write in the panel]                                  │
 │ Comments                                                │ ← Asana
 ```
 
 - It lists 5 subtasks, those not done first, and the last 3 of the conversation (oldest first, 6 lines each). Of the rest it says how many ("4 more"), and "See in the panel" opens the panel. Of linked PRs it says how many.
-- Pressing a subtask opens that task in the panel. With "+ Write locally" below the conversation you can [write in the local conversation](#writing-in-the-local-conversation).
+- Pressing a subtask opens that task in the panel. "Write in the panel" below the conversation opens the panel at the task, with the cursor in the box to [write in the local conversation](#writing-in-the-local-conversation).
 - **What is in the section is in a frame of the extension, which Asana's page cannot read.** The pink band and "Only you see this" tell it from the comments, which go to Asana. All Asana's side can see is that the frame is there, and how high it is ([Safety](#safety)).
-- A task that has nothing local has only one line: "Local  Nothing yet  [+ Write locally]". With "Show one line also when there is nothing local" off in the [settings](#settings), nothing is put there. Nothing is put in a task that is not synced yet, either way.
+- A task that has nothing local has only one line: "Local  Nothing yet  [Write in the panel]". With "Show one line also when there is nothing local" off in the [settings](#settings), nothing is put there. Nothing is put in a task that is not synced yet, either way.
 - It is read again when you move to another page, every minute, and, while the panel is open, when something local changes.
 - It follows Asana's light and dark themes.
 
@@ -120,7 +120,7 @@ If another extension, or a tool that drives the browser, does not work well in a
 
 ### Writing in the local conversation
 
-You can add a comment to the [local conversation](local.md#attaching-to-an-asana-task) of the Asana task that is open, right there. It is for replying to an agent's question without going back to the TUI. **It is not sent to Asana.**
+You can add a comment to the [local conversation](local.md#attaching-to-an-asana-task) of the Asana task that is open, from the panel. It is for replying to an agent's question without going back to the TUI. **It is not sent to Asana.**
 
 ```
 ┃ (AI) AI claude  15:01  [Awaiting reply]                        ┃
@@ -132,21 +132,19 @@ You can add a comment to the [local conversation](local.md#attaching-to-an-asana
 ┃ [Keep locally ⌘⏎] [Cancel]                 Not sent to Asana ┃
 ```
 
-- Press "+ Write locally" below the conversation, in the section in the detail of a task or in "This page" of the panel, and a box opens. "Keep locally" or `⌘⏎` (`Ctrl+Enter` outside macOS) keeps it. `Enter` is a new line, `Esc` closes the box (what you wrote stays).
+- Press "+ Write locally" below the conversation in "This page" of the panel, and a box opens. "Write in the panel" in the section inside Asana's page opens the same box (also when the panel is closed or shows something else; what you had begun to write is there again). "Keep locally" or `⌘⏎` (`Ctrl+Enter` outside macOS) keeps it. `Enter` is a new line, `Esc` closes the box (what you wrote stays).
 - It is added only to the local conversation on this computer. The writer shows as "Chrome" (`by` is `chrome` in the records). So that you do not take it for Asana's comment box, the name of the task it goes to is above the box.
 - Writing takes away [Awaiting reply](local.md#awaiting-reply), and wakes [an agent that waits](agents.md#noticing-the-users-writes).
 - A comment is 2,000 characters at most. You can write 10 a minute and 60 an hour.
 - **Edit and delete in the TUI.** What was written from Chrome can be deleted in the TUI but not edited (only the writer can edit). To rewrite, delete and write again.
 - You cannot write to a task that is not synced yet (["Get this task"](#getting-a-task-that-is-not-synced-yet) first). Writing in the conversation of a local-only task, and adding subtasks, is done in the TUI.
 - **What you have written so far** stays when Asana makes the screen again, and when you look at another task and come back (the newest 5). It goes when you keep it, on "Cancel", on ["Hide"](#hide), after an hour, and when Chrome is closed.
-- In the section inside Asana's page, you can keep it **only while the whole box and its buttons are seen, with nothing over them** (and not in the first half second after they show). This is so that the page cannot make you press without noticing, by making the section see-through or putting something over it. The panel has no such rule.
+- **The section inside Asana's page has no box to write in.** The page could put something over the section, or make it see-through, and have you write without noticing (Asana itself always lays a clear sheet over the detail). It can put nothing over the panel.
 
 When it could not be kept, what you wrote is still there.
 
 | What it says | What to do |
 |---|---|
-| "Scroll so that the whole box and its buttons are seen" | Scroll until the box and its buttons are inside the window |
-| "Something is over the frame. You can write in the panel" | Something is over the section, or the section is see-through. Press "Write in the panel" and write there |
 | "You wrote a lot in a short time. Please wait a little" | The limit on how often. Wait a little |
 | "The local conversation is full" | A conversation holds 500 comments. Delete old ones in the TUI |
 | "The conversation changed, so nothing was kept. Check it, and press again" | After it was read, a comment written from Chrome was added or deleted (you wrote in another window, deleted in the TUI, and so on). Check the conversation shown again, and press again |
@@ -194,7 +192,7 @@ Open them from asagao's "Details" in `chrome://extensions`, "Extension options" 
 - **Whether it is connected**, and asagao's version.
 - **Show how much awaits you by the icon**: on by default. asagao is called once a minute to keep it right while the panel is closed. When off, the number goes, and asagao is not called while the panel is closed. The number in the panel stays.
 - **Show in the detail of a task**, **Show in the page of a project**, **Show in the sidebar** ("Inside Asana's pages"): each on by default, and turned off by itself. When off, nothing is put at that place [inside Asana's page](#inside-asanas-page). It goes from the open pages at once.
-- **Show one line also when there is nothing local** (under "Show in the detail of a task"): on by default. The detail of a task with nothing local yet also has the one line with ["Write locally"](#writing-in-the-local-conversation). When off, only tasks with something local have the section (you can still write from the panel).
+- **Show one line also when there is nothing local** (under "Show in the detail of a task"): on by default. The detail of a task with nothing local yet also has the one line with ["Write in the panel"](#writing-in-the-local-conversation). When off, only tasks with something local have the section (you can still open the panel and write).
 - **Show counts in the lists** ("Inside Asana's pages"): **off** by default. When on, the rows of the list of a project show [how much is local](#inside-asanas-page) on their task. The count is written directly into Asana's page, so Asana's side can see it. No name and no text is shown. When turned off, it goes from the open pages at once.
 - **The shortcut**: the key it has now, and a button that opens Chrome's settings.
 
@@ -227,9 +225,9 @@ When `XDG_DATA_HOME` is not what it was for the install, the earlier folder is n
 
 - **The extension is not given your token.** All it gets from asagao is what it shows.
 - **Web pages and other extensions cannot call it.** asagao answers this extension only (its ID is `phllaladfgfloaplakgfjpcifjhepdjb`). All the extension reads of Asana's pages is the tab's URL (those of `https://app.asana.com/` only) and how the screen is built, to find the place for the section (whether certain marks are there). It reads no task names or texts.
-- **The extension sends nothing anywhere.** It keeps in Chrome only whether it is hidden, the settings (whether to show the number, where to show inside Asana's pages, whether the section of a project is folded), and the marks of the answers read; and, until Chrome is closed, the counts, the number, outcome and time of what you asked, the number of each tab where the section could be put and the name of the place, a number that says something local changed, and where the panel is to go when you press in the section (the window's number, the time, the number of the local task or project). It keeps no task names or conversations. The one exception is [what you have written so far](#writing-in-the-local-conversation) (only in memory until Chrome is closed, the newest 5, for an hour at most; Asana's page and the extension's script inside the page cannot read it, and "Hide" removes it).
+- **The extension sends nothing anywhere.** It keeps in Chrome only whether it is hidden, the settings (whether to show the number, where to show inside Asana's pages, whether the section of a project is folded), and the marks of the answers read; and, until Chrome is closed, the counts, the number, outcome and time of what you asked, the number of each tab where the section could be put and the name of the place, a number that says something local changed, and where the panel is to go when you press in the section (the window's number, the time, the kind of screen, the number of the local task or project). It keeps no task names or conversations. The one exception is [what you have written so far](#writing-in-the-local-conversation) (only in memory until Chrome is closed, the newest 5, for an hour at most; Asana's page and the extension's script inside the page cannot read it, and "Hide" removes it).
 - **It can write two things only.** "Get this task" (reads one task from Asana and puts it on this computer), and ["Write locally"](#writing-in-the-local-conversation) (adds one comment to the local conversation of the Asana task that is open). Apart from these, it changes neither the local data nor Asana, and asks nothing of Asana or GitHub.
-- **"Write locally" sends nothing to Asana.** A comment added that way does not stand for an approval to send either: sending to Asana and approving still take the TUI or [asagao web](web.md). The text written is only what you typed in the box; Asana's page cannot pass a text in. It is written only when the task of the tab's URL and the task the section showed are the same.
+- **"Write locally" sends nothing to Asana.** A comment added that way does not stand for an approval to send either: sending to Asana and approving still take the TUI or [asagao web](web.md). The text written is only what you typed in the box; Asana's page cannot pass a text in. It is written only when the task of the tab's URL and the task the panel showed are the same. **Only the panel can write; the section inside Asana's page cannot.**
 - **All it puts in Asana's page is an empty frame (but for the counts in the lists, when you chose them in the settings).** What is local (names, texts, who wrote them, times) shows only in pages of the extension (in the frame and in the panel). The frame is a page of the extension that runs in another process: the scripts of Asana's page cannot read into it. The extension's own script in the page is given nothing of it either, only "where a frame may be", "whether there is something to show" and "how high". What is shown is decided by the extension from the tab's URL, not by what the page says.
   - What Asana's page can see: **that the frame is there, where, and how high** (which tells whether there is something local, and roughly how much; the height stops at 640px and the counts and lines are cut, so nothing finer), and that you pressed in it. Turn it off in the [settings](#settings) if you mind.
   - The frame can only be put in pages of `app.asana.com`; no other site can load it.
