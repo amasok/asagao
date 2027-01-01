@@ -158,6 +158,10 @@ Asana にもうあるタスクだけを変える操作 (更新・カスタムフ
 - **WHEN** 接続できない状態で push する
 - **THEN** 操作は `pending` のまま残り、`attempts` は増えない (TestPushOfflineDoesNotCountAttempts)
 
+#### Scenario: 答えの本文の途中で接続が切れた
+- **WHEN** 項目の変更か、その前の先読みの答えが、本文の途中で切れる
+- **THEN** つながらなかったときと同じに扱い、変更は失敗にならずに残り、次の push で送り直す (作成とコメントは照合してから)
+
 #### Scenario: 作成のあとに接続が切れた
 - **WHEN** `create_task` を送ったあと、応答の前に接続が切れる
 - **THEN** 再送せず自動確認中にする

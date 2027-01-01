@@ -2,10 +2,12 @@ package sync
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -82,6 +84,50 @@ func TestConnectionResetAfterSendingIsNotSentTwice(t *testing.T) {
 		t.Errorf("sent %d times", n)
 	}
 	assertOutboxEmpty(t, w.st)
+}
+
+// A connection that goes in the middle of an answer is a connection that went, whatever was
+// asked: the change waits for the next push, which sends it again or looks for it first, and
+// is not left to the user as one Asana refused.
+func TestAnswerCutShortIsNotARefusal(t *testing.T) {
+	for _, tc := range []struct{ name, request string }{
+		{"the task read before an edit", "GET /tasks/t1"},
+		{"the edit", "PUT /tasks/t1"},
+		{"a comment", "POST /tasks/t1/stories"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			w := newOutcomeWorld(t)
+			w.must(w.st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "B"}, w.base))
+			_, err := w.st.AddCommentLocal(ctx, "t1", "hi", store.UserRef{GID: "me"}, w.base)
+			w.must(err)
+			w.ws.setHook(func(rw http.ResponseWriter, r *http.Request) bool {
+				if r.Method+" "+r.URL.Path != tc.request {
+					return false
+				}
+				w.ws.hook = nil // once (the fake holds its lock here)
+				b, _ := io.ReadAll(r.Body)
+				var body struct{ Data map[string]any }
+				_ = json.Unmarshal(b, &body)
+				w.ws.handle(httptest.NewRecorder(), r, b, body.Data) // done
+				rw.Header().Set("Content-Length", "1000")
+				_, _ = io.WriteString(rw, `{"data":{"gid":`)
+				rw.(http.Flusher).Flush()
+				panic(http.ErrAbortHandler)
+			})
+			res, err := w.s.Push(ctx)
+			if err == nil || !isNetworkError(err) || res.Failed != 0 {
+				t.Errorf("push = %+v, %v; want it stopped as by a lost connection", res, err)
+			}
+			w.at = w.base.Add(settled)
+			_, err = w.s.Push(ctx)
+			w.must(err)
+			assertOutboxEmpty(t, w.st)
+			if n := len(w.ws.stories["t1"]); n != 1 || w.ws.tasks["t1"].Name != "B" {
+				t.Errorf("Asana has %d comments, the name %s", n, w.ws.tasks["t1"].Name)
+			}
+		})
+	}
 }
 
 // A file of the same name attached long before is not the one whose send was lost.
