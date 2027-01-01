@@ -2,6 +2,7 @@ package approval
 
 import (
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -45,6 +46,28 @@ func SummaryOf(name string, others int, fields []string) string {
 		more = tSummaryOthers.F(i18n.Default(), "", others)
 	}
 	return strings.TrimSpace(head + cutRunes(name, SummaryLen-utf8.RuneCountInString(head+more)) + more)
+}
+
+// summaryMoreRe is how many others there are at the end of a summary, in either language.
+var summaryMoreRe = func() *regexp.Regexp {
+	var ends []string
+	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+		end := regexp.QuoteMeta(strings.Replace(tSummaryOthers.In(l), "%s", "", 1))
+		ends = append(ends, strings.Replace(end, "%d", `\d+`, 1))
+	}
+	return regexp.MustCompile(`(?:` + strings.Join(ends, "|") + `)$`)
+}()
+
+// SplitSummary takes a summary SummaryOf made apart: the words it starts with (one may be
+// cut: "…") and the rest as it is, so that s is the words joined with ", " and rest.
+func SplitSummary(s string) (words []string, rest string) {
+	at := len(s)
+	if i := strings.Index(s, ": "); i >= 0 {
+		at = i
+	} else if m := summaryMoreRe.FindStringIndex(s); m != nil { // (no name)
+		at = m[0]
+	}
+	return strings.Split(s[:at], ", "), s[at:]
 }
 
 // cutRunes is s cut to n characters, the last one "…" when it is cut.

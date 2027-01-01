@@ -264,7 +264,7 @@ func changesOf(l i18n.Lang, it readmodel.ApprovalListItem) string {
 		}
 	}
 	if len(parts) == 0 {
-		return line(it.Summary, maxExcerpt)
+		return line(format.ApprovalSummary(l, it.Summary), maxExcerpt)
 	}
 	if it.ChangesOmitted > 0 {
 		parts = append(parts, "…")
