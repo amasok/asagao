@@ -28,6 +28,8 @@ func TestDiscardWithdrawnHeadingAndReason(t *testing.T) {
 		{Kind: outbox.KindUpdateTask, Reason: "r", Payload: map[string]any{"start_on": "2026-12-01"}},
 		{Kind: outbox.KindUpdateProject, Reason: "r", Payload: map[string]any{"start_on": "2026-12-01"}},
 		{Kind: outbox.KindUpdateTask, Reason: "r", Payload: map[string]any{"resource_subtype": "custom", "custom_type": "1", "custom_type_status_option": "2"}},
+		// a move under a task Asana did not take
+		{Kind: outbox.KindSetParent, Reason: "r", Payload: map[string]any{"parent": "local:1"}},
 	} {
 		if !w.Withdrawn() || DiscardGroup(w) != 3 {
 			t.Errorf("%+v not told as withdrawn", w)

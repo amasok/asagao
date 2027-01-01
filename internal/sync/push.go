@@ -308,12 +308,12 @@ func (p *entryPass) handleOutcome(ctx context.Context, op outbox.Op, out outcome
 		if isRejected(err) && (op.Kind == outbox.KindCreateTask || op.Kind == outbox.KindAddComment) {
 			// Asana refused it and made nothing: a send of a local-only task or comment
 			// (Issue #99) goes back to the local-only data instead of waiting as failed.
-			d, handled, derr := s.Store.DiscardRejectedSend(ctx, op.ID, badRequestCause(err), s.clock())
+			ds, handled, derr := s.Store.DiscardRejectedSend(ctx, op.ID, badRequestCause(err), s.clock())
 			if derr != nil {
 				return false, derr
 			}
 			if handled {
-				res.Discarded = append(res.Discarded, d)
+				res.Discarded = append(res.Discarded, ds...)
 				return false, nil
 			}
 		}

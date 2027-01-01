@@ -105,6 +105,7 @@ flowchart TD
 - When you move a subtask out of its parent and then delete that parent, the delete waits until the move reaches Asana (Asana deletes the subtasks with the parent). It also waits while the move has failed or awaits approval; the reason is shown with the delete in the changes not sent yet (for an approved delete, in the list of approvals). Other changes are sent without waiting.
   - If the move is discarded, or the new parent is gone, the subtask is back under the old parent, so the delete is withdrawn and the reason is kept in the recently dropped changes (an approval's delete is held). To delete the subtask too, delete the parent again.
   - When the cache alone cannot tell whether the moved subtask was under that parent, asagao reads Asana before sending the delete. If it cannot tell even then (an error from Asana, or a very large tree), the delete stays with the reason and is checked again at the next sync.
+- When you move a task under a local-only task waiting to be sent, and Asana then does not accept that parent's creation, the moved task goes back to where it was. The move is kept in the recently dropped changes with the reason.
 
 ### GitHub Project fields
 

@@ -112,6 +112,15 @@ var withdrawnFields = [][]string{
 	{"resource_subtype", "custom_type", "custom_type_status_option"},
 }
 
+// takenBackWhole reports whether a withdrawal of a change of d's kind leaves nothing of it.
+func (d Discard) takenBackWhole() bool {
+	return d.Kind == outbox.KindDeleteTask || d.Kind == outbox.KindSetParent
+}
+
+// WithdrawnWhole is Withdrawn for a change of which nothing is sent: a delete, or a move
+// under another task.
+func (d Discard) WithdrawnWhole() bool { return d.takenBackWhole() && d.Withdrawn() }
+
 // Withdrawn reports whether d is a part of a change to Asana that was taken out of it,
 // not sent or not kept by Asana, with its reason (a start date the plan or the due date
 // does not allow, a change into a milestone that would drop the start date, a custom
@@ -119,12 +128,13 @@ var withdrawnFields = [][]string{
 // says why. It is what a withdrawal records: an update_task or update_project with only
 // a start date, or only the kind of task and its custom type, dropped with a reason that
 // is not a code, nor the deletion in Asana. A delete_task so dropped is one too: a subtask
-// moved out of the task went back under it (Issue #341).
+// moved out of the task went back under it (Issue #341). So is a set_parent: Asana did not
+// take the local-only task it was moved under.
 func (d Discard) Withdrawn() bool {
 	if d.Place == outbox.PlaceGitHub || d.Reason == "" || len(d.Payload) == 0 {
 		return false
 	}
-	if d.Kind != outbox.KindUpdateTask && d.Kind != outbox.KindUpdateProject && d.Kind != outbox.KindDeleteTask {
+	if d.Kind != outbox.KindUpdateTask && d.Kind != outbox.KindUpdateProject && !d.takenBackWhole() {
 		return false
 	}
 	switch d.Reason {
@@ -135,7 +145,7 @@ func (d Discard) Withdrawn() bool {
 	if d.DeletedInAsana() {
 		return false
 	}
-	if d.Kind == outbox.KindDeleteTask {
+	if d.takenBackWhole() {
 		return true
 	}
 	for _, fields := range withdrawnFields {
