@@ -201,7 +201,7 @@ func (m *Model) tableRows(v *approvalView) []tableRow {
 	}
 	for _, x := range edits.Excluded {
 		op := outbox.Op{Kind: outbox.Kind(x.Kind), Payload: x.Payload}
-		label := "[" + strconv.Itoa(x.Seq) + "] " + one(format.DescribeChange(l, op)) + "  " + tApvTakenOut.F(l, m.screenKeyOf(screenApprovalEdit, cmdDiscard))
+		label := "[" + strconv.Itoa(x.Seq) + "] " + one(format.DescribeChange(l, app.ApprovalShownOp(op, v.people))) + "  " + tApvTakenOut.F(l, m.screenKeyOf(screenApprovalEdit, cmdDiscard))
 		out = append(out, tableRow{tableKey: tableKey{kind: tableOut, seq: x.Seq}, entry: -1, label: label})
 	}
 	return append(out, tableRow{tableKey: tableKey{kind: tableAdd}, entry: -1, label: tApvTableAdd.In(l)})

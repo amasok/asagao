@@ -1077,6 +1077,17 @@ func (m *Model) sentLines(v *approvalView, inner int) []string {
 	rec := v.sc.Approval
 	out := []string{m.st.dim.Render(m.apvMeta(rec, v)), one(format.ApprovalSummary(l, rec.Summary)), strings.Repeat("─", inner)}
 	for _, r := range v.results {
+		word := func(k string, vals map[string]any) string { // (a field's value as the screen had it)
+			for _, op := range rec.Ops {
+				if op.ApprovalSeq != r.Seq || k != "value" || vals[k] == nil {
+					continue
+				}
+				if s, _, ok := app.ApprovalFieldPair(op, vals, v.people); ok {
+					return visible(s)
+				}
+			}
+			return m.payloadValue(v, k, vals[k])
+		}
 		out = append(out, m.st.label.Render(tApvSentSeq.F(l, r.Seq)))
 		if r.Readback == nil {
 			out = append(out, m.st.dim.Render(tApvNotReadBack.In(l)))
@@ -1091,13 +1102,13 @@ func (m *Model) sentLines(v *approvalView, inner int) []string {
 			style := m.st.dim
 			back := tApvNone.In(l)
 			if r.Readback != nil {
-				back = m.payloadValue(v, k, r.Readback[k])
+				back = word(k, r.Readback)
 				if !sameJSON(r.Readback[k], r.After[k]) {
 					style = m.st.errorText
 				}
 			}
 			out = append(out, label)
-			out = append(out, sentValue(tApvAfter.In(l), m.payloadValue(v, k, r.After[k]), inner)...)
+			out = append(out, sentValue(tApvAfter.In(l), word(k, r.After), inner)...)
 			for _, s := range sentValue(tApvReadBack.In(l), back, inner) {
 				out = append(out, style.Render(s))
 			}
@@ -1685,4 +1696,4 @@ func oneLine(s string) string { return strings.ReplaceAll(s, "\n", "⏎") }
 
 // visible is text that came from an agent or Asana as it can be shown and judged
 // (format.Visible, which asagao web shows the same way).
-func visible(s string) string { return format.Visible(s) }
+func visible(s string) string { return format.VisibleEnds(s) }

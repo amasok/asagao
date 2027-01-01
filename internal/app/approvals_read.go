@@ -297,6 +297,9 @@ func approvalOpView(op outbox.Op, taskNames map[string]string, results map[int]r
 		v.Body = &readmodel.ApprovalBody{Text: str(rest, "body")}
 		delete(rest, "body")
 	default:
+		if op.Kind == outbox.KindGitHubSetField { // (fieldTexts; the payload keeps its items too)
+			v.Fields = []readmodel.ApprovalFieldView{{Name: orGID(str(op.Payload, "field_name"), str(op.Payload, "field"))}}
+		}
 		if sent {
 			v.Readback = res.Readback
 		}
@@ -323,11 +326,11 @@ func approvalOpView(op outbox.Op, taskNames map[string]string, results map[int]r
 	return v, slices.DeleteFunc(named, func(s string) bool { return s == "" })
 }
 
-// fieldTexts puts in v, entry op's view, what a change of a custom field changes from and
-// what it sends (ApprovalFieldPair); nil for none.
+// fieldTexts puts in v, entry op's view, what a change of a custom field or of a GitHub
+// field changes from and what it sends (ApprovalFieldPair); nil for none.
 func fieldTexts(v *readmodel.ApprovalOpView, op outbox.Op, names map[string]string) {
 	was, now, ok := ApprovalFieldPair(op, approvalBefore(op), names)
-	if !ok || op.Kind != outbox.KindSetCustomField || len(v.Fields) == 0 {
+	if !ok || len(v.Fields) == 0 {
 		return
 	}
 	f := &v.Fields[0]
@@ -359,7 +362,7 @@ func agentAfter(v *readmodel.ApprovalOpView, op outbox.Op, edits approval.Edits)
 	shown := map[string]bool{}
 	for i := range v.Fields {
 		key := v.Fields[i].Name
-		if op.Kind == outbox.KindSetCustomField {
+		if op.Kind == outbox.KindSetCustomField || op.Kind == outbox.KindGitHubSetField {
 			key = "value"
 		}
 		if a, ok := e.AgentAfter[key]; ok {
