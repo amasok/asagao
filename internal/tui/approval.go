@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/approval"
@@ -1074,7 +1075,7 @@ func (m *Model) renderApprovalScreen(w, h int) string {
 func (m *Model) sentLines(v *approvalView, inner int) []string {
 	l := m.lang
 	rec := v.sc.Approval
-	out := []string{m.st.dim.Render(m.apvMeta(rec, v)), one(rec.Summary), strings.Repeat("─", inner)}
+	out := []string{m.st.dim.Render(m.apvMeta(rec, v)), one(format.ApprovalSummary(l, rec.Summary)), strings.Repeat("─", inner)}
 	for _, r := range v.results {
 		out = append(out, m.st.label.Render(tApvSentSeq.F(l, r.Seq)))
 		if r.Readback == nil {
@@ -1095,7 +1096,11 @@ func (m *Model) sentLines(v *approvalView, inner int) []string {
 					style = m.st.errorText
 				}
 			}
-			out = append(out, label, "  "+tApvAfter.In(l)+" "+m.payloadValue(v, k, r.After[k]), style.Render("  "+tApvReadBack.In(l)+" "+back))
+			out = append(out, label)
+			out = append(out, sentValue(tApvAfter.In(l), m.payloadValue(v, k, r.After[k]), inner)...)
+			for _, s := range sentValue(tApvReadBack.In(l), back, inner) {
+				out = append(out, style.Render(s))
+			}
 		}
 	}
 	var lines []string
@@ -1103,6 +1108,20 @@ func (m *Model) sentLines(v *approvalView, inner int) []string {
 		lines = append(lines, wrapLines(s, inner)...)
 	}
 	return lines
+}
+
+// sentValue is value behind its head, as lines of at most inner cells: one of several lines
+// starts under the head, and every line but the head's is further in than it.
+func sentValue(head, value string, inner int) []string {
+	first := "  " + head + " " + value
+	if !strings.Contains(value, "\n") && ansi.StringWidth(first) <= inner {
+		return []string{first}
+	}
+	out := []string{"  " + head}
+	for _, s := range wrapLines(value, max(1, inner-4)) {
+		out = append(out, "    "+s)
+	}
+	return out
 }
 
 // one is a value that must stay on one line (a name, a link, who wrote it) as it is shown:

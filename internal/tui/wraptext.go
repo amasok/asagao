@@ -2,6 +2,7 @@ package tui
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -29,25 +30,45 @@ func notAtEnd(r rune) bool {
 	return false
 }
 
+// breaksBetween reports whether a line may end between a and b, two characters (grapheme
+// clusters) side by side, where there is no space: one of them is wide, and neither is
+// one that stays with the other.
+func breaksBetween(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	wideA, wideB := isWide(a), isWide(b)
+	if !wideA && !wideB {
+		return false
+	}
+	r, _ := utf8.DecodeLastRuneInString(a)
+	next, _ := utf8.DecodeRuneInString(b)
+	switch {
+	case next == ' ' || r == ' ' || r == '\n' || next == '\n',
+		notAtStart(next) || notAtEnd(r),
+		!wideB && strings.ContainsRune(")]},.!?:;", next),
+		!wideA && strings.ContainsRune("([{", r),
+		ansi.StringWidth(b) == 0 && next != '\x1b':
+		return false
+	}
+	return true
+}
+
 // wrapText is ansi.Wrap for text that may be Japanese: a line may end between two
 // characters of it too, not only at a space, which leaves lines half empty.
 func wrapText(s string, limit int, breakpoints string) string {
-	runes := []rune(s)
 	var b strings.Builder
 	any := false
-	for i, r := range runes {
-		b.WriteRune(r)
-		if i+1 == len(runes) {
-			break
+	last := ""
+	for rest := s; rest != ""; {
+		c, _ := ansi.FirstGraphemeCluster(rest, ansi.GraphemeWidth)
+		rest = rest[len(c):]
+		if breaksBetween(last, c) {
+			b.WriteString(breakHere)
+			any = true
 		}
-		next := runes[i+1]
-		if !isWide(r) && !isWide(next) || next == ' ' || r == ' ' || r == '\n' || next == '\n' ||
-			notAtStart(next) || notAtEnd(r) || !isWide(next) && strings.ContainsRune(")]},.!?:;", next) ||
-			!isWide(r) && strings.ContainsRune("([{", r) || ansi.StringWidth(string(next)) == 0 && next != '\x1b' {
-			continue
-		}
-		b.WriteString(breakHere)
-		any = true
+		b.WriteString(c)
+		last = c
 	}
 	if !any {
 		return ansi.Wrap(s, limit, breakpoints)
@@ -61,4 +82,8 @@ func wrapText(s string, limit int, breakpoints string) string {
 	return strings.Join(lines, "\n")
 }
 
-func isWide(r rune) bool { return r >= 0x1100 && ansi.StringWidth(string(r)) == 2 }
+// isWide reports whether the character c takes two cells.
+func isWide(c string) bool {
+	r, _ := utf8.DecodeRuneInString(c)
+	return r >= 0x1100 && ansi.StringWidth(c) == 2
+}

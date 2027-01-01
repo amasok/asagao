@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/ui/format"
 )
 
 // The tab of the approvals (Issue #326, openspec tui-verbs design-4.md 3 章, board 6-1):
@@ -122,7 +123,7 @@ func (m *Model) confirmDiscard(ids []string, outside []readmodel.ApprovalOutside
 func (m *Model) approvalName(it readmodel.ApprovalItem) string {
 	name := one(desk.OneLine(it.Target))
 	if name == "" {
-		return one(it.Summary)
+		return one(format.ApprovalSummary(m.lang, it.Summary))
 	}
 	if it.Others > 0 {
 		return tApvOthers.F(m.lang, name, it.Others)
