@@ -360,6 +360,8 @@ func (m *Model) startDraft(v *approvalView, seq int) {
 
 // docOf is change op's fields as a person reads them: the description and a comment's
 // text as editable Markdown (the rich text's, when it has one), a value as it is written.
+// It may have control characters, which the screens show as their code (format.Visible); a
+// file for the editor has inFile of it.
 func docOf(op outbox.Op) app.EditDoc {
 	doc := app.EditDoc{}
 	str := func(k string) string { s, _ := op.Payload[k].(string); return s }
@@ -628,6 +630,18 @@ func (m *Model) onApvEditorDone(msg apvEditorDoneMsg) tea.Cmd {
 	return m.cellDone(v, false, false) // (saved at once: approval_table.go)
 }
 
+// inFile is value s of a change as it is written in the editor's file: an editor may hand
+// control characters on to the terminal, so U+FFFD stands for each.
+func inFile(s string) string {
+	return termsafe.Replace(strings.ReplaceAll(s, "\r\n", "\n"))
+}
+
+// sameInFile reports whether read, from the editor's file, is value s as inFile wrote it,
+// but for the space around it and the line ends.
+func sameInFile(read, s string) bool {
+	return strings.TrimSpace(strings.ReplaceAll(read, "\r\n", "\n")) == strings.TrimSpace(inFile(s))
+}
+
 // apvDocText is the file of e's draft: a head of # lines, then, for a task's change, its
 // fields as front matter and its description below it; for a comment, its text.
 func apvDocText(l i18n.Lang, id string, e *apvEdit) string {
@@ -635,7 +649,7 @@ func apvDocText(l i18n.Lang, id string, e *apvEdit) string {
 	fields := e.inEditor()
 	if tf := textOf(fields); tf != "" {
 		b.WriteString(tApvDocTextHead.F(l, shortID(id), e.seq, string(e.kind)))
-		b.WriteString(e.draft[tf])
+		b.WriteString(inFile(e.draft[tf]))
 		b.WriteString("\n")
 		return b.String()
 	}
@@ -643,12 +657,12 @@ func apvDocText(l i18n.Lang, id string, e *apvEdit) string {
 	b.WriteString("---\n")
 	for _, f := range fields {
 		if f != "notes" {
-			b.WriteString(f + ": " + e.draft[f] + "\n")
+			b.WriteString(f + ": " + inFile(e.draft[f]) + "\n")
 		}
 	}
 	b.WriteString("---\n")
 	if slices.Contains(fields, "notes") {
-		b.WriteString(e.draft["notes"])
+		b.WriteString(inFile(e.draft["notes"]))
 		if e.draft["notes"] != "" {
 			b.WriteString("\n")
 		}
@@ -675,17 +689,18 @@ func readApvDoc(path string, e *apvEdit) (app.EditDoc, error) {
 
 // parseApvDoc reads the text of a change's file back (apvDocText's form): its # head is
 // left out; a task's change must keep every field it has, and none more. A field read as
-// it was written but for the spaces and line ends the file loses (around it, CRLF) keeps
-// the value shown: opening the file and closing it changes nothing.
+// it was written but for what the file loses (spaces around it, CRLF, control characters)
+// keeps the value shown, or the draft's: opening the file and closing it changes nothing.
 func parseApvDoc(s string, e *apvEdit) (app.EditDoc, error) {
 	doc, err := readApvFields(s, e)
 	if err != nil {
 		return nil, err
 	}
-	norm := func(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")) }
 	for _, f := range e.fields {
-		if shown, ok := e.shown[f]; ok && norm(doc[f]) == norm(shown) {
+		if shown, ok := e.shown[f]; ok && sameInFile(doc[f], shown) {
 			doc[f] = shown
+		} else if draft := e.draft[f]; !termsafe.Safe(draft) && sameInFile(doc[f], draft) {
+			doc[f] = draft
 		}
 	}
 	return doc, nil

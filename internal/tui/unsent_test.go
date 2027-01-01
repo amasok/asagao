@@ -310,6 +310,25 @@ func TestUnsentEditComment(t *testing.T) {
 	}
 }
 
+// The editor's file has no control characters, and closed unchanged it changes nothing.
+func TestUnsentEditCommentControlReferences(t *testing.T) {
+	h, st, _ := waitingHand(t, settings.KeymapVerbs, 160, 40)
+	if _, err := st.AddCommentLocal(context.Background(), "meet", "a\ufffdb", readmodel.UserRef{GID: "me", Name: "私"}, boardNow); err != nil {
+		t.Fatal(err)
+	}
+	op := opOf(t, st, "meet")
+	op.Payload["html_text"] = "<body>a&#x202e;b</body>"
+	file := ""
+	h.m.deps.RunEditor = fakeEditor(t, func(s string) string { file = s; return s })
+	h.run(h.m.openUnsentEdit(*op))
+	if file != "a\ufffdb\n" {
+		t.Errorf("the editor gets %q", file)
+	}
+	if h.m.status != tUnsentSameText.In(h.m.lang) {
+		t.Errorf("closed unchanged: %q", h.m.status)
+	}
+}
+
 // The marks: y and x name what happens to each, and nothing happens before it is answered.
 func TestUnsentMarks(t *testing.T) {
 	h, st, clk := waitingHand(t, settings.KeymapVerbs, 160, 40)

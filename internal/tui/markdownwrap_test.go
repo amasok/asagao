@@ -164,18 +164,24 @@ func TestMarkdownWrapLines(t *testing.T) {
 }
 
 // The characters the marks are made of stay when the text has them, as they are or as
-// entities, and the text is still drawn.
+// entities, and the text is still drawn. (Those termsafe drops, the marks of the places to
+// wrap, never come out.)
 func TestMarkdownWrapKeepsItsMarks(t *testing.T) {
 	h := newHarness(t, 100, 30)
-	for _, c := range append(append([]string{}, wrapMarks...), quoteMarks...) {
-		if out := h.m.markdown("> あ"+c+"い", 40); !strings.Contains(out, c) || !strings.Contains(out, "│") {
+	for _, c := range append(append([]string{}, ampMarks...), quoteMarks...) {
+		if out := h.m.markdown("> あ"+c+"い&う", 40); !strings.Contains(out, c) || !strings.Contains(out, "い&う") || !strings.Contains(out, "│") {
 			t.Errorf("%q went: %q", c, out)
 		}
 	}
-	if out := h.m.markdown("> あ&#x2028;い&#xf8fe;う", 40); !strings.Contains(out, "い\uf8feう") || !strings.Contains(out, "\u2028") {
+	for _, c := range wrapMarks {
+		if out := h.m.markdown("> あ"+c+"い", 40); strings.Contains(out, c) || !strings.Contains(out, "い") || !strings.Contains(out, "│") {
+			t.Errorf("%q stayed: %q", c, out)
+		}
+	}
+	if out := h.m.markdown("> あ&#x2028;い&#xf8fe;う&#xf8fa;&amp;", 40); !strings.Contains(out, "あ\ufffdい\uf8feう\uf8fa&") || strings.Contains(out, "\u2028") {
 		t.Errorf("an entity went: %q", out)
 	}
-	all := strings.Join(wrapMarks, "あ") + strings.Join(quoteMarks, "い")
+	all := strings.Join(wrapMarks, "あ") + strings.Join(quoteMarks, "い") + strings.Join(ampMarks, "&")
 	if got := lettersOf(h.m.markdown("> 一"+all+"二", 40)); !strings.HasPrefix(got, "一") || !strings.HasSuffix(got, "二") {
 		t.Errorf("with all of them: %q", got)
 	}

@@ -326,7 +326,7 @@ func githubQueuedValuesTx(ctx context.Context, tx *sql.Tx, at string) (githubOve
 		var v sentValue
 		rest := strings.TrimPrefix(key, keySent) // gh:<item>:<field>; a field's id has no ':'
 		cut := strings.LastIndexByte(rest, ':')
-		if json.Unmarshal([]byte(raw), &v) != nil || cut < 0 {
+		if termsafe.Unmarshal([]byte(raw), &v) != nil || cut < 0 {
 			expired = append(expired, key)
 			continue
 		}

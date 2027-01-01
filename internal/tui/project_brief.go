@@ -117,7 +117,7 @@ func (m *Model) editBrief() tea.Cmd {
 		if o.Brief != nil {
 			doc.Title = o.Brief.Title
 			if o.Brief.HTMLText != "" {
-				doc.Body = richtext.BriefToEditableMarkdown(o.Brief.HTMLText, nil)
+				doc.Body = richtext.BriefToEditableMarkdown(richtext.SafeHTML(o.Brief.HTMLText), nil)
 			} else {
 				doc.Body = editableBody("", o.Brief.Text, nil)
 			}

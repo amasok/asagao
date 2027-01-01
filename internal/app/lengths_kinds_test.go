@@ -281,6 +281,7 @@ func TestLongRichTextGivenAgain(t *testing.T) {
 		"a mention":   `<a data-asana-gid="123" data-asana-type="user" href="https://app.asana.com/0/123">@Ken</a> `,
 		"quotes":      `it's "x" &quot;y&quot; `,
 		"line breaks": "<ul>\n<li>a</li>\n</ul>\n",
+		"references":  "a&#13;\nb&#8232;c ",
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newDeskEnv(t)
@@ -307,7 +308,7 @@ func TestLongRichTextGivenAgain(t *testing.T) {
 					return err
 				},
 			}
-			md := richtext.ToEditableMarkdown(html)
+			md := richtext.ToEditableMarkdown(richtext.SafeHTML(html)) // (as it is read)
 			for what, write := range writes {
 				if err := write(md + "い"); !errors.Is(err, task.ErrTooLong) {
 					t.Errorf("%s, another: %.200v", what, err)

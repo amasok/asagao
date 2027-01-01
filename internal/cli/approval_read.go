@@ -270,7 +270,7 @@ func (a *app) printApproval(w io.Writer, d readmodel.ApprovalDetail) {
 		named := func(v any) string {
 			s := apvValue(v)
 			if g, ok := v.(string); ok {
-				if n, ok := op.Names[g]; ok {
+				if n := cmp.Or(op.Names[g], op.PlaceNames[g]); n != "" { // (a person's name wins)
 					s = apvOne(n) + " (" + s + ")"
 				}
 			}

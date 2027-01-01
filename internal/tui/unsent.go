@@ -529,7 +529,7 @@ func (m *Model) openUnsentEdit(op outbox.Op) tea.Cmd {
 			m.status = tEditNoEditor.In(l)
 			return nil
 		}
-		path, err := writeTemp("asagao-comment-*.md", doc[f]+"\n")
+		path, err := writeTemp("asagao-comment-*.md", inFile(doc[f])+"\n")
 		if err != nil {
 			m.status = tEditStartError.F(l, errText(l, err))
 			return nil
@@ -720,7 +720,7 @@ func (m *Model) onUnsentEditor(msg unsentEditorMsg) tea.Cmd {
 		return nil
 	}
 	text := strings.TrimSpace(string(raw))
-	if text == strings.TrimSpace(docOf(msg.op)["text"]) {
+	if f, ok := approval.OneField(msg.op); ok && sameInFile(text, docOf(msg.op)[f]) {
 		_ = os.Remove(msg.path)
 		m.status = tUnsentSameText.In(l)
 		return nil

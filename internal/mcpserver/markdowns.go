@@ -29,7 +29,7 @@ func newMarkdowns() *markdowns { return &markdowns{extra: markdownExtra} }
 // text it makes to its own size (and says so).
 func editableMarkdown(htmlText, plain string) string {
 	if htmlText != "" {
-		return richtext.ToEditableMarkdown(htmlText)
+		return richtext.ToEditableMarkdown(richtext.SafeHTML(htmlText))
 	}
 	return richtext.PlainToEditableMarkdown(plain)
 }
@@ -53,7 +53,7 @@ func (m *markdowns) brief(field, htmlText, text string) string {
 
 func (m *markdowns) within(field, htmlText string, convert func(string, int) (string, bool)) string {
 	free := markdownGrowth * len(htmlText)
-	md, ok := convert(htmlText, free+m.extra)
+	md, ok := convert(richtext.SafeHTML(htmlText), free+m.extra)
 	if !ok {
 		m.left = append(m.left, field)
 		return ""

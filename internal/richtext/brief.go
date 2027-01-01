@@ -206,18 +206,30 @@ func cutBriefBlocks(htmlText string) (string, []string) {
 // BriefFromMarkdown converts editable Markdown to a brief's html_text and its plain text:
 // as a task description, with each asana-html block written as the HTML in it. original is
 // the brief's html_text the Markdown was made from ("" for a new brief): a block as it was
-// there is Asana's own and goes back unchecked. Any other block that Asana would refuse
+// there, or as SafeHTML has it, is Asana's own and goes back as it was there, unchecked. Any
+// other block that Asana would refuse
 // (not well-formed, or with an element or attribute a brief does not take) is an error, so
 // it is not queued.
 func BriefFromMarkdown(md, original string) (htmlText, plain string, err error) {
 	rest, blocks := cutFences(normalizeNewlines(md))
 	_, kept := cutBriefBlocks(original)
-	asGiven := map[string]bool{}
+	asGiven, asShown := map[string]bool{}, map[string][]string{} // (asShown: the blocks of each SafeHTML, in order)
 	for _, b := range kept {
 		asGiven[strings.TrimSpace(b)] = true
+		if s := strings.TrimSpace(SafeHTML(b)); s != strings.TrimSpace(b) {
+			asShown[s] = append(asShown[s], b)
+		}
 	}
 	for i, raw := range blocks {
-		if asGiven[strings.TrimSpace(raw)] {
+		raw = strings.TrimSpace(raw)
+		if asGiven[raw] {
+			continue
+		}
+		if was := asShown[raw]; len(was) > 0 {
+			blocks[i] = was[0]
+			if len(was) > 1 { // (two that differ only in what is not shown)
+				asShown[raw] = was[1:]
+			}
 			continue
 		}
 		// an image as Asana reads it back (src, sizes, style) is checked as it is written

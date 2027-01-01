@@ -299,7 +299,7 @@ func (a *app) askFetch(ctx context.Context, cmd *cobra.Command, st *Local, g str
 // no rich text).
 func askMarkdown(html, plain string) string {
 	if html != "" {
-		return richtext.ToEditableMarkdown(html)
+		return richtext.ToEditableMarkdown(richtext.SafeHTML(html))
 	}
 	return plain
 }

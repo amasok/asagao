@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // Attack tests of the file a change is written in (Issue #294 段 3): opening it and
@@ -69,6 +70,32 @@ func TestAttackDocRoundTripRichNotes(t *testing.T) {
 				t.Errorf("notes %q -> %q", doc["notes"], got["notes"])
 			}
 		})
+	}
+}
+
+// A control character a rich text writes as a reference is shown as its code and is not in
+// the editor's file, and opening and closing the file keeps it, also in a draft changed
+// elsewhere.
+func TestAttackDocControlReferences(t *testing.T) {
+	op := outbox.Op{Kind: outbox.KindUpdateTask, Payload: map[string]any{"name": "n", "html_notes": "<body>a&#x202e;b&#27;[8mc&#13;\nd</body>", "notes": "p"}}
+	doc := docOf(op)
+	if s := visible(doc["notes"]); !strings.Contains(s, "⟨U+202E⟩") || !strings.Contains(s, "⟨U+001B⟩") {
+		t.Errorf("the screens show %q", s)
+	}
+	e := &apvEdit{seq: 1, kind: op.Kind, fields: []string{"name", "notes"}, shown: doc, draft: copyDoc(doc)}
+	file := apvDocText(i18n.En, editApvID, e)
+	if !termsafe.Safe(file) || !strings.Contains(file, "a\ufffdb") {
+		t.Errorf("the file is %q", file)
+	}
+	if got, err := parseApvDoc(file, e); err != nil || got["notes"] != doc["notes"] {
+		t.Errorf("closed unchanged: %q (%v), was %q", got["notes"], err, doc["notes"])
+	}
+	e.draft["notes"] = "draft " + doc["notes"]
+	if got, err := parseApvDoc(apvDocText(i18n.En, editApvID, e), e); err != nil || got["notes"] != e.draft["notes"] {
+		t.Errorf("a draft closed unchanged: %q (%v), was %q", got["notes"], err, e.draft["notes"])
+	}
+	if got, err := parseApvDoc(strings.Replace(file, "a\ufffdb", "a b", 1), e); err != nil || !termsafe.Safe(got["notes"]) || !strings.Contains(got["notes"], "a b") {
+		t.Errorf("changed: %q (%v)", got["notes"], err)
 	}
 }
 

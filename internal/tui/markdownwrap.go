@@ -54,6 +54,12 @@ func renderMarkdown(md string, style glamouransi.StyleConfig, width int) (string
 		util.Prioritized(glamouransi.NewRenderer(glamouransi.Options{WordWrap: width, Styles: style}), 1000))))
 	source := []byte(md)
 	doc := gm.Parser().Parse(text.NewReader(source))
+	source = flattenNesting(doc, source, maxNesting(md, doc, width))
+	amp, back := unusedIn(md, ampMarks), "&"
+	if amp == "" { // (a text with every one of them: its & are not shown)
+		amp, back = "\ufffd", "\ufffd"
+	}
+	source = decodeRefs(doc, source, amp)
 	mark := unusedIn(md, wrapMarks)
 	if mark != "" {
 		source = markBreaks(doc, source, mark)
@@ -62,10 +68,11 @@ func renderMarkdown(md string, style glamouransi.StyleConfig, width int) (string
 	if err := gm.Renderer().Render(&b, source, doc); err != nil {
 		return "", err
 	}
-	if mark == "" {
-		return b.String(), nil
+	out := strings.ReplaceAll(b.String(), amp, back)
+	if mark != "" {
+		out = strings.ReplaceAll(out, mark, "")
 	}
-	return strings.ReplaceAll(b.String(), mark, ""), nil
+	return out, nil
 }
 
 // keepWithin wraps again the lines of rendered that are wider than width, each behind what it
