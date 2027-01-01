@@ -149,8 +149,9 @@ type PushStore interface {
 	// no longer the one confirmed; the field's local value becomes Asana's (Issue #165).
 	DiscardChangedFieldOp(ctx context.Context, id int64, reason string, value any, display string, now time.Time) (readmodel.Discard, error)
 	// DiscardRejectedSend drops an entry Asana refused when it sends local-only data (it
-	// goes back there); handled is false for any other entry. cause is Asana's answer.
-	DiscardRejectedSend(ctx context.Context, id int64, cause string, now time.Time) (readmodel.Discard, bool, error)
+	// goes back there), with the moves under the task it does not make; handled is false
+	// for any other entry. cause is Asana's answer.
+	DiscardRejectedSend(ctx context.Context, id int64, cause string, now time.Time) ([]readmodel.Discard, bool, error)
 	DropNotificationMark(ctx context.Context, id int64) error
 	DropNotificationMarks(ctx context.Context, also int64) (int, error)
 	EnumOptionCreateQueued(ctx context.Context, gid string) (bool, error)

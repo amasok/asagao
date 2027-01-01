@@ -48,6 +48,7 @@ func TestCreateProjectDroppedConnectionPCClockAhead(t *testing.T) {
 	}
 	defer st.Close()
 	_ = st.UpsertWorkspaces(ctx, []asana.Workspace{{GID: "w1"}})
+	_ = st.SetMeGID(ctx, "me")
 	api := asana.NewClient(srv.Client())
 	api.BaseURL = srv.URL
 	api.MaxRetries = 0

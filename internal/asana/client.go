@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -258,7 +260,8 @@ const MaxResponse = 128 << 20
 // nothing of it is used; that of a redirect or an error (>= 300) that is too long or cannot
 // be read is left out, as its status says enough. Another that stopped coming (a timeout),
 // or whose connection went before its end, is a *url.Error, as when no answer begins
-// (http.Client.Do): Asana could not be reached, which says nothing of what was asked.
+// (http.Client.Do): Asana could not be reached, which says nothing of what was asked. The
+// second is model.ErrAnswerCut too.
 func (c *Client) readBody(method, u string, resp *http.Response) ([]byte, error) {
 	limit := c.maxResponse
 	if limit == 0 {
@@ -271,6 +274,10 @@ func (c *Client) readBody(method, u string, resp *http.Response) ([]byte, error)
 	case resp.StatusCode >= 300:
 		return nil, nil
 	case err != nil:
+		var ne net.Error
+		if !errors.Is(err, context.Canceled) && (!errors.As(err, &ne) || !ne.Timeout()) {
+			err = fmt.Errorf("%w: %w", model.ErrAnswerCut, err)
+		}
 		return nil, &url.Error{Op: method, URL: u, Err: err}
 	}
 	return nil, model.ErrTooLarge

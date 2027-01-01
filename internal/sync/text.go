@@ -19,6 +19,7 @@ var (
 	tNotChecked          = i18n.New("Asana に届いたか確かめられませんでした: %s", "whether it reached Asana could not be checked: %s")
 	tCheckRefused        = i18n.New("Asana に届いたか確かめる先にアクセスできません: %w", "what would show whether it reached Asana cannot be accessed: %w")
 	tWaitingAsana        = i18n.New("Asana への反映を待っています", "waiting for Asana to show it")
+	tAnswerCut           = i18n.New("Asana の答えが途中で切れました (次の同期でもう一度試します)", "Asana's answer was cut short (tried again at the next sync)")
 	tPlanPrefixed        = i18n.New("%s: %w", "%s: %w")
 	tMilestoneStart      = i18n.New("マイルストーンには開始日を付けられないため、開始日 (%s) を外しました (Asana が 400 を返しました)", "a milestone cannot have a start date, so the start date (%s) was taken out (Asana answered 400)")
 	tStartOnIgnored      = i18n.New("%s (Asana が開始日 %s を付けませんでした)", "%s (Asana did not set the start date %s)")

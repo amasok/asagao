@@ -41,6 +41,9 @@ const maxStepsPerEntry = 4
 func (p *entryPass) entry(ctx context.Context, snapshot outbox.Op, first int) error {
 	for step := first; step < maxStepsPerEntry; step++ {
 		op, n, err := p.begin(ctx, snapshot.ID)
+		if err != nil && op != nil {
+			return p.answerCut(ctx, *op, err)
+		}
 		if err != nil || n == nextDone {
 			return err
 		}
@@ -52,14 +55,15 @@ func (p *entryPass) entry(ctx context.Context, snapshot outbox.Op, first int) er
 			n, err = p.send(ctx, *op, follow)
 		}
 		if err != nil || n == nextDone {
-			return err
+			return p.answerCut(ctx, *op, err)
 		}
 	}
 	return nil
 }
 
 // begin reads entry id, checks that it can be sent now, and marks it as being sent. The
-// order of the checks matters (each says why).
+// order of the checks matters (each says why). With an error of a check that asked Asana,
+// the entry (still queued) is returned too.
 func (p *entryPass) begin(ctx context.Context, id int64) (*outbox.Op, next, error) {
 	s := p.s
 	if err := ctx.Err(); err != nil {
@@ -91,18 +95,22 @@ func (p *entryPass) begin(ctx context.Context, id int64) (*outbox.Op, next, erro
 		p.res.Failed++
 		return nil, nextDone, nil
 	}
+	if p.needsLeft(*op) {
+		p.drops.left = append(p.drops.left, *op) // (and what needs this one waits too)
+		return nil, nextDone, nil
+	}
 	wait, err := s.waitsForCreate(ctx, *op)
 	p.res.Discarded = append(p.res.Discarded, s.withdrawn...) // (a delete, instead of waiting)
 	s.withdrawn = nil
 	if err != nil || wait {
-		return nil, nextDone, err
+		return op, nextDone, err
 	}
 	// An entry of an approval is sent only as the user approved it (Issue #246,
 	// design-send.md 1.1). The move that follows a create it approved is an entry of
 	// its own, outside the approval (store's CompleteCreate).
 	if op.ApprovalID != "" {
 		if send, err := s.checkApproved(ctx, *op, !op.Verify, p.res, p.drops); err != nil || !send {
-			return nil, nextDone, err
+			return op, nextDone, err
 		}
 	}
 	if ok, err := s.Store.BeginSend(ctx, op.ID, s.clock()); err != nil || !ok {

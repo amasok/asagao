@@ -103,10 +103,20 @@ func notMade(ctx context.Context, cause error) bool {
 	return (errors.As(cause, &apiErr) && apiErr.Status < 500) || requestNotSent(cause) || ctx.Err() != nil
 }
 
+// creator is whoAmI for what is looked for in a list: Asana's clock need not be known yet,
+// as the list's answer tells it.
+func (s *Projects) creator(ctx context.Context) (string, error) {
+	return whoAmI(ctx, s.Store.SyncedMeGID, func() bool { return true }, s.API.Me)
+}
+
 // findCreatedProject looks in Asana for the one project named name created since started
-// (twice, projectSettle apart). Not there, the error is notFound wrapping cause (cause
-// alone if notFound is nil).
+// (twice, projectSettle apart) and not owned by someone else (see FindProjectMadeSince).
+// Not there, the error is notFound wrapping cause (cause alone if notFound is nil).
 func (s *Projects) findCreatedProject(ctx context.Context, ws, name string, started time.Time, cause error, notFound *i18n.Text) (*model.Project, error) {
+	me, err := s.creator(ctx)
+	if err != nil {
+		return nil, i18n.Errorf(tProjectUnchecked, err, cause)
+	}
 	for try := 0; try < 2; try++ {
 		if try > 0 {
 			if err := s.wait(ctx, projectSettle); err != nil {
@@ -119,8 +129,8 @@ func (s *Projects) findCreatedProject(ctx context.Context, ws, name string, star
 		}
 		// By Asana's clock, like created_at. Measured only now: a dropped connection may
 		// have been this process's first request, and the list's answer has a Date header.
-		since := started.Add(s.API.ClockOffset()).Add(-clockSkew)
-		p, m := pick(projects, func(p model.Project) bool { return p.Name == name && !p.CreatedAt.Before(since) })
+		f := finder{since: started.Add(s.API.ClockOffset()).Add(-clockSkew), me: me}
+		p, m := pick(projects, func(p model.Project) bool { return p.Name == name && f.recent(p.CreatedAt) && f.byMe(p.Owner) })
 		switch m {
 		case matched:
 			if p.Workspace == nil {

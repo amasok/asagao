@@ -94,9 +94,20 @@ func DiscardReasonDeletedInAsana(l i18n.Lang, cause string) string {
 
 // DeletedInAsana reports whether d was dropped because what it changes was deleted in
 // Asana (its reason is DiscardReasonDeletedInAsana's, in either language).
-func (d Discard) DeletedInAsana() bool {
+func (d Discard) DeletedInAsana() bool { return d.reasonIs(tDeletedInAsana) }
+
+// DiscardReasonParentNotMade is, in l (the language it is stored in), the Reason of a move
+// under a local-only task, or under one in it, that Asana refused to make: the moved task
+// went back to where it was. parent is the name of the task it was moved under.
+func DiscardReasonParentNotMade(l i18n.Lang, parent string) string {
+	return tParentNotMade.F(l, parent)
+}
+
+// reasonIs reports whether d's reason is t's (with one %s, after its words), in either
+// language.
+func (d Discard) reasonIs(t i18n.Text) bool {
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
-		prefix, _, _ := strings.Cut(tDeletedInAsana.In(l), "%s")
+		prefix, _, _ := strings.Cut(t.In(l), "%s")
 		if strings.HasPrefix(d.Reason, prefix) {
 			return true
 		}
@@ -112,6 +123,16 @@ var withdrawnFields = [][]string{
 	{"resource_subtype", "custom_type", "custom_type_status_option"},
 }
 
+// takenBackWhole reports whether a withdrawal of d leaves nothing of it. (A move under a
+// task that is gone from Asana is not withdrawn: it is told with what was deleted there.)
+func (d Discard) takenBackWhole() bool {
+	return d.Kind == outbox.KindDeleteTask || d.Kind == outbox.KindSetParent && d.reasonIs(tParentNotMade)
+}
+
+// WithdrawnWhole is Withdrawn for a change of which nothing is sent: a delete, or a move
+// under another task.
+func (d Discard) WithdrawnWhole() bool { return d.takenBackWhole() && d.Withdrawn() }
+
 // Withdrawn reports whether d is a part of a change to Asana that was taken out of it,
 // not sent or not kept by Asana, with its reason (a start date the plan or the due date
 // does not allow, a change into a milestone that would drop the start date, a custom
@@ -119,12 +140,13 @@ var withdrawnFields = [][]string{
 // says why. It is what a withdrawal records: an update_task or update_project with only
 // a start date, or only the kind of task and its custom type, dropped with a reason that
 // is not a code, nor the deletion in Asana. A delete_task so dropped is one too: a subtask
-// moved out of the task went back under it (Issue #341).
+// moved out of the task went back under it (Issue #341). So is a set_parent
+// dropped with DiscardReasonParentNotMade.
 func (d Discard) Withdrawn() bool {
 	if d.Place == outbox.PlaceGitHub || d.Reason == "" || len(d.Payload) == 0 {
 		return false
 	}
-	if d.Kind != outbox.KindUpdateTask && d.Kind != outbox.KindUpdateProject && d.Kind != outbox.KindDeleteTask {
+	if d.Kind != outbox.KindUpdateTask && d.Kind != outbox.KindUpdateProject && !d.takenBackWhole() {
 		return false
 	}
 	switch d.Reason {
@@ -135,7 +157,7 @@ func (d Discard) Withdrawn() bool {
 	if d.DeletedInAsana() {
 		return false
 	}
-	if d.Kind == outbox.KindDeleteTask {
+	if d.takenBackWhole() {
 		return true
 	}
 	for _, fields := range withdrawnFields {

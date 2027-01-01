@@ -268,21 +268,27 @@ func (s *Templates) foundTask(ctx context.Context, projectGID, name string, star
 }
 
 // findMadeTask looks for the task of that name created in the project since started
-// (twice, projectSettle apart). Not found, it is not made again (that could make a
-// duplicate): the error is notFound wrapping cause (cause alone if notFound is nil).
+// (twice, projectSettle apart), and not by someone else. (Whether Asana says that who used
+// the template created the task is not known: with only someone else's there, it is as not
+// found.) Not found, it is not made again (that could make a duplicate): the error is
+// notFound wrapping cause (cause alone if notFound is nil).
 func (s *Templates) findMadeTask(ctx context.Context, projectGID, name string, started time.Time, cause error, notFound *i18n.Text) (*model.Task, error) {
+	me, err := s.Projects.creator(ctx)
+	if err != nil {
+		return nil, i18n.Errorf(tTaskUnchecked, err, cause)
+	}
 	for try := 0; try < 2; try++ {
 		if try > 0 {
 			if err := s.wait(ctx, projectSettle); err != nil {
 				return nil, cause
 			}
 		}
-		since := started.Add(s.API.ClockOffset()).Add(-clockSkew)
-		tasks, err := s.API.Tasks(ctx, model.TaskQuery{Project: projectGID, ModifiedSince: since})
+		f := finder{since: started.Add(s.API.ClockOffset()).Add(-clockSkew), me: me}
+		tasks, err := s.API.Tasks(ctx, model.TaskQuery{Project: projectGID, ModifiedSince: f.since})
 		if err != nil {
 			return nil, i18n.Errorf(tTaskUnchecked, err, cause)
 		}
-		t, m := pick(tasks, func(t model.Task) bool { return t.Name == name && !t.CreatedAt.Before(since) })
+		t, m := pick(tasks, func(t model.Task) bool { return t.Name == name && f.recent(t.CreatedAt) && f.byMe(t.CreatedBy) })
 		switch m {
 		case matched:
 			return &t, nil

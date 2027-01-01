@@ -289,14 +289,14 @@ func (w *auditedPushStore) DiscardChangedFieldOp(ctx context.Context, id int64, 
 
 // DiscardRejectedSend writes its line once the store said it handled the entry (what its
 // undoing dropped with it, the store writes).
-func (w *auditedPushStore) DiscardRejectedSend(ctx context.Context, id int64, cause string, now time.Time) (readmodel.Discard, bool, error) {
+func (w *auditedPushStore) DiscardRejectedSend(ctx context.Context, id int64, cause string, now time.Time) ([]readmodel.Discard, bool, error) {
 	log, op := w.read(ctx, id)
 	sctx := w.dropping(ctx, id, audit.Reason{Code: audit.ReasonRejected, Message: msgWithRejected})
-	d, handled, err := w.PushStore.DiscardRejectedSend(sctx, id, cause, now)
+	ds, handled, err := w.PushStore.DiscardRejectedSend(sctx, id, cause, now)
 	if err == nil && handled && op != nil {
 		w.write(ctx, log, op, audit.ResultDiscarded, &audit.Reason{Code: audit.ReasonRejected, Message: msgRejectedSend}, nil)
 	}
-	return d, handled, err
+	return ds, handled, err
 }
 
 // DropNotificationMarks: the entry being sent (also) is written here, the others the

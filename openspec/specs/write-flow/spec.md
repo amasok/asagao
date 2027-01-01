@@ -219,12 +219,16 @@ CLI の書き込み系コマンドは `--dry-run` を受け付ける (MUST)。�
 - **THEN** エラーになり、outbox に何も積まない
 
 ### Requirement: 送ったか分からない作成は照合し、作り直さない
-テンプレートからの作成や複製の POST が 5xx や接続切れで失敗したときは、Asana の一覧で、同じ名前で送った後に作られたものを探す (MUST)。見つかればそれを使い、見つからなければ作り直さずに、次の同期の後に確かめるよう伝える。4xx は作られていないので探さない。
-根拠: internal/sync/templates.go (foundTask, findMadeTask, makeProject); TestInstantiateTaskRecovered, TestInstantiateTaskNotFoundAfter5xx, TestInstantiateProjectRecovered, TestInstantiateTaskRefused
+テンプレートからの作成や複製の POST が 5xx や接続切れで失敗したときは、Asana の一覧で、同じ名前で送った後に作られたものを探す (MUST)。作った人 (プロジェクトは所有者) が自分でないと分かるものは除く。見つかればそれを使い、見つからなければ作り直さずに、次の同期の後に確かめるよう伝える。4xx は作られていないので探さない。
+根拠: internal/sync/templates.go (foundTask, findMadeTask, makeProject); TestInstantiateTaskRecovered, TestInstantiateTaskNotFoundAfter5xx, TestInstantiateProjectRecovered, TestInstantiateTaskRefused, TestLostCreationIsNotAColleagues
 
 #### Scenario: 作られた後に接続が切れた
 - **WHEN** instantiateTask が 502 を返したが、Asana にはタスクができている
 - **THEN** そのタスクを取り込み、POST をもう一度送らない
+
+#### Scenario: 同僚が同じ名前で作っていた
+- **WHEN** instantiateTask が 502 を返し、同じ名前で見つかるのは同僚が作ったタスクだけである
+- **THEN** それを使わず、作れたかまだ分からないと伝え、POST をもう一度送らない
 
 ### Requirement: テンプレートが無いときは出さない
 TUI はテンプレートが 1 つもないとき、またはプランで使えない (402) とき、メニューに「テンプレートから作る」を出さない (MUST)。402 はそのワークスペースのその機能に印を付け (`plan_unavailable:<機能>:<ワークスペースの gid>`)、1 日たったらまた確かめる。一覧が取れたら印を消す。

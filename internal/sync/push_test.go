@@ -1773,6 +1773,7 @@ func TestCreateProject5xx(t *testing.T) {
 			_ = st.UpsertWorkspaces(ctx, []asana.Workspace{{GID: "w1"}})
 			api := asana.NewClient(srv.Client())
 			api.BaseURL = srv.URL
+			_ = st.SetMeGID(ctx, "me")
 			waited := 0
 			s := &Syncer{API: api, Store: st, sleep: func(context.Context, time.Duration) error { waited++; return nil }}
 			p, err := s.CreateProject(ctx, "新規", "")

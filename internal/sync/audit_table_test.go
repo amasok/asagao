@@ -132,12 +132,12 @@ func (f *tableStore) DiscardChangedFieldOp(ctx context.Context, _ int64, _ strin
 	f.inner(ctx)
 	return readmodel.Discard{ID: 1}, nil
 }
-func (f *tableStore) DiscardRejectedSend(ctx context.Context, _ int64, _ string, _ time.Time) (readmodel.Discard, bool, error) {
+func (f *tableStore) DiscardRejectedSend(ctx context.Context, _ int64, _ string, _ time.Time) ([]readmodel.Discard, bool, error) {
 	f.inner(ctx)
 	if !f.handled {
-		return readmodel.Discard{}, false, nil
+		return nil, false, nil
 	}
-	return readmodel.Discard{ID: 1}, true, nil
+	return []readmodel.Discard{{ID: 1}}, true, nil
 }
 func (f *tableStore) DropNotificationMarks(ctx context.Context, _ int64) (int, error) {
 	f.inner(ctx)

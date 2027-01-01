@@ -17,4 +17,10 @@ var tTooLarge = i18n.New("asana: 応答が大きすぎるので読みません�
 // ErrTooLarge is a response longer than the client reads; nothing of it was used.
 var ErrTooLarge = i18n.Errorf(tTooLarge)
 
+var tAnswerCut = i18n.New("asana: 応答が途中で切れました", "asana: the answer was cut short")
+
+// ErrAnswerCut is an answer whose connection went before its end (not one that stopped
+// coming): Asana was reached, and may have done what was asked.
+var ErrAnswerCut = i18n.Errorf(tAnswerCut)
+
 var tRawPath = i18n.New("asana: パスは Asana の API の中を指す \"/\" で始まる形にしてください (例: /users/me)", "asana: give a path inside Asana's API, starting with \"/\" (such as /users/me)")
