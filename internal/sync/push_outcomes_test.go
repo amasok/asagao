@@ -65,18 +65,7 @@ func (w *outcomeWorld) queue(approved bool, write func(ctx context.Context) erro
 	w.t.Helper()
 	ctx := context.Background()
 	if approved {
-		agent := approval.WithDecision(audit.WithWho(ctx, audit.Who{By: "mcp:x", Tool: "x"}),
-			approval.Queue(outcomeApproval, "mcp:x", "x"))
-		w.must(write(agent))
-		w.must(w.st.SealApproval(ctx, outcomeApproval, w.base))
-		rec, err := w.st.GetApprovalRecord(ctx, outcomeApproval)
-		w.must(err)
-		changed, err := w.st.ApproveApproval(ctx, readmodel.ApproveRequest{ID: outcomeApproval, Fingerprint: rec.Fingerprint,
-			By: string(approval.ByTUI), At: w.base, Sign: func([]byte) (string, error) { return "sig", nil }})
-		w.must(err)
-		if changed {
-			w.t.Fatal("not approved")
-		}
+		w.approve(write)
 	} else {
 		w.must(write(ctx))
 	}
@@ -86,6 +75,24 @@ func (w *outcomeWorld) queue(approved bool, write func(ctx context.Context) erro
 		w.t.Fatalf("queued %d entries, want one", len(ops))
 	}
 	return ops[0]
+}
+
+// approve queues what write writes in an approval, and has the user approve it.
+func (w *outcomeWorld) approve(write func(ctx context.Context) error) {
+	w.t.Helper()
+	ctx := context.Background()
+	agent := approval.WithDecision(audit.WithWho(ctx, audit.Who{By: "mcp:x", Tool: "x"}),
+		approval.Queue(outcomeApproval, "mcp:x", "x"))
+	w.must(write(agent))
+	w.must(w.st.SealApproval(ctx, outcomeApproval, w.base))
+	rec, err := w.st.GetApprovalRecord(ctx, outcomeApproval)
+	w.must(err)
+	changed, err := w.st.ApproveApproval(ctx, readmodel.ApproveRequest{ID: outcomeApproval, Fingerprint: rec.Fingerprint,
+		By: string(approval.ByTUI), At: w.base, Sign: func([]byte) (string, error) { return "sig", nil }})
+	w.must(err)
+	if changed {
+		w.t.Fatal("not approved")
+	}
 }
 
 // unsure makes op one that was sent once, its answer lost.

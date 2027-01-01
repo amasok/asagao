@@ -66,8 +66,9 @@ func (s *Pusher) batchGroup(ctx context.Context, ops []outbox.Op) ([]batchEntry,
 		if err != nil {
 			return nil, err
 		}
-		// (an approval's entry is sent alone, checked first: Issue #246, design-send.md 1.2)
-		if op.State != outbox.StatePending || op.Verify || op.Kind != snapshot.Kind || op.ApprovalID != "" {
+		// (an approval's entry is sent alone, checked first: Issue #246, design-send.md 1.2;
+		// so is one whose answer was cut short, so that it does not take others with it)
+		if op.State != outbox.StatePending || op.Verify || op.Kind != snapshot.Kind || op.ApprovalID != "" || cutBefore(*op) {
 			break
 		}
 		e, ok, err := s.batchEntryFor(ctx, *op)
@@ -121,7 +122,7 @@ func (p *entryPass) pushBatch(ctx context.Context, group []batchEntry) (again ma
 	var stop error
 	for i, e := range live {
 		a, err := p.handleOutcome(ctx, e.op, results[i].out, results[i].err, false)
-		if err != nil {
+		if err = p.answerCut(ctx, e.op, err); err != nil {
 			if stop == nil {
 				stop = err
 			}

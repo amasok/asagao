@@ -43,7 +43,7 @@ func TestAnswerCutShort(t *testing.T) {
 		return err
 	}
 	var ue *url.Error
-	if err := do(http.StatusOK); !errors.As(err, &ue) || !errors.Is(err, io.ErrUnexpectedEOF) {
+	if err := do(http.StatusOK); !errors.As(err, &ue) || !errors.Is(err, io.ErrUnexpectedEOF) || !errors.Is(err, model.ErrAnswerCut) {
 		t.Errorf("200: %#v", err)
 	}
 	var apiErr *model.Error
@@ -67,7 +67,7 @@ func TestStalledAnswerIsATimeout(t *testing.T) {
 			rt := &stalling{}
 			err := do(NewClient(&http.Client{Transport: rt}))
 			var ue *url.Error
-			if !errors.As(err, &ue) || !ue.Timeout() || rt.sent != 1 {
+			if !errors.As(err, &ue) || !ue.Timeout() || errors.Is(err, model.ErrAnswerCut) || rt.sent != 1 {
 				t.Errorf("err = %#v, sent %d times", err, rt.sent)
 			}
 		})

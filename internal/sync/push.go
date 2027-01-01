@@ -213,6 +213,9 @@ func (s *Pusher) pushOps(ctx context.Context, ops []outbox.Op, res *PushResult, 
 		if err != nil {
 			return err
 		}
+		if k := slices.IndexFunc(group, func(b batchEntry) bool { return p.needsLeft(b.op) }); k >= 0 {
+			group = group[:k] // (that one is passed over on its own: begin)
+		}
 		if len(group) >= 2 {
 			again, err := p.pushBatch(ctx, group)
 			if err != nil {
@@ -717,8 +720,9 @@ func (s *Pusher) dropGone(ctx context.Context, op outbox.Op, cause error, st *dr
 	return nil
 }
 
-// dropState is what dropGone keeps during one push.
+// dropState is what dropGone keeps during one push, and the entries it goes on without.
 type dropState struct {
+	left    []outbox.Op // not sent, their answers cut short, and those that need them (answerCut)
 	res     *PushResult // the current pass's result
 	checked bool        // the account was checked
 	account error       // why changes must not be dropped (nil: same account)
