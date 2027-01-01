@@ -156,7 +156,7 @@ func (a *app) printApprovalList(w io.Writer, items []readmodel.ApprovalListItem)
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, tApvListHead.In(a.lang))
 	for _, it := range items {
-		summary := apvOne(it.Summary)
+		summary := apvOne(format.ApprovalSummary(a.lang, it.Summary))
 		if it.Lane != "" { // (approval.ValidLane: nothing to clean)
 			summary = "[" + it.Lane + "] " + summary
 		}
@@ -240,7 +240,7 @@ func (a *app) printApproval(w io.Writer, d readmodel.ApprovalDetail) {
 		scope = d.ScopeName
 	}
 	fmt.Fprintln(w, tApvShowHead.F(l, apvOne(d.ID), a.apvStateWord(d.State), apvOne(scope), apvOne(d.CreatedBy), apvTime(d.CreatedAt)))
-	fmt.Fprintln(w, "  "+apvOne(d.Summary))
+	fmt.Fprintln(w, "  "+apvOne(format.ApprovalSummary(l, d.Summary)))
 	fmt.Fprintln(w, "  "+tApvShowOps.F(l, apvOne(d.Tool), d.ApprovalItem.Ops))
 	if d.Lane != "" {
 		fmt.Fprintln(w, "  "+tApvShowLane.F(l, d.Lane))

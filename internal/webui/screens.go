@@ -155,7 +155,7 @@ func (s *Server) getApprovals(w http.ResponseWriter, r *http.Request, sess *sess
 			scope = one(it.ScopeName) + " (" + scope + ")"
 		}
 		out.Items = append(out.Items, listItem{ID: one(it.ID), State: string(it.State), StateWord: word, CreatedBy: one(it.CreatedBy),
-			Lane: laneOf(it.Lane), CreatedAt: one(it.CreatedAt), Kind: one(it.Kind), Summary: one(it.Summary), Scope: scope, Reason: one(it.Reason),
+			Lane: laneOf(it.Lane), CreatedAt: one(it.CreatedAt), Kind: one(it.Kind), Summary: one(format.ApprovalSummary(s.lang, it.Summary)), Scope: scope, Reason: one(it.Reason),
 			Ops: it.Ops, Approvable: it.Choosable(), Opened: opened[it.ID] && it.Choosable()})
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -377,7 +377,7 @@ func (s *Server) webScreenOf(ctx context.Context, sc readmodel.ApprovalScreen) (
 	// (the browser is given the fingerprint's head only, design.md 2.2; the whole is the
 	// bound's, compared at the begin)
 	out := webScreen{ID: one(rec.ID), Fingerprint: fpHead(one(sc.Fingerprint)), CreatedBy: one(rec.CreatedBy),
-		Lane: laneOf(rec.Lane), CreatedAt: one(rec.CreatedAt), Kind: one(rec.Kind), Summary: one(rec.Summary), Scope: p.person(rec.Scope),
+		Lane: laneOf(rec.Lane), CreatedAt: one(rec.CreatedAt), Kind: one(rec.Kind), Summary: one(format.ApprovalSummary(l, rec.Summary)), Scope: p.person(rec.Scope),
 		State: string(rec.State), StateWord: s.stateWord(rec.State), Warnings: []string{}, Entries: []screenEntry{}}
 	if rec.State == approval.StateHeld || rec.State == approval.StateFailed {
 		out.Reason = one(rec.Reason)

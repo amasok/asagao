@@ -46,6 +46,39 @@ func TestApprovalSentNamesPeople(t *testing.T) {
 	}
 }
 
+// The screen and the row of an approval sent name what it changed as the screen before
+// approving does, and a value of several lines is under its head, each line further in.
+func TestApprovalSentWords(t *testing.T) {
+	h := newHarness(t, 120, 40)
+	rec := readmodel.ApprovalRecord{Summary: "notes: トップページの文言"}
+	long := strings.Repeat("長い一行の説明です。", 8)
+	v := &approvalView{kind: apvDone, sc: readmodel.ApprovalScreen{Approval: rec}, results: []readmodel.ApprovalResult{
+		{Seq: 1, After: map[string]any{"notes": "一行目\n二行目\n\n四行目"}, Readback: map[string]any{"notes": "一行目\n二行目"}, Mismatch: true},
+		{Seq: 2, After: map[string]any{"notes": long}, Readback: map[string]any{"notes": "短い"}},
+	}}
+	lines := h.m.sentLines(v, 60)
+	s := ansi.Strip(strings.Join(lines, "\n"))
+	if !strings.Contains(s, "\n説明: トップページの文言\n") || strings.Contains(s, "notes") {
+		t.Errorf("the summary is in asagao's own words:\n%s", s)
+	}
+	for _, want := range []string{"  後:\n    一行目\n    二行目\n    \n    四行目\n  読み直した値:\n    一行目\n    二行目\n", "  後:\n    長い一行", "  読み直した値: 短い"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("the screen lacks %q:\n%s", want, s)
+		}
+	}
+	for _, l := range lines {
+		if ansi.StringWidth(l) > 60 {
+			t.Errorf("wider than the pane: %q", l)
+		}
+		if p := ansi.Strip(l); strings.Contains(p, "行目") && !strings.HasPrefix(p, "    ") {
+			t.Errorf("not further in: %q", p)
+		}
+	}
+	if got := h.m.approvalName(readmodel.ApprovalItem{Summary: "add_comment: ログイン"}); got != "コメントを足す: ログイン" {
+		t.Errorf("the row says %q", got)
+	}
+}
+
 // The names read for the screen of an approval sent include the one read back, which may
 // be another than any the entries name (Asana, or someone, changed it after it was sent).
 func TestApprovalSentNamesReadBackPerson(t *testing.T) {

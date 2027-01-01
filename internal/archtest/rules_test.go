@@ -180,7 +180,7 @@ var external = map[string][]string{
 	"golang.org/x/text":               {"internal/mcpserver", "internal/richtext"}, // file names compared as macOS does (#126); words found whatever their width and case (#328)
 	"github.com/zalando/go-keyring":   {"internal/auth/tokenstore"},
 	"github.com/pelletier/go-toml/v2": {"internal/config"},
-	"github.com/yuin/goldmark":        {"internal/richtext"},
+	"github.com/yuin/goldmark":        {"internal/richtext", "internal/tui"}, // tui: only what glamour draws from, to mark where a line of Japanese may end (markdownwrap.go)
 	"golang.org/x/net":                {"internal/richtext"},
 	"golang.org/x/oauth2":             {"internal/auth"},
 

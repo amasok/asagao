@@ -10,6 +10,22 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
+// The list and the head of one name what changes as the screens do.
+func TestPrintApprovalSummary(t *testing.T) {
+	a := &app{lang: i18n.Ja}
+	it := readmodel.ApprovalItem{ID: "apv_x", Summary: "notes, due_on: トップページ"}
+	var list, show bytes.Buffer
+	if err := a.printApprovalList(&list, []readmodel.ApprovalListItem{{ApprovalItem: it}}); err != nil {
+		t.Fatal(err)
+	}
+	a.printApproval(&show, readmodel.ApprovalDetail{ApprovalItem: it})
+	for _, s := range []string{list.String(), show.String()} {
+		if !strings.Contains(s, "説明, 期日: トップページ") || strings.Contains(s, "notes") {
+			t.Errorf("printed:\n%s", s)
+		}
+	}
+}
+
 // A text is printed as it is sent: where its links go, whom it mentions, and the HTML itself
 // when that says more.
 func TestPrintApprovalBodyAsSent(t *testing.T) {

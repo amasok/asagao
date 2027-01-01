@@ -12,6 +12,7 @@ import (
 
 	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/approval"
+	"github.com/amasok/asagao/internal/ui/format"
 )
 
 // queueLane queues the task's due date as approval id, of lane (Issue #303).
@@ -69,8 +70,15 @@ func TestWebLaneList(t *testing.T) {
 	if !bytes.Contains(body, []byte(`"lane":""`)) {
 		t.Errorf("an approval with no lane has no lane key: %s", body)
 	}
-	if sc := e.screen(b, apvA); sc.Content.Lane != "prj-a" {
+	sc := e.screen(b, apvA)
+	if sc.Content.Lane != "prj-a" {
 		t.Errorf("the screen's lane = %q", sc.Content.Lane)
+	}
+	// what each changes is named as the screens do, not by asagao's own word (due_on)
+	for _, s := range []string{l.Items[0].Summary, l.Items[1].Summary, sc.Content.Summary} {
+		if !strings.HasPrefix(s, format.FieldLabel(e.srv.lang, "due_on")+": ") {
+			t.Errorf("summary = %q", s)
+		}
 	}
 }
 
