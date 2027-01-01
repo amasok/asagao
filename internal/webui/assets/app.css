@@ -2,6 +2,9 @@ body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 960px; pad
 header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #ccc; }
 h1 { font-size: 1.2rem; }
 .actions { margin-top: 1rem; text-align: right; }
+/* A long text without a space is broken rather than left out of the window. */
+h1, h2, h3, p, li, td, th, summary, label { overflow-wrap: anywhere; }
+input, select, textarea { max-width: 100%; box-sizing: border-box; }
 #status { min-height: 1.2em; }
 .ok { color: #164; }
 .ng { color: #a33; }
@@ -15,16 +18,24 @@ td, th { text-align: left; vertical-align: top; padding: 0.2rem 0.4rem; border-b
 .hint { color: #666; }
 .entry { border-top: 1px solid #ccc; margin-top: 0.8rem; }
 tr.head td { color: #666; }
+.head-line { color: #666; font-family: system-ui, sans-serif; }
 dialog { max-width: 720px; }
 .why { border-left: 3px solid #999; padding: 0 0.6rem; margin: 0.6rem 0; }
 .why-line { margin: 0.1rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 #edit-box { border-top: 2px solid #999; margin-top: 1rem; }
 #edit-box textarea { width: 100%; box-sizing: border-box; }
+#edit-box td:first-child { min-width: 6em; }
 #edit-box select { margin: 0.3rem 0; }
 #lane-box { border: 1px solid #ccc; padding: 0 0.6rem; margin: 0.6rem 0; }
 #lane-band { font-weight: bold; }
+@media (min-width: 641px) { /* (only the lane, the writer and the content are broken) */
+  #list th, #list button, #list-body td:nth-child(2), #list-body td:nth-child(3), #list-body td:nth-child(6) { white-space: nowrap; }
+}
 /* A narrow window: each approval is a block, its content first, with every column kept. */
 @media (max-width: 640px) {
+  #edit-box table, #edit-box tr, #edit-box td { display: block; }
+  #edit-box td { border: 0; }
+  #edit-box tr { border-bottom: 1px solid #eee; }
   #list, #list-body { display: block; }
   #list thead { display: none; }
   #list-body tr { display: grid; grid-template-columns: auto 1fr auto; column-gap: 0.6rem; border-bottom: 1px solid #ccc; padding: 0.5rem 0; }

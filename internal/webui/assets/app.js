@@ -321,7 +321,9 @@
     box.appendChild(el("p", W.fingerprint + " " + fp + "…", "mono"));
   }
 
-  async function openDetail(id, push) {
+  // openDetail opens the content of approval id. direct: the page itself was opened on it
+  // (its URL), not from the list.
+  async function openDetail(id, push, direct) {
     current = id;
     $("list-box").hidden = true;
     $("detail").hidden = false;
@@ -335,6 +337,8 @@
     try {
       const j = await post("/api/screens", { approval: id });
       if (current !== id) return;
+      // what is opened from the list is chosen by the user only, not by looking at it
+      if (direct) picked.add(id);
       showScreen(id, j);
     } catch (e) {
       if (current === id) status(e.message, true);
@@ -350,7 +354,6 @@
     closeEdit();
     $("edit-open").hidden = !specs.some((s) => s.editable);
     $("detail-pick").disabled = false;
-    picked.add(id); // opened directly: chosen
     updateButton();
     if (j.message) status(j.message);
   }
@@ -629,7 +632,11 @@
       const j = await post("/api/approve/begin", { screens: ids.map((id) => screens.get(id)) });
       const list = $("confirm-list"), ex = $("confirm-excluded");
       clear(list); clear(ex);
-      for (const it of j.items || []) list.appendChild(el("li", short(it.approval) + "  " + it.summary + "  " + it.fingerprint, "mono"));
+      for (const it of j.items || []) {
+        const li = el("li", short(it.approval) + "  " + it.summary + "  " + it.fingerprint, "mono");
+        for (const h of it.heads || []) li.appendChild(el("div", h, "head-line")); // (two may have the same summary)
+        list.appendChild(li);
+      }
       for (const x of j.excluded || []) ex.appendChild(el("li", W.excluded + short(x.approval) + " " + x.message));
       for (const x of j.excluded || []) { picked.delete(x.approval); screens.delete(x.approval); }
       if (!j.begin) { status(W.nothingLeft, true); updateButton(); renderList(); return; }
@@ -706,9 +713,9 @@
   // route shows what the path names: an approval (/a/<ID>; the filter stays, so "back"
   // returns to the list it came from), the list of a lane (/l/<lane>) or all (/; or those
   // with no lane, when history.state says so).
-  function route(push) {
+  function route(push, direct) {
     const m = /^\/a\/([A-Za-z0-9_]{1,64})$/.exec(location.pathname);
-    if (m) { openDetail(m[1], push); return; }
+    if (m) { openDetail(m[1], push, direct); return; }
     const l = /^\/l\/(.+)$/.exec(location.pathname);
     if (l && laneRE.test(l[1])) setLane(l[1]);
     else setLane(history.state && history.state.lane === "" ? "" : null);
@@ -736,7 +743,7 @@
     window.addEventListener("popstate", () => route(false));
     updateButton();
     loadList();
-    route(false);
+    route(false, true);
     setInterval(loadList, 5000);
   });
 })();

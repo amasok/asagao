@@ -68,6 +68,8 @@ type beginItem struct {
 	Screen      string `json:"screen"`
 	Summary     string `json:"summary"`
 	Fingerprint string `json:"fingerprint"`
+	// Heads are how its entries' values start, a line each (headsOf).
+	Heads []string `json:"heads"`
 }
 
 type excludedItem struct {
@@ -181,7 +183,8 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request, sess *session
 		}
 		items = append(items, app.ChallengeItem{ID: b.approval, Fingerprint: b.fingerprint})
 		kept = append(kept, b)
-		resp.Items = append(resp.Items, beginItem{Approval: b.approval, Screen: b.id, Summary: b.summary, Fingerprint: fpHead(b.fingerprint)})
+		resp.Items = append(resp.Items, beginItem{Approval: b.approval, Screen: b.id, Summary: b.summary, Fingerprint: fpHead(b.fingerprint),
+			Heads: headsOf(s.lang, content)})
 	}
 	if len(items) == 0 {
 		writeJSON(w, http.StatusOK, resp)
