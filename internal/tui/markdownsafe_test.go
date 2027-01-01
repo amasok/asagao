@@ -254,12 +254,13 @@ func TestMarkdownDeepNesting(t *testing.T) {
 		"lists on a line":  strings.Repeat(strings.Repeat("- ", 20)+strings.Repeat("あ", 20)+"\n", 250),
 	} {
 		for _, width := range []int{20, 60} {
-			// (drawn in 0.1 to 0.5 s; seconds before. The bound is for a slow machine with -race)
+			// (drawn in 0.1 to 0.5 s; seconds before. With -race it takes over ten times as
+			// long, which says nothing of what a user waits: only the text is looked at)
 			start := time.Now()
 			out := m.markdown(md, width)
 			took := time.Since(start)
 			t.Logf("%s at %d: %v", name, width, took)
-			if took > 5*time.Second {
+			if !raceEnabled && took > 5*time.Second {
 				t.Errorf("%s at %d took %v", name, width, took)
 			}
 			if n := strings.Count(out, "あ"); n != 5000 {
