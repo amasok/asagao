@@ -47,11 +47,16 @@ var summaryWords = func() map[string]func(l i18n.Lang) string {
 // asagao's ("notes") cannot be told from it here.
 func ApprovalSummary(l i18n.Lang, summary string) string {
 	words, rest := approval.SplitSummary(summary)
-	var out []string
+	var out, ours []string
 	for _, w := range words {
-		if w = summaryWord(l, w); !slices.Contains(out, w) {
-			out = append(out, w)
+		name := summaryWord(l, w)
+		if name != w { // (notes and html_notes are one; a custom field of the same name is another)
+			if slices.Contains(ours, name) {
+				continue
+			}
+			ours = append(ours, name)
 		}
+		out = append(out, name)
 	}
 	return strings.Join(out, ", ") + rest
 }
@@ -63,7 +68,7 @@ func summaryWord(l i18n.Lang, w string) string {
 		return f(l)
 	}
 	start, cut := strings.CutSuffix(w, "…")
-	if !cut || start == "" {
+	if !cut || len(start) < 4 { // (too little to tell it from a custom field's name)
 		return w
 	}
 	name, n := "", 0

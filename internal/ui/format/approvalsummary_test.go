@@ -22,7 +22,10 @@ func TestApprovalSummary(t *testing.T) {
 		{"github.add_comment: x", "GitHub にコメント: x", ""},
 		{"approval_status, assignee, complete…: x", "承認, 担当者, 完了: x", ""},
 		{"custom_type_status_…: x", "ステータス: x", ""},
-		{"due_on, cre…: x", "期日, …: x", ""}, // (which of them is not known)
+		{"due_on, create_…: x", "期日, …: x", ""},                // (which of them is not known)
+		{"Priority level, o…: x", "Priority level, o…: x", ""}, // (a custom field's, maybe)
+		{"担当者, assignee: x", "担当者, 担当者: x", ""},                // (a custom field, and the assignee)
+		{"html_notes, notes: x", "説明: x", ""},
 		{"長い名前の欄…: x", "長い名前の欄…: x", ""},
 		{"from_a_newer_version: x", "from_a_newer_version: x", ""},
 		{"", "", ""},
