@@ -114,6 +114,10 @@ func TestHeadsOf(t *testing.T) {
 	if want := []string{"[1] 名前: 新しい / 期日: 2027-01-02", "[2] 急ぎ", "[3] (なし)"}; strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("heads = %q", got)
 	}
+	long := webScreen{Entries: []screenEntry{{Fields: []screenField{{Label: "名前", After: strings.Repeat("長", 200)}, {Label: "期日", After: "2027-01-02"}}}}}
+	if got := headsOf(i18n.Ja, long); len(got) != 1 || !strings.HasSuffix(got[0], "… / 期日: 2027-01-02") {
+		t.Errorf("a long value hides the next: %q", got)
+	}
 	for range 10 {
 		sc.Entries = append(sc.Entries, screenEntry{Kind: string(outbox.KindAddTag)})
 	}

@@ -21,8 +21,9 @@ const (
 	excerptStart, excerptEnd = 100, 20
 	// excerptMost: no more differences are shown once either value takes this many.
 	excerptMost = 400
-	// headLen is how much of a text head shows.
-	headLen = 80
+	// headLen is how much of an entry's values headsOf shows, shared by them; each has at
+	// least headPart, and all of them at most headMost.
+	headLen, headPart, headMost = 80, 24, 200
 )
 
 // excerpts are a and b (each on one line already) as the dialog shows them next to each
@@ -152,7 +153,11 @@ func headsOf(l i18n.Lang, sc webScreen) []string {
 				parts = append(parts, it.Value)
 			}
 		}
-		h := head(strings.Join(parts, " / "))
+		// each has its share, so that a long one does not hide those after it
+		for i, p := range parts {
+			parts[i] = head(p, max(headPart, headLen/len(parts)))
+		}
+		h := shorten(strings.Join(parts, " / "), headMost)
 		if h == "" {
 			h = tNone.In(l)
 		}
@@ -164,6 +169,6 @@ func headsOf(l i18n.Lang, sc webScreen) []string {
 	return out
 }
 
-// head is how the text v (as format.Visible makes it) starts, on one line: each run of
-// spaces and line breaks is one space.
-func head(v string) string { return shorten(strings.Join(strings.Fields(v), " "), headLen) }
+// head is how the text v (as format.Visible makes it) starts, on one line of n characters:
+// each run of spaces and line breaks is one space.
+func head(v string, n int) string { return shorten(strings.Join(strings.Fields(v), " "), n) }

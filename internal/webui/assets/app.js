@@ -332,7 +332,7 @@
     closeEdit();
     $("edit-open").hidden = true;
     $("detail-pick").disabled = true;
-    if (push) history.pushState(null, "", "/a/" + id);
+    if (push) history.pushState({ from: "list" }, "", "/a/" + id); // (so that a reload is not taken for its URL opened)
     status("");
     try {
       const j = await post("/api/screens", { approval: id });
@@ -743,7 +743,7 @@
     window.addEventListener("popstate", () => route(false));
     updateButton();
     loadList();
-    route(false, true);
+    route(false, !(history.state && history.state.from === "list"));
     setInterval(loadList, 5000);
   });
 })();

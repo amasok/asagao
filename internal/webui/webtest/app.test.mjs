@@ -43,12 +43,19 @@ const calm = async () => {
 };
 
 // open opens the page at path; begun are the screens its begins chose.
-async function open(path) {
+async function open(path, state = null) {
   const ids = new Map();
   const by = (id) => ids.get(id) ?? ids.set(id, new Element()).get(id);
   const begun = [];
   const window = { PublicKeyCredential: class {}, addEventListener: (name, f) => (window[name] = f) };
   const location = { pathname: path };
+  const history = {
+    state,
+    pushState(state, _title, to) {
+      history.state = state;
+      location.pathname = to;
+    },
+  };
   let ready;
   const answer = (path, body) => {
     if (path === "/api/approvals") return { items: [A, B].map((id) => ({ id, approvable: true, summary: "コメント: 直す", ops: 1 })) };
@@ -70,7 +77,7 @@ async function open(path) {
     window,
     navigator: { credentials: {} },
     location,
-    history: { state: null, pushState: (_state, _title, to) => (location.pathname = to) },
+    history,
     fetch: async (path, opt) => ({ ok: true, json: async () => answer(path, opt.body && JSON.parse(opt.body)) }),
     setInterval: () => 0,
   });
@@ -81,6 +88,7 @@ async function open(path) {
     by,
     begun,
     location,
+    history,
     check: (i) => row(i)[0].childNodes[0],
     async look(i) {
       row(i).at(-1).childNodes[0].on.click();
@@ -111,6 +119,14 @@ test("looking at an approval from the list does not choose it", async () => {
   await p.goTo("/a/" + B); // back and forward of the browser
   assert.equal(p.by("detail-pick").checked, false);
   assert.equal(p.by("approve").disabled, true);
+});
+
+test("one opened from the list is not chosen by reading its page again", async () => {
+  const p = await open("/");
+  await p.look(0);
+  const again = await open(p.location.pathname, p.history.state);
+  assert.equal(again.by("detail-pick").checked, false);
+  assert.equal(again.by("approve").disabled, true);
 });
 
 test("one chosen on its screen is approved alone", async () => {

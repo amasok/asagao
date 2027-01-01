@@ -27,6 +27,8 @@ dialog { max-width: 720px; }
 #edit-box td:first-child { min-width: 6em; }
 #edit-box td label { white-space: nowrap; }
 #edit-box select { margin: 0.3rem 0; }
+#edit-box td select { width: 100%; }
+#edit-lines li { white-space: pre-wrap; }
 #lane-box { border: 1px solid #ccc; padding: 0 0.6rem; margin: 0.6rem 0; }
 #lane-band { font-weight: bold; }
 @media (min-width: 641px) { /* (only the lane, the writer and the content are broken) */
