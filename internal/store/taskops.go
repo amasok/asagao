@@ -543,7 +543,8 @@ func requeue(ctx context.Context, tx *sql.Tx, op *Op, now time.Time) error {
 
 // undoSetParentsTo discards the parent changes that put a task under gid, which is going
 // away (a task never sent, discarded or dropped): the tasks go back to their parents.
-func undoSetParentsTo(ctx context.Context, tx *sql.Tx, gid string) error {
+// record (nil: none) gets each change before it is dropped.
+func undoSetParentsTo(ctx context.Context, tx *sql.Tx, gid string, record func(op *Op) error) error {
 	if gid == "" {
 		return nil
 	}
@@ -570,6 +571,11 @@ func undoSetParentsTo(ctx context.Context, tx *sql.Tx, gid string) error {
 		if err != nil {
 			return err
 		}
+		if record != nil {
+			if err := record(op); err != nil {
+				return err
+			}
+		}
 		if err := discardOpTx(ctx, tx, op); err != nil {
 			return err
 		}
@@ -579,11 +585,11 @@ func undoSetParentsTo(ctx context.Context, tx *sql.Tx, gid string) error {
 
 // undoSetParentsInto is undoSetParentsTo for task gid and every subtask under it, from the
 // top: a task that goes back out of the tree keeps the changes that put others under it.
-func undoSetParentsInto(ctx context.Context, tx *sql.Tx, gid string) error {
+func undoSetParentsInto(ctx context.Context, tx *sql.Tx, gid string, record func(op *Op) error) error {
 	done := map[string]bool{}
 	for next := gid; next != ""; {
 		done[next] = true
-		if err := undoSetParentsTo(ctx, tx, next); err != nil {
+		if err := undoSetParentsTo(ctx, tx, next, record); err != nil {
 			return err
 		}
 		tree, err := queryStrings(ctx, tx, `WITH RECURSIVE sub(gid, depth) AS (

@@ -313,8 +313,17 @@ func TestNewParentGoneWithdrawsTheDelete(t *testing.T) {
 			must(t, s.UpsertTasks(ctx, []asana.Task{{GID: "t2", Name: "転居届を出す", Parent: &asana.Ref{GID: "t3"}}}))
 			moveTo(t, s, "t1a", "t2")
 			deleteIt(t, s, "t1")
-			_, err := s.DiscardDeletedTask(ctx, gone, "gone", now)
+			ds, err := s.DiscardDeletedTask(ctx, gone, "gone", now)
 			must(t, err)
+			// the move is told and recorded as dropped too, as any change is
+			moved := func(d Discard) bool {
+				return d.Kind == OpSetParent && d.TaskGID == "t1a" && d.Reason == "gone"
+			}
+			recorded, err := s.PendingDiscards(ctx)
+			must(t, err)
+			if !slices.ContainsFunc(ds, moved) || !slices.ContainsFunc(recorded, moved) {
+				t.Errorf("dropped %+v, recorded %+v; want the move of t1a", ds, recorded)
+			}
 			wantDeleteWithdrawn(t, s, "t1")
 			if got := cacheStr(t, s, "SELECT parent_gid FROM tasks WHERE gid = 't1a'"); got != "t1" {
 				t.Errorf("t1a is under %q, want t1", got)
