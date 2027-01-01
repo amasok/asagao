@@ -24,11 +24,11 @@ const calm = async () => {
 };
 const failing = (code) => Object.assign(new Error(code), { code });
 
-// The host refuses a text with what internal/termsafe drops: what clean leaves is exactly
-// the rest, whatever is pasted.
-test("clean takes out exactly what the host refuses, over every code point", () => {
+// The host refuses a text with what internal/termsafe drops, or leaves it out when it has no
+// width: what clean leaves is exactly the rest, whatever is pasted.
+test("clean takes out exactly what the host does not write, over every code point", () => {
   const refused = (c) =>
-    c !== 0x09 && c !== 0x0a && (c < 0x20 || (c >= 0x7f && c <= 0x9f) || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) || (c >= 0xe0000 && c <= 0xe007f));
+    c !== 0x09 && c !== 0x0a && (c < 0x20 || (c >= 0x7f && c <= 0x9f) || c === 0x200b || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2060 && c <= 0x2064) || c === 0xfeff || (c >= 0x2066 && c <= 0x2069) || (c >= 0xe0000 && c <= 0xe007f));
   const wrong = [];
   for (let c = 0; c <= 0x10ffff; c++) {
     if (c === 0x0d || (c >= 0xd800 && c <= 0xdfff)) continue; // (a line end; half a character)

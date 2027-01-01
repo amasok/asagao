@@ -87,6 +87,9 @@ var (
 # The notes are Markdown.`)
 	tCommentTemplate = i18n.New("<!-- asagao: コメントをマークダウンで書いて保存してください。空のまま閉じると取り消します。 -->",
 		"<!-- asagao: write the comment in Markdown and save. Closing it empty cancels. -->")
+	// tEditEdge is one line, put above and below a text in the editor's file (EditorText)
+	tEditEdge = i18n.New("<!-- asagao: この行は保存しません（本文ではありません） -->",
+		"<!-- asagao: this line is not saved (it is not part of the text) -->")
 	tEditNoStart          = i18n.New("先頭の --- が見つかりません", "the first --- is missing")
 	tEditNoEnd            = i18n.New("項目の終わりの --- が見つかりません", "the --- after the fields is missing")
 	tEditBadLine          = i18n.New("読めない行があります: %q", "a line cannot be read: %q")

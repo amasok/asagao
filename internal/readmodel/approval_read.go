@@ -49,12 +49,12 @@ type ApprovalChangeField struct {
 }
 
 // ApprovalListGIDs are the gids a list of approvals names from the cache: custom fields,
-// sections and tasks.
-type ApprovalListGIDs struct{ Fields, Sections, Tasks []string }
+// sections, tasks and people.
+type ApprovalListGIDs struct{ Fields, Sections, Tasks, People []string }
 
 // ApprovalListNames are the names of ApprovalListGIDs by gid (Options: of the custom
 // fields' options).
-type ApprovalListNames struct{ Fields, Options, Sections, Tasks map[string]string }
+type ApprovalListNames struct{ Fields, Options, Sections, Tasks, People map[string]string }
 
 // ApprovalShow is one approval as `approval show --json` and get_approval give it.
 type ApprovalShow struct {

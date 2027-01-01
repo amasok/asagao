@@ -140,7 +140,7 @@ func (a *app) goalCmd() *cobra.Command {
 				if p.Contains(today) {
 					mark = "▶ "
 				}
-				fmt.Fprintf(out, "%s%s  %s  (%s)\n", mark, p.DisplayName, tDateRange.F(a.lang, p.StartOn, p.EndOn), p.GID)
+				fmt.Fprintf(out, "%s%s  %s  (%s)\n", mark, oneLine(p.DisplayName), tDateRange.F(a.lang, p.StartOn, p.EndOn), p.GID)
 			}
 			staleNote(cmd.ErrOrStderr(), a.lang, stale)
 			return nil
@@ -268,13 +268,13 @@ func goalLine(lang i18n.Lang, g readmodel.GoalView) string {
 	if g.Owner != nil {
 		parts = append(parts, g.Owner.Name)
 	}
-	return strings.Join(parts, " · ")
+	return oneLine(strings.Join(parts, " · "))
 }
 
 func printGoalList(out io.Writer, lang i18n.Lang, l *readmodel.GoalList, period string) {
 	switch {
 	case l.Period != nil:
-		fmt.Fprintln(out, tGoalPeriodHead.F(lang, l.Period.DisplayName, l.Period.StartOn, l.Period.EndOn))
+		fmt.Fprintln(out, tGoalPeriodHead.F(lang, oneLine(l.Period.DisplayName), l.Period.StartOn, l.Period.EndOn))
 	case period == usecase.PeriodCurrent:
 		fmt.Fprintln(out, tGoalPeriodNow.In(lang))
 	}
@@ -291,10 +291,10 @@ func printGoalList(out io.Writer, lang i18n.Lang, l *readmodel.GoalList, period 
 }
 
 func printGoal(out io.Writer, l i18n.Lang, g *readmodel.GoalDetail, now time.Time) {
-	fmt.Fprintf(out, "%s  (%s)\n", g.Name, g.GID)
+	fmt.Fprintf(out, "%s  (%s)\n", oneLine(g.Name), g.GID)
 	line := func(label, v string) {
 		if v != "" {
-			fmt.Fprintf(out, "  %s: %s\n", label, v)
+			fmt.Fprintf(out, "  %s: %s\n", label, oneLine(v))
 		}
 	}
 	line(tGoalStatus.In(l), format.GoalStatusLabel(l, g.Status))
@@ -323,7 +323,7 @@ func printGoal(out io.Writer, l i18n.Lang, g *readmodel.GoalDetail, now time.Tim
 	if len(g.Supporting) > 0 {
 		fmt.Fprintln(out, "\n"+tGoalSupporting.In(l))
 		for _, s := range g.Supporting {
-			fmt.Fprintf(out, "  %s  %s  (%s)\n", supportLabel(l, s.Type), s.Name, s.GID)
+			fmt.Fprintf(out, "  %s  %s  (%s)\n", supportLabel(l, s.Type), oneLine(s.Name), s.GID)
 		}
 	}
 }
@@ -354,7 +354,7 @@ func portfolioLine(l i18n.Lang, name string, st *readmodel.StatusBrief, owner *r
 	if owner != nil {
 		parts = append(parts, owner.Name)
 	}
-	return strings.Join(parts, " · ")
+	return oneLine(strings.Join(parts, " · "))
 }
 
 func printPortfolio(out io.Writer, l i18n.Lang, p *readmodel.PortfolioDetail) {

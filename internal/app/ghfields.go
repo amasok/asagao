@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/amasok/asagao/internal/dates"
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	ghmodel "github.com/amasok/asagao/internal/github/model"
 	"github.com/amasok/asagao/internal/i18n"
@@ -169,10 +170,11 @@ func (g *GitHubFields) fieldWrite(row readmodel.GitHubItemRow, projects []readmo
 		return readmodel.GitHubFieldWrite{}, err
 	}
 	w := readmodel.GitHubFieldWrite{Item: row.ID, Project: p.ID, Field: f.ID, FieldName: f.Name, Type: f.Type, ItemName: row.Item.Title}
-	if c.Clear || f.Type == ghmodel.FieldText && strings.TrimSpace(c.Value) == "" { // an empty text is none
+	v := oneline.Seen(c.Value)
+	if c.Clear || f.Type == ghmodel.FieldText && strings.TrimSpace(v) == "" { // an empty text is none
 		return w, nil
 	}
-	w.Value, w.Display, err = fieldValue(f, c.Value, g.Clock)
+	w.Value, w.Display, err = fieldValue(f, v, g.Clock)
 	return w, err
 }
 

@@ -28,6 +28,8 @@ var chromehostImports = []string{
 	modulePath + "internal/domain/approval",
 	modulePath + "internal/domain/commitref",
 	modulePath + "internal/domain/desk",
+	// (oneline.Seen: add_comment leaves out what has no width; it only looks at characters)
+	modulePath + "internal/domain/oneline",
 	modulePath + "internal/domain/pullreq",
 	modulePath + "internal/i18n",
 	modulePath + "internal/readmodel",

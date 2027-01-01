@@ -367,7 +367,7 @@ func findStatus(s *Pusher, ctx context.Context, op outbox.Op, p outbox.CreateSta
 		return sent, notFound, err
 	}
 	u, m := pick(ups, func(u model.StatusUpdate) bool {
-		return !used[u.GID] && u.Title == p.Title && u.StatusType == p.StatusType && f.recent(u.CreatedAt) && f.byMe(u.Author)
+		return !used[u.GID] && sameName(u.Title, p.Title) && u.StatusType == p.StatusType && f.recent(u.CreatedAt) && f.byMe(u.Author)
 	})
 	if m != matched {
 		return sent, m, nil

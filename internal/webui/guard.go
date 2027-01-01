@@ -35,8 +35,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/i18n"
-	"github.com/amasok/asagao/internal/termsafe"
 )
 
 //go:embed assets/connect.html assets/connect.js assets/app.css assets/register.html assets/register.js assets/index.html assets/app.js
@@ -126,8 +126,16 @@ func newGate(port int, lang i18n.Lang, name string, log io.Writer, now func() ti
 
 func (g *gate) cookieName() string { return "asagao_" + strconv.Itoa(g.port) }
 
+// The most characters of a line of the log, and of a request's path in it.
+const (
+	maxLogLine = 1000
+	maxLogPath = 200
+)
+
+// logf writes one line to the log: what it tells may hold what a request or Asana said, so
+// its line breaks become spaces, and it is cut at maxLogLine.
 func (g *gate) logf(format string, args ...any) {
-	fmt.Fprintln(g.log, termsafe.String(fmt.Sprintf(format, args...)))
+	fmt.Fprintln(g.log, shorten(oneline.String(fmt.Sprintf(format, args...)), maxLogLine))
 }
 
 // issueToken makes a one-time token for path (a page of the server): it is used once,
@@ -237,7 +245,7 @@ func (g *gate) forget() {
 
 // refuse answers a request the guards refused, logs why and tells refused.
 func (g *gate) refuse(w http.ResponseWriter, r *http.Request, status int, why i18n.Text) {
-	g.logf(tRefusedLog.In(g.lang), g.name, r.Method, r.URL.Path, why.In(g.lang))
+	g.logf(tRefusedLog.In(g.lang), g.name, shorten(r.Method, 20), shorten(oneline.String(r.URL.Path), maxLogPath), why.In(g.lang))
 	if g.refused != nil {
 		g.refused(why.In(g.lang))
 	}

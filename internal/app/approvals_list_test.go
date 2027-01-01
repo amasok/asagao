@@ -82,14 +82,18 @@ func TestListChangesOfEachKind(t *testing.T) {
 		"update_task, before not known": {outbox.KindUpdateTask, obj{"name": "x"}, nil, `[{"name":"name","after":"x"}]`},
 		"update_project":                {outbox.KindUpdateProject, obj{"color": "red"}, obj{"color": nil}, `[{"name":"color","before":null,"after":"red"}]`},
 		"set_custom_field, an option": {outbox.KindSetCustomField, obj{"field": "73", "field_name": "状態", "type": "enum", "value": "o2", "display": "済み"},
-			obj{"value": "o1", "display": "進行中"}, `[{"name":"状態","before":"進行中","after":"済み"}]`},
+			obj{"value": "o1", "display": "進行中"}, `[{"name":"状態","before":"進行中 (o1)","after":"済み (o2)"}]`},
+		"set_custom_field, a number shown rounded": {outbox.KindSetCustomField, obj{"field": "73", "field_name": "率", "type": "number", "value": 0.49, "display": "0"},
+			obj{"value": 2.0, "display": "2"}, `[{"name":"率","before":"2","after":"0.49 (≈ 0)"}]`},
+		"set_custom_field, people of one name": {outbox.KindSetCustomField, obj{"field": "73", "field_name": "担当", "type": "people", "value": []any{"u2"}, "display": "佐藤"},
+			obj{"value": []any{"u1"}, "display": "佐藤"}, `[{"name":"担当","before":"佐藤 (u1)","after":"佐藤 (u2)"}]`},
 		"set_custom_field, cleared": {outbox.KindSetCustomField, obj{"field": "73", "field_name": "", "type": "number", "value": nil, "display": ""},
-			obj{"value": 3.0, "display": ""}, `[{"name":"73","before":3,"after":null}]`},
+			obj{"value": 3.0, "display": ""}, `[{"name":"73","before":"3","after":null}]`},
 		"set_custom_field, an append": {outbox.KindSetCustomField, obj{"field": "71", "field_name": "PR", "type": "text", "value": "a b\nc", "display": "a b\nc",
 			"append": []any{"b", "c"}, "append_seps": []any{" ", "\n"}}, obj{"value": "a", "display": "a"},
 			`[{"name":"PR","before":"a","after":"a b c","append":["b","c"]}]`},
 		"github.set_field": {outbox.KindGitHubSetField, obj{"project": "gh:P", "field": "F", "field_name": "Status", "type": "single_select", "value": "id2", "display": "Done",
-			"item_name": "", "by": "", "viewer": ""}, obj{"value": "id1"}, `[{"name":"Status","after":"Done"}]`},
+			"item_name": "", "by": "", "viewer": ""}, obj{"value": "id1"}, `[{"name":"Status","after":"Done (id2)"}]`},
 		"github.set_field, was empty": {outbox.KindGitHubSetField, obj{"field": "F", "field_name": "Status", "value": nil}, obj{"value": nil},
 			`[{"name":"Status","before":null,"after":null}]`},
 		"add_comment":             {outbox.KindAddComment, obj{"text": "了解", "html_text": "<body>x</body>"}, nil, `[{"name":"text","before":null,"after":"了解"}]`},
@@ -101,8 +105,8 @@ func TestListChangesOfEachKind(t *testing.T) {
 		"create_task": {outbox.KindCreateTask, obj{"workspace": "w1", "name": "新", "project": "p1", "section": "s1", "notes": "", "html_notes": "<body/>", "due_on": "2026-12-20",
 			"custom_fields": obj{"71": "url", "73": "o1", "74": []any{"o1", "o2"}, "75": obj{"date": "2026-12-21"}, "76": 5.0}}, nil,
 			`[{"name":"name","before":null,"after":"新"},{"name":"project","before":null,"after":"p1"},{"name":"section","before":null,"after":"s1"},` +
-				`{"name":"due_on","before":null,"after":"2026-12-20"},{"name":"PR","before":null,"after":"url"},{"name":"状態","before":null,"after":"進行中"},` +
-				`{"name":"74","before":null,"after":"進行中, 済み"},{"name":"75","before":null,"after":"2026-12-21"},{"name":"76","before":null,"after":5}]`},
+				`{"name":"due_on","before":null,"after":"2026-12-20"},{"name":"PR","before":null,"after":"url"},{"name":"状態","before":null,"after":"進行中 (o1)"},` +
+				`{"name":"74","before":null,"after":"進行中 (o1), 済み (o2)"},{"name":"75","before":null,"after":"2026-12-21"},{"name":"76","before":null,"after":5}]`},
 		"move_task": {outbox.KindMoveTask, obj{"project": "p1", "section": "s2", "section_name": "完了"}, obj{"section": "s1"},
 			`[{"name":"section","before":"進行中","after":"完了"}]`},
 		"move_task, not cached":        {outbox.KindMoveTask, obj{"section": "s2"}, obj{"section": "s9"}, `[{"name":"section","before":"s9","after":"s2"}]`},
@@ -368,7 +372,7 @@ func TestListChangesNamesFromTheCache(t *testing.T) {
 	}
 	b, _ := json.Marshal(v.Approvals[0].Changes)
 	for _, want := range []string{`{"name":"section","before":"進行中","after":"完了"}`, `{"name":"parent","before":"ログイン","after":"画面"}`,
-		`{"name":"作業ステータス","before":null,"after":"レビュー中"}`,
+		`{"name":"作業ステータス","before":null,"after":"レビュー中 (o2)"}`,
 		`{"name":"PR","before":"` + prURL1 + `","after":"` + prURL1 + ` ` + prURL2 + `","append":["` + prURL2 + `"]}`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("lacks %s:\n%s", want, b)

@@ -318,6 +318,14 @@ func ParseAgentChatApplied(raw string) ([]readmodel.AgentChatApplied, error) {
 	return list, nil
 }
 
+// DeleteAgentTalks deletes every conversation with its turns and every request to a watching
+// agent, as a reset does (a logout). The watchers go on watching.
+func (s *Store) DeleteAgentTalks(ctx context.Context) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		return emptyTablesOfTx(ctx, tx, func(e tableEntry) bool { return e.owner == ownerWatch })
+	})
+}
+
 // DeleteAgentChat deletes conversation id and its turns (readmodel.ErrNotFound when there
 // is none).
 func (s *Store) DeleteAgentChat(ctx context.Context, id string) error {

@@ -39,6 +39,9 @@ $ asagao web
 
 It opens the list of the approvals (`/`). Open their contents, choose the ones to approve, check once with your passkey, and the chosen ones are approved and sent together. The values before are read again from Asana, and one that changed after you opened it is not approved.
 
+- **Opening a content from the list does not choose it.** Choose it with "Choose this approval" on its screen, or with its check in the list. Only when you open the URL of one approval directly (`asagao web open <approval ID>`, for example) is that one chosen from the start.
+- Before the passkey, the dialog shows, for each approval chosen, its summary and how each of its writes starts (a comment's text, a field's new value), a line each (up to 5 for one approval). It tells apart approvals with the same summary, such as two comments on one task.
+
 - `--print-url` prints a URL (one use, 60 seconds) instead of opening the browser, and goes on running.
 - There is one `asagao web` per user. While one runs, `asagao web` listens on nothing new: it opens the running one's list and ends.
 - It stops after 15 minutes with nothing done (the list's refresh every 5 seconds does not count). When it stops, it drops every screen, challenge, token and cookie session.
@@ -58,7 +61,7 @@ When agents labelled their approvals with a lane (`asagao mcp --lane <lane>`, `A
 Open an approval's content and press "Change": each write gets inputs for its fields (what the TUI's table of `e` does. Texts and dates are typed; for a person, a project, a section, a task, a tag or an option, type its gid or pick it from "Options").
 
 1. Change a field's value, mark a field "Do not send", add a field or a write with "+ Add a field or a write" (a tag, a follower, a project, a dependency, a custom field, a parent, a move), or take a write out with "Take this write out".
-2. "Check the changes" shows the fields that change (before → after) and the writes taken out (those of the same group, and those that name what one taken out makes (a task, a section, an option, …), and those that set a value of a custom field one taken out adds to the project, go with them). Nothing changes yet.
+2. "Check the changes" shows the fields that change (before → after) and the writes taken out (those of the same group, and those that name what one taken out makes (a task, a section, an option, …), and those that set a value of a custom field one taken out adds to the project, go with them). Of a long text, only the parts that differ and what is around them are shown; when the differences are too long to show, it says so. Nothing changes yet.
 3. "Save with a passkey" and your touch save all the changes at once. If one is refused, nothing changes.
 4. Once saved, the approval's screen is made again. **It is not approved yet.** Look at the new content (`✎` and the AI values) and approve it with a passkey as usual.
 

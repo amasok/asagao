@@ -63,12 +63,16 @@ outbox の送信 (push)、同期全体 (`Syncer.Run`)、初期化 (`ResetUpTo`) 
 - **THEN** キャッシュは消え、ローカルのタスク 5 件はそのまま残る
 
 ### Requirement: 読んだ文字は端末で安全にする
-store から読む文字列の列は、すべて termsafe を通して端末の制御文字を取り除く (MUST)。ドライバーを包む形で入れ、グローバルには登録しない。TEXT 列の JSON は、デコードする場所で `termsafe.Unmarshal` を使う。
-根拠: internal/store/termsafe_driver.go:18-124; store.go:44; TestStoreReadsAreTerminalSafe, TestStoreOtherTextsAreTerminalSafe
+store から読む文字列の列は、すべて termsafe を通して端末の制御文字を取り除く (MUST)。ドライバーを包む形で入れ、グローバルには登録しない。TEXT 列の JSON は、デコードする場所で `termsafe.Unmarshal` を使う。幅の無い文字も取り除く: U+200B・U+2060〜U+2064・U+FEFF はいつも、字形の選択子 (U+FE00〜U+FE0F は見える文字、U+E0100〜U+E01EF は漢字) は直後の 1 つのほかを、U+200C・U+200D は見える文字の間の 1 つのほかを落とす。文字参照で書いたものも同じ。
+根拠: internal/domain/oneline/invisible.go; internal/store/termsafe_driver.go:18-124; store.go:44; TestStoreReadsAreTerminalSafe, TestStoreOtherTextsAreTerminalSafe
 
 #### Scenario: タスク名にエスケープシーケンス
 - **WHEN** Asana から来たタスク名に ESC の制御文字がある
 - **THEN** store から読んだ名前に制御文字はない
+
+#### Scenario: 見えない文字の並び
+- **WHEN** Asana から来たタスク名に、字形の選択子がいくつも続く
+- **THEN** store から読んだ名前に残る選択子は、文字の直後の 1 つまでで、絵文字と漢字の字形は変わらない
 
 ### Requirement: 大きな取り込みでもほかの書き手を待たせない
 タスクの upsert は、約 500ms ごとのトランザクションに分け、間に 150ms 空ける (MUST)。

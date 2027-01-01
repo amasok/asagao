@@ -120,37 +120,58 @@ func WithoutGitHubMarker(body string) string {
 
 // StripGitHubMarkers takes every "<!-- asagao:send:" out of s (case not minded), so that a
 // marker written in a desk task's notes (by hand, or by an agent) cannot pass for the
-// marker of another send.
+// marker of another send. What is left has nothing oneline.Seen would leave out: a marker
+// taken out may put a joiner or a selector out of its place, and the store's reads would
+// drop that one after the text was checked.
 func StripGitHubMarkers(s string) string {
-	for {
-		i := indexASCIIFold(s, markerOpen)
-		if i < 0 {
+	for range maxStripRounds {
+		next := oneline.Seen(stripMarkers(s))
+		if next == s {
 			return s
 		}
-		s = s[:i] + s[i+len(markerOpen):]
+		s = next
 	}
+	// made to go round and round: without any joiner or selector, once is enough
+	return stripMarkers(strings.Map(func(r rune) rune {
+		if oneline.Hidden(r) || oneline.Placed(r) {
+			return -1
+		}
+		return r
+	}, s))
 }
 
-// indexASCIIFold is the index of sub (ASCII) in s, ASCII letters' case not minded: the
-// bytes of s are compared as they are (strings.ToLower would move them: invalid UTF-8
-// grows, "İ" shrinks).
-func indexASCIIFold(s, sub string) int {
+// maxStripRounds bounds StripGitHubMarkers, each round of which reads the text once.
+const maxStripRounds = 8
+
+// stripMarkers is s without any markerOpen, nor one made by taking out another, in one
+// pass. ASCII letters' case is not minded, and the bytes of s are compared as they are
+// (strings.ToLower would move them: invalid UTF-8 grows, "İ" shrinks).
+func stripMarkers(s string) string {
 	lower := func(b byte) byte {
 		if 'A' <= b && b <= 'Z' {
 			return b + 'a' - 'A'
 		}
 		return b
 	}
-outer:
-	for i := 0; i+len(sub) <= len(s); i++ {
-		for j := range len(sub) {
-			if lower(s[i+j]) != lower(sub[j]) {
-				continue outer
+	ends := func(b []byte) bool {
+		if len(b) < len(markerOpen) {
+			return false
+		}
+		b = b[len(b)-len(markerOpen):]
+		for i := len(b) - 1; i >= 0; i-- {
+			if lower(b[i]) != markerOpen[i] {
+				return false
 			}
 		}
-		return i
+		return true
 	}
-	return -1
+	out := make([]byte, 0, len(s))
+	for i := range len(s) {
+		if out = append(out, s[i]); ends(out) {
+			out = out[:len(out)-len(markerOpen)]
+		}
+	}
+	return string(out)
 }
 
 // GitHubChecklistItem is a line of the checklist a desk task's subtasks become.
@@ -172,14 +193,9 @@ func CheckGitHubTitle(s string) error {
 // The spaces inside are kept (oneline.Fold, not oneline.String): it is the text sent.
 func GitHubTitle(name string) string { return strings.TrimSpace(oneline.Fold(name)) }
 
-// cleanNotes drops the control characters of notes (oneline.Dropped) but line breaks and tabs.
+// cleanNotes drops the control characters of notes (oneline.Filter) but line breaks and tabs.
 func cleanNotes(s string) string {
-	return strings.Map(func(r rune) rune {
-		if r != '\n' && r != '\r' && r != '\t' && oneline.Dropped(r) {
-			return -1
-		}
-		return r
-	}, s)
+	return oneline.Filter(s, func(r rune) bool { return r != '\n' && r != '\r' && r != '\t' && oneline.Dropped(r) })
 }
 
 // GitHubNotes are a desk task's notes as GitHubBody has them.

@@ -42,19 +42,32 @@ func unusedIn(md string, marks []string) string {
 	return ""
 }
 
+// newMarkdown reads one text as glamour does (GFM and definition lists), its tables within
+// maxCells.
+func newMarkdown() goldmark.Markdown {
+	return goldmark.New(
+		goldmark.WithExtensions(extension.Linkify, extension.Strikethrough, extension.TaskList, extension.DefinitionList),
+		goldmark.WithParserOptions(
+			parser.WithAutoHeadingID(),
+			parser.WithParagraphTransformers(util.Prioritized(&tableLimit{ParagraphTransformer: extension.NewTableParagraphTransformer()}, 200)),
+			parser.WithASTTransformers(util.Prioritized(extension.NewTableASTTransformer(), 0)),
+		),
+	)
+}
+
 // renderMarkdown is glamour's rendering of md (what glamour.TermRenderer does, which does
 // not give the parsed Markdown), with lines that may end between two characters of Japanese.
-func renderMarkdown(md string, style glamouransi.StyleConfig, width int) (string, error) {
-	gm := goldmark.New(
-		goldmark.WithExtensions(extension.GFM, extension.DefinitionList),
-		goldmark.WithParserOptions(parser.WithAutoHeadingID()),
-	)
+// It draws the first limit blocks (0: all), and returns how many it drew and how many lines
+// of md it left out.
+func renderMarkdown(md string, style glamouransi.StyleConfig, width, limit int) (out string, blocks, rest int, err error) {
+	gm := newMarkdown()
 	// (set after the extensions, which add renderers of HTML to the one there is)
 	gm.SetRenderer(renderer.NewRenderer(renderer.WithNodeRenderers(
 		util.Prioritized(glamouransi.NewRenderer(glamouransi.Options{WordWrap: width, Styles: style}), 1000))))
-	source := []byte(md)
+	source := []byte(boundMarkers(md))
 	doc := gm.Parser().Parse(text.NewReader(source))
 	source = flattenNesting(doc, source, maxNesting(md, doc, width))
+	blocks, rest = cutBlocks(doc, source, limit)
 	amp, back := unusedIn(md, ampMarks), "&"
 	if amp == "" { // (a text with every one of them: its & are not shown)
 		amp, back = "\ufffd", "\ufffd"
@@ -66,13 +79,13 @@ func renderMarkdown(md string, style glamouransi.StyleConfig, width int) (string
 	}
 	var b bytes.Buffer
 	if err := gm.Renderer().Render(&b, source, doc); err != nil {
-		return "", err
+		return "", 0, 0, err
 	}
-	out := strings.ReplaceAll(b.String(), amp, back)
+	out = strings.ReplaceAll(b.String(), amp, back)
 	if mark != "" {
 		out = strings.ReplaceAll(out, mark, "")
 	}
-	return out, nil
+	return out, blocks, rest, nil
 }
 
 // keepWithin wraps again the lines of rendered that are wider than width, each behind what it

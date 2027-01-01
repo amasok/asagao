@@ -21,6 +21,8 @@ test("the text is sent as the host takes it: no control characters, nothing that
   assert.equal(clean("a\r\nb\rc\n\td"), "a\nb\nc\n\td");
   assert.equal(clean("a\u0000b\u001b[31mc\u007fd\u0085e"), "ab[31mcde");
   assert.equal(clean("a\u2028b\u2029c\u202ed\u2066e\u2069f\u{e0041}g"), "abcdefg");
+  assert.equal(clean("\ufeffは\u200bい\u2060"), "はい", "what has no width goes");
+  assert.ok(!sendable(clean("\u200b\ufeff")));
   assert.equal(clean("家族 👨‍👩‍👧 と"), "家族 👨‍👩‍👧 と", "the joiner of emoji stays");
   assert.equal(clean("a\ud800b"), "a\ufffdb", "half a character is none");
   assert.equal(length("👍a"), 2);

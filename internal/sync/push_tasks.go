@@ -431,7 +431,7 @@ func findCreatedTask(s *Pusher, ctx context.Context, op outbox.Op, p outbox.Crea
 	}
 	same := func(startDropped bool) func(model.Task) bool {
 		return func(t model.Task) bool {
-			return !used[t.GID] && t.Name == p.Name && f.recent(t.CreatedAt) && f.byMe(t.CreatedBy) && sameTaskFields(t, p, startDropped)
+			return !used[t.GID] && sameName(t.Name, p.Name) && f.recent(t.CreatedAt) && f.byMe(t.CreatedBy) && sameTaskFields(t, p, startDropped)
 		}
 	}
 	t, m := pick(tasks, same(false))
@@ -513,7 +513,7 @@ func findDuplicate(s *Pusher, ctx context.Context, op outbox.Op, p outbox.Duplic
 		return sent, notFound, err
 	}
 	same := func(t model.Task) bool {
-		return !used[t.GID] && t.Name == p.Name && t.GID != src.GID && f.recent(t.CreatedAt)
+		return !used[t.GID] && sameName(t.Name, p.Name) && t.GID != src.GID && f.recent(t.CreatedAt)
 	}
 	t, m := pick(tasks, func(t model.Task) bool { return same(t) && f.byMe(t.CreatedBy) })
 	if m == notFound && slices.ContainsFunc(tasks, same) {

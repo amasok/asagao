@@ -257,7 +257,7 @@ func TestMarkdownDeepNesting(t *testing.T) {
 			// (drawn in 0.1 to 0.5 s; seconds before. With -race it takes over ten times as
 			// long, which says nothing of what a user waits: only the text is looked at)
 			start := time.Now()
-			out := m.markdown(md, width)
+			out := m.markdownWhole(md, width) // (longer ones than are drawn whole)
 			took := time.Since(start)
 			t.Logf("%s at %d: %v", name, width, took)
 			if !raceEnabled && took > 5*time.Second {

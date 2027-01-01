@@ -334,6 +334,9 @@ type screenEntry struct {
 	// page folds a long one).
 	Edited bool         `json:"edited,omitempty"`
 	Agent  []screenItem `json:"agent,omitempty"`
+	// sent is a GitHub field and the value it is sent, for headsOf (its Items are the whole
+	// payload, in which the value may be past what headsOf shows).
+	sent string
 }
 
 type screenField struct {
@@ -388,7 +391,7 @@ func (s *Server) webScreenOf(ctx context.Context, sc readmodel.ApprovalScreen) (
 	}
 	out.Ops = len(rec.Ops)
 	for _, line := range approval.RationaleLines(rec.Rationale) {
-		out.Rationale = append(out.Rationale, format.Visible(line))
+		out.Rationale = append(out.Rationale, format.VisibleEnds(line))
 	}
 	if rec.EditedBy != "" {
 		out.Edited = tEditedBy.F(l, one(rec.EditedBy), one(rec.EditedAt))
@@ -406,6 +409,9 @@ func (s *Server) webScreenOf(ctx context.Context, sc readmodel.ApprovalScreen) (
 			after := rec.Edits.Entries[strconv.Itoa(e.Op.ApprovalSeq)].AgentAfter
 			if body, ok := after["body"].(string); ok && e.Op.Kind == outbox.KindGitHubAddComment { // without its marker
 				after = map[string]any{"body": outbox.GitHubEditableBody(body, outbox.FieldStr(e.Op, "marker"))}
+			}
+			if s, _, ok := app.ApprovalFieldPair(e.Op, after, p.names); ok && after["value"] != nil { // (its name is in it)
+				after = map[string]any{"value": s}
 			}
 			se.Edited, se.Agent = true, p.agent(after)
 		}
@@ -435,7 +441,7 @@ type painter struct {
 
 // one is a value that must stay on one line (a name, a link, who wrote it): visible, its
 // line breaks as ⏎.
-func one(s string) string { return strings.ReplaceAll(format.Visible(s), "\n", "⏎") }
+func one(s string) string { return strings.ReplaceAll(format.VisibleEnds(s), "\n", "⏎") }
 
 // agent words the agent's values of the fields a person changed (keys of a payload): a
 // rich text as its text, a description's plain twin left out when its rich one is there.
@@ -496,7 +502,7 @@ func (p painter) shownPair(before, after richtext.Source) (b, a string) {
 		listed[i] = m.GID
 	}
 	b, a = richtext.ShownPair(p.refs.Named(), listed, before, after)
-	return format.Visible(b), format.Visible(a)
+	return format.VisibleEnds(b), format.VisibleEnds(a)
 }
 
 // sameNotes reports whether the rich description of op, as it is shown, says all of its
@@ -512,7 +518,7 @@ func (p painter) sameNotes(op outbox.Op) bool {
 func (p painter) links(html string, out *screenEntry) {
 	if !richtext.Kept(html) {
 		out.More = true
-		out.Items = append(out.Items, screenItem{Key: format.SentHTMLLabel(p.lang), Value: format.Visible(html)})
+		out.Items = append(out.Items, screenItem{Key: format.SentHTMLLabel(p.lang), Value: format.VisibleEnds(html)})
 	}
 	links, mentions := app.ApprovalLinks(html)
 	for _, ln := range links {
@@ -533,7 +539,7 @@ func (p painter) value(v any) string {
 		if v == "" {
 			return tNone.In(p.lang)
 		}
-		return format.Visible(v)
+		return format.VisibleEnds(v)
 	case bool:
 		if v {
 			return tYes.In(p.lang)
@@ -544,9 +550,9 @@ func (p painter) value(v any) string {
 	}
 	b, err := json.Marshal(v)
 	if err != nil {
-		return format.Visible(fmt.Sprint(v))
+		return format.VisibleEnds(fmt.Sprint(v))
 	}
-	return format.Visible(string(b))
+	return format.VisibleEnds(string(b))
 }
 
 func (p painter) personValue(v any) string {
@@ -572,7 +578,7 @@ func (p painter) richText(v any) string {
 	if s == "" {
 		return tNone.In(p.lang)
 	}
-	return format.Visible(richtext.ToEditableMarkdown(s))
+	return format.VisibleEnds(richtext.ToEditableMarkdown(s))
 }
 
 // form is how an entry of kind k is shown.
@@ -590,7 +596,7 @@ func form(k outbox.Kind) string {
 func (p painter) entry(e readmodel.ApprovalEntry) screenEntry {
 	op := e.Op
 	k := string(op.Kind)
-	out := screenEntry{Kind: one(k), What: one(format.DescribeChange(p.lang, op)), Target: one(op.TaskName) + " (" + one(op.TaskGID) + ")",
+	out := screenEntry{Kind: one(k), What: one(format.DescribeChange(p.lang, app.ApprovalShownOp(op, p.names))), Target: one(op.TaskName) + " (" + one(op.TaskGID) + ")",
 		Form: form(op.Kind)}
 	out.Deletes = strings.HasPrefix(k, "delete_") || strings.HasPrefix(k, "remove_")
 	out.Notifies = op.Kind == outbox.KindAddFollower || op.Kind == outbox.KindUpdateStory
@@ -608,7 +614,7 @@ func (p painter) entry(e readmodel.ApprovalEntry) screenEntry {
 		if op.Kind == outbox.KindGitHubAddComment { // where it goes, all of its text (Issue #327)
 			op = outbox.ShownOp(op)
 			body, _ := op.Payload["body"].(string)
-			vb := format.Visible(body)
+			vb := format.VisibleEnds(body)
 			out.Body, out.Notifies = &vb, true
 			out.Items = p.items(op, []string{"body"})
 			break
@@ -624,6 +630,9 @@ func (p painter) entry(e readmodel.ApprovalEntry) screenEntry {
 			}
 			break
 		}
+		if _, now, ok := app.ApprovalFieldPair(op, nil, p.names); ok {
+			out.sent = one(str(op.Payload, "field_name")) + ": " + p.value(now)
+		}
 		out.Items = p.items(op, nil)
 		p.links(str(op.Payload, "html_notes"), &out)
 	}
@@ -635,17 +644,8 @@ func (p painter) fields(e readmodel.ApprovalEntry) []screenField {
 	op := e.Op
 	if op.Kind == outbox.KindSetCustomField {
 		c, _ := outbox.BestEffortPayload[outbox.SetCustomField](op)
-		before, _ := e.Before["display"].(string)
-		if before == "" {
-			before = p.value(e.Before["value"])
-		} else {
-			before = format.Visible(before)
-		}
-		after := format.Visible(c.Display)
-		if c.Display == "" {
-			after = p.value(c.Value)
-		}
-		return []screenField{{Label: one(c.FieldName), Before: before, After: after}}
+		before, after, _ := app.ApprovalFieldPair(op, e.Before, p.names)
+		return []screenField{{Label: one(c.FieldName), Before: p.value(before), After: p.value(after)}}
 	}
 	keys := make([]string, 0, len(op.Payload))
 	for k := range op.Payload {
@@ -763,6 +763,10 @@ func (p painter) changedSinceQueued(e readmodel.ApprovalEntry) []string {
 			label = c.FieldName
 		}
 		was, now := p.payloadValue(k, e.Op.Base[k]), p.payloadValue(k, before)
+		if s, _, ok := app.ApprovalFieldPair(e.Op, e.Op.Base, p.names); ok && k == "value" {
+			n, _, _ := app.ApprovalFieldPair(e.Op, e.Before, p.names)
+			was, now = p.value(s), p.value(n)
+		}
 		if k == "html_notes" {
 			was, now = p.richText(e.Op.Base[k]), p.richText(before)
 		}

@@ -330,29 +330,10 @@ func parseList(lines []string) Parsed {
 }
 
 // Clean is s without the characters that could drive a terminal or change how the text
-// around it looks (oneline.Dropped), line breaks and tabs kept; invalid UTF-8 becomes
+// around it looks (oneline.Filter), line breaks and tabs kept; invalid UTF-8 becomes
 // U+FFFD. ("\r" is dropped: a line break is "\n".)
 func Clean(s string) string {
-	var b strings.Builder
-	b.Grow(len(s))
-	for i, r := range s {
-		switch {
-		case r == utf8.RuneError && !validAt(s, i):
-			b.WriteRune(utf8.RuneError)
-		case r == '\n' || r == '\t':
-			b.WriteRune(r)
-		case oneline.Dropped(r):
-		default:
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
-
-// validAt reports whether the U+FFFD at s[i] is written as one (not invalid UTF-8).
-func validAt(s string, i int) bool {
-	_, size := utf8.DecodeRuneInString(s[i:])
-	return size == 3
+	return oneline.Filter(s, func(r rune) bool { return r != '\n' && r != '\t' && oneline.Dropped(r) })
 }
 
 // Name is s as a subtask's name: cleaned, on one line (desk.OneLine), at most MaxName

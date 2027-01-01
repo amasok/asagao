@@ -404,8 +404,8 @@ func TestWebScreenVisible(t *testing.T) {
 			t.Errorf("the screen passes %q", bad)
 		}
 	}
-	if !bytes.Contains(s, []byte("⟨U+200B⟩")) || !bytes.Contains(s, []byte("⟨U+200F⟩")) {
-		t.Errorf("the override is not shown as its code: %s", s)
+	if bytes.Contains(s, []byte("\u200b")) || !bytes.Contains(s, []byte("⟨U+200F⟩")) {
+		t.Errorf("an invisible character is not shown as its code: %s", s)
 	}
 	_, js, _ := b.do("GET", "/app.js", nil)
 	if bytes.Contains(js, []byte("innerHTML")) || bytes.Contains(js, []byte("insertAdjacentHTML")) || bytes.Contains(js, []byte("eval(")) {

@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	"github.com/amasok/asagao/internal/asana/model"
-	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/task"
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
 )
 
 // The kinds of a batch's writes (Issue #387, openspec outbox-core design-task.md 3 章):
@@ -237,11 +237,13 @@ func checkCreate(c *batchCheck, s *checkedStep) (batchOp, error) {
 	return op, nil
 }
 
-// batchUpdate changes task gid's fields (in) and custom fields (cf).
+// batchUpdate changes task gid's fields (in) and custom fields (cf; changes: from what and
+// to what, as the check found them).
 type batchUpdate struct {
-	gid string
-	in  UpdateTaskInput
-	cf  []batchField
+	gid     string
+	in      UpdateTaskInput
+	cf      []batchField
+	changes []FieldChange
 }
 
 // batchField is a custom field an update sets (value, as given) or appends to (add, after
@@ -258,7 +260,32 @@ func (o batchUpdate) target() string { return o.gid }
 
 func (o batchUpdate) needsConfirm() bool { return len(o.cf) > 0 }
 
-func (o batchUpdate) confirmPart(context.Context, *Batch) (string, error) { return "", nil }
+// confirmPart is its custom fields' changes from the values they have now: the batch's token
+// is no longer good once one of them has another value, as update_task's alone. Unlike that
+// one's, it takes those unchanged and those with an unsent change too.
+func (o batchUpdate) confirmPart(context.Context, *Batch) (string, error) {
+	if len(o.changes) == 0 {
+		return "", nil
+	}
+	return confirmToken(o.gid, "", o.changes), nil
+}
+
+// shownChanges are its custom fields' changes as a dry run gives them: the values as an
+// approval of them would show them, and cut as a list of approvals cuts them.
+func (o batchUpdate) shownChanges() []readmodel.ApprovalChangeField {
+	var out []readmodel.ApprovalChangeField
+	for _, c := range o.changes {
+		before := any(approvalFieldText(c.Type, c.before, c.Before, nil))
+		var add []string
+		for _, f := range o.cf {
+			if f.gid == c.FieldGID && f.add != "" {
+				add = []string{f.add}
+			}
+		}
+		out = append(out, listField(orGID(c.FieldName, c.FieldGID), &before, approvalFieldText(c.Type, c.after, c.After, nil), add))
+	}
+	return out
+}
 
 func (o batchUpdate) write(ctx context.Context, b *Batch, r refs, _ bool) (WriteResult, string, error) {
 	var res WriteResult
@@ -367,7 +394,7 @@ func checkUpdate(c *batchCheck, s *checkedStep) (batchOp, error) {
 	if err != nil {
 		return nil, err
 	}
-	cf, err := c.updateFields(s, a, ref)
+	cf, fieldChanges, err := c.updateFields(s, a, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -395,68 +422,66 @@ func checkUpdate(c *batchCheck, s *checkedStep) (batchOp, error) {
 		}
 	}
 	t.subtype, t.start, t.due = subtype, start, due
-	return batchUpdate{gid: a.GID, in: in, cf: cf}, nil
+	return batchUpdate{gid: a.GID, in: in, cf: cf, changes: fieldChanges}, nil
 }
 
 // updateFields reads and checks the custom fields an update sets and appends to (Issue
 // #337, agent-info design.md 2): as update_task alone does, and against the writes before
 // it. A field one of them appended to cannot be set (the text would be lost) nor the other
-// way round; one appended to twice is checked with the first text added. Fields are told
-// apart by their gid. ref: the task is one the batch creates, whose values go in its
+// way round; one written twice is checked and shown from what the first leaves. Fields are
+// told apart by their gid. ref: the task is one the batch creates, whose values go in its
 // create_task.
-func (c *batchCheck) updateFields(s *checkedStep, a batchUpdateArgs, ref bool) ([]batchField, error) {
+func (c *batchCheck) updateFields(s *checkedStep, a batchUpdateArgs, ref bool) ([]batchField, []FieldChange, error) {
 	sep, err := AppendSeparatorArg(a.AppendSeparator, len(a.AppendCustomFields))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(a.CustomFields)+len(a.AppendCustomFields) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if ref {
-		return nil, i18n.Errorf(tBatchRefFields)
+		return nil, nil, i18n.Errorf(tBatchRefFields)
 	}
 	sets, err := c.b.Relations.ResolveFields(c.ctx, a.GID, a.CustomFields)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	adds, err := c.b.Relations.ResolveAppends(c.ctx, a.GID, sep, a.AppendCustomFields)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	s.allow.Fields, s.allow.Appends = sets, adds
 	all := slices.Concat(sets, adds)
 	if err := CheckFieldsOnce(all); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for i, f := range all {
 		was, ok := c.fields[[2]string{a.GID, f.Field.GID}]
 		if ok && was.appended != (f.Append != "") {
-			return nil, i18n.Errorf(tBatchFieldMixed, f.Field.Name)
+			return nil, nil, i18n.Errorf(tBatchFieldMixed, f.Field.Name)
 		}
-		if ok && was.appended {
-			all[i].Field.Value, all[i].Field.Display = was.value, was.value
+		if ok {
+			all[i].Field.Value, all[i].Field.Display = was.value, was.display
 		}
 	}
-	if len(adds) > 0 { // what the texts make is not too long, before anything is written
-		if _, err := c.b.Relations.PlanFields(c.ctx, a.GID, all); err != nil {
-			return nil, err
-		}
+	// (what the texts make is not too long, before anything is written)
+	plan, err := c.b.Relations.PlanFields(c.ctx, a.GID, all)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, ch := range plan.Changes {
+		c.fields[[2]string{a.GID, ch.FieldGID}] = vfield{appended: ch.Op == FieldOpAppend, value: ch.after, display: ch.After}
 	}
 	names := slices.Sorted(maps.Keys(a.CustomFields)) // (the order sets are in)
 	out := make([]batchField, 0, len(all))
 	for i, f := range all {
 		bf := batchField{gid: f.Field.GID, name: f.Field.Name, add: f.Append, sep: f.Separator}
-		v := vfield{appended: f.Append != ""}
-		if v.appended {
-			cur, _ := f.Field.Value.(string)
-			v.value, _ = outbox.AppendTextSep(cur, f.Append, f.Separator)
-		} else {
+		if f.Append == "" {
 			bf.value = a.CustomFields[names[i]]
 		}
-		c.fields[[2]string{a.GID, bf.gid}] = v
 		out = append(out, bf)
 	}
-	return out, nil
+	return out, plan.Changes, nil
 }
 
 // batchMove moves a task to a place of a project.

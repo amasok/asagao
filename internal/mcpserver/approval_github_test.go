@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -202,6 +203,19 @@ func TestApprovalGitHubFieldRewrittenIsHeld(t *testing.T) {
 	}
 	if s, _ := e.state(id); s != approval.StateHeld {
 		t.Fatalf("state = %s", s)
+	}
+}
+
+// get_approval says the value a GitHub field is sent as the screens do, by name and ID.
+func TestApprovalGitHubShowsTheValueSent(t *testing.T) {
+	e := newGHApprovalEnv(t)
+	d, err := e.apv.Show(e.tui, e.queue())
+	if err != nil || len(d.Ops) != 1 || len(d.Ops[0].Fields) != 1 {
+		t.Fatalf("show = %+v, %v", d.Ops, err)
+	}
+	f, sent := d.Ops[0].Fields[0], d.Ops[0].Items["value"]
+	if want := fmt.Sprintf("Done (%v)", sent); f.Name != "Status" || f.After != want || sent == nil {
+		t.Errorf("field = %+v, want after %q", f, want)
 	}
 }
 

@@ -99,6 +99,7 @@ func byGlamour(t *testing.T, md string, width int) string {
 	t.Helper()
 	cfg, zero := glamourstyles.DarkStyleConfig, uint(0)
 	cfg.Document.Margin, cfg.Document.BlockPrefix, cfg.Document.BlockSuffix = &zero, "", ""
+	cfg.CodeBlock.Chroma = nil // (code in one color: markdownStyle)
 	r, err := glamour.NewTermRenderer(glamour.WithStyles(cfg), glamour.WithWordWrap(width))
 	if err != nil {
 		t.Fatal(err)

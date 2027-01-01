@@ -78,17 +78,17 @@ func (a *app) contextCmd() *cobra.Command {
 }
 
 func printWorkContext(out io.Writer, l i18n.Lang, w usecase.WorkContext) {
-	fmt.Fprintln(out, ".asana.json: "+w.Path)
+	fmt.Fprintln(out, ".asana.json: "+oneLine(w.Path))
 	ref := func(label string, r *usecase.ContextRef, extra string) {
 		switch {
 		case r == nil:
 			return
 		case r.Error != "":
-			fmt.Fprintln(out, tContextError.F(l, label, r.Value, r.Error))
+			fmt.Fprintln(out, tContextError.F(l, label, oneLine(r.Value), oneLine(r.Error)))
 		case r.Name == "":
 			fmt.Fprintf(out, "%s: %s\n", label, r.GID)
 		default:
-			fmt.Fprintf(out, "%s: %s (%s)%s\n", label, r.Name, r.GID, extra)
+			fmt.Fprintf(out, "%s: %s (%s)%s\n", label, oneLine(r.Name), r.GID, extra)
 		}
 	}
 	ref(tContextProject.In(l), w.Project, "")

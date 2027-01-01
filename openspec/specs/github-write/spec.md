@@ -181,7 +181,7 @@ MCP の `send_to_github` は、`dry_run: true` で送るもの・送らないも
 - **THEN** 断り、outbox に何も積まない
 
 ### Requirement: Issue と PR の Item にコメントを書く
-asagao は、設定にある Project の、キャッシュにある Item の中身が Issue か PR のとき、コメントを `place = 'github'` の `github.add_comment` として outbox に積み、`addComment` で送る (MUST)。相手の id はキャッシュから取り、引数では受けない。下書きの Item・キャッシュに無い Item・空の本文・60,000 文字を超える本文・改行とタブのほかの制御文字を含む本文は、積まずに断る。本文に書かれた asagao の印の始まりは取り除く。コメントの編集と削除はしない。
+asagao は、設定にある Project の、キャッシュにある Item の中身が Issue か PR のとき、コメントを `place = 'github'` の `github.add_comment` として outbox に積み、`addComment` で送る (MUST)。相手の id はキャッシュから取り、引数では受けない。下書きの Item・キャッシュに無い Item・空の本文・60,000 文字を超える本文・改行とタブのほかの制御文字を含む本文は、積まずに断る。幅の無い文字 (U+200B など) は断らずに除き、dry run・承認の画面・送る本文を同じにする。本文に書かれた asagao の印の始まりは取り除く。コメントの編集と削除はしない。
 根拠: Issue #327 (design-327.md)
 
 #### Scenario: Issue にコメントを書く

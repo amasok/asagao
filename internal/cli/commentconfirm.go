@@ -118,7 +118,7 @@ func printCommentPlan(w io.Writer, l i18n.Lang, p *usecase.CommentPlan, confirm 
 	case usecase.CommentOpDelete:
 		head, before = tCommentTaskDelete, tCommentTextDelete
 	}
-	fmt.Fprintln(w, "  "+head.F(l, task))
+	fmt.Fprintln(w, "  "+head.F(l, oneLine(task)))
 	block := func(t i18n.Text, text string) {
 		fmt.Fprintln(w, "  "+t.In(l))
 		for _, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
@@ -151,7 +151,7 @@ func printCommentPlan(w io.Writer, l i18n.Lang, p *usecase.CommentPlan, confirm 
 				names[i] = m.GID
 			}
 		}
-		fmt.Fprintln(w, "  "+tCommentMentions.F(l, strings.Join(names, ", ")))
+		fmt.Fprintln(w, "  "+tCommentMentions.F(l, oneLine(strings.Join(names, ", "))))
 	}
 	switch {
 	case p.LocalOnly:

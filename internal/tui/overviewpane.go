@@ -293,7 +293,7 @@ func (m *Model) overviewLines(w int, whole bool) []string {
 		}
 	}
 	notes := func(md string) {
-		out = append(out, strings.Split(m.markdown(md, w), "\n")...)
+		out = append(out, strings.Split(m.markdown(md, w, "asagao project show", sc.project), "\n")...)
 	}
 	if about := m.overviewAbout(d); about != "" {
 		out = append(out, m.st.dim.Render(about))

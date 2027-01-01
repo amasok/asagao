@@ -142,6 +142,8 @@ func (f *fakeChats) DeleteAgentChat(_ context.Context, id string) error {
 	return nil
 }
 
+func (f *fakeChats) DeleteAgentTalks(context.Context) error { return nil }
+
 func TestAgentChatsToContinue(t *testing.T) {
 	ctx := context.Background()
 	f := &fakeChats{chat: readmodel.AgentChat{AgentChatSummary: readmodel.AgentChatSummary{ID: "chat:0123456789abcdef", Scope: "task", TargetGID: "t1"}}}

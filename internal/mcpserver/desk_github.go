@@ -285,7 +285,8 @@ func (s *Server) sendToGitHubIn(ctx context.Context, _ *mcp.CallToolRequest, in 
 		out.Kept = []string{}
 	}
 	var rep app.PushReport
-	if !s.PullOnly { // --pull-only: queued only, the user's sync sends it (Issue #272)
+	awaiting := s.awaitingPush(ctx) // nothing is sent before it is approved: markAwaiting says so
+	if !s.PullOnly && !awaiting {   // --pull-only: queued only, the user's sync sends it (Issue #272)
 		rep = s.usecases(ctx).PushNow(s.remote().Help).PushGitHub(ctx, s.remote())
 	}
 	out.TaskGID = d.GitHubSentAs(ctx, out.TaskGID)
@@ -304,7 +305,7 @@ func (s *Server) sendToGitHubIn(ctx context.Context, _ *mcp.CallToolRequest, in 
 		note = append(note, tNoteSentGitHubAs.F(s.Lang, out.TaskGID, in.GID))
 	} else if s.PullOnly {
 		note = append(note, tNoteQueuedPullOnly.In(s.Lang))
-	} else {
+	} else if !awaiting {
 		note = append(note, app.GitHubPushNote(s.Lang, rep, s.app.GitHubViaGH()))
 	}
 	if len(out.Kept) > 0 {

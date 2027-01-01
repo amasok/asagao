@@ -91,7 +91,8 @@ func TestSendDeskToGitHubSignatureShown(t *testing.T) {
 			"subtask comment": {notes: "x", sub: "<!-- x -->", hides: true},
 			"subtask text":    {notes: "x", sub: "<!-- x", hides: true},
 			"subtask type":    {notes: "x", sub: "List<String> を直す", hides: true},
-			"tab":             {notes: "x\n\n<div\ttitle=\"", hides: true}, // (text for goldmark)
+			"tab":             {notes: "x\n\n<div\ttitle=\"", hides: true},           // (text for goldmark)
+			"selector":        {notes: "<!-- asagao:send:\ufe0f```\nx", hides: true}, // (gone once its marker is)
 			"closed":          {notes: "```\n<!--\n```\n\n<details>\n\nx\n\n</details>", sub: "`<style>` を消す"},
 		} {
 			t.Run(by+" "+name, func(t *testing.T) {

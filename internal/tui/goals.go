@@ -426,7 +426,7 @@ func (m *Model) renderGoals(w, h int) string {
 		} else {
 			field(tLabelTeam, d.TeamName)
 		}
-		if notes := m.markdown(textMarkdown(d.HTMLNotes, d.Notes), max(10, w-6)); notes != "" {
+		if notes := m.markdown(textMarkdown(d.HTMLNotes, d.Notes), max(10, w-6), "asagao goal show", d.GID); notes != "" {
 			lines = append(lines, "", m.st.headerScope.Render(tLabelNotes.In(l)))
 			lines = append(lines, strings.Split(notes, "\n")...)
 		}

@@ -1077,6 +1077,17 @@ func (m *Model) sentLines(v *approvalView, inner int) []string {
 	rec := v.sc.Approval
 	out := []string{m.st.dim.Render(m.apvMeta(rec, v)), one(format.ApprovalSummary(l, rec.Summary)), strings.Repeat("─", inner)}
 	for _, r := range v.results {
+		word := func(k string, vals map[string]any) string { // (a field's value as the screen had it)
+			for _, op := range rec.Ops {
+				if op.ApprovalSeq != r.Seq || k != "value" || vals[k] == nil {
+					continue
+				}
+				if s, _, ok := app.ApprovalFieldPair(op, vals, v.people); ok {
+					return visible(s)
+				}
+			}
+			return m.payloadValue(v, k, vals[k])
+		}
 		out = append(out, m.st.label.Render(tApvSentSeq.F(l, r.Seq)))
 		if r.Readback == nil {
 			out = append(out, m.st.dim.Render(tApvNotReadBack.In(l)))
@@ -1091,13 +1102,13 @@ func (m *Model) sentLines(v *approvalView, inner int) []string {
 			style := m.st.dim
 			back := tApvNone.In(l)
 			if r.Readback != nil {
-				back = m.payloadValue(v, k, r.Readback[k])
+				back = word(k, r.Readback)
 				if !sameJSON(r.Readback[k], r.After[k]) {
 					style = m.st.errorText
 				}
 			}
 			out = append(out, label)
-			out = append(out, sentValue(tApvAfter.In(l), m.payloadValue(v, k, r.After[k]), inner)...)
+			out = append(out, sentValue(tApvAfter.In(l), word(k, r.After), inner)...)
 			for _, s := range sentValue(tApvReadBack.In(l), back, inner) {
 				out = append(out, style.Render(s))
 			}
@@ -1284,17 +1295,7 @@ func (m *Model) fieldChanges(v *approvalView, e readmodel.ApprovalEntry) []field
 	op := e.Op
 	if op.Kind == outbox.KindSetCustomField {
 		p, _ := outbox.BestEffortPayload[outbox.SetCustomField](op)
-		before, _ := e.Before["display"].(string)
-		if before == "" {
-			before = v.optionNames(op, e.Before["value"])
-		}
-		if before == "" {
-			before = m.diffValue(e.Before["value"])
-		}
-		after := p.Display
-		if after == "" {
-			after = m.diffValue(p.Value)
-		}
+		before, after, _ := app.ApprovalFieldPair(op, e.Before, v.people)
 		return []fieldChange{{label: one(p.FieldName), before: visible(before), after: visible(after)}}
 	}
 	keys := make([]string, 0, len(op.Payload))
@@ -1359,20 +1360,6 @@ func (v *approvalView) shownPair(before, after richtext.Source) (b, a string) {
 	return richtext.ShownPair(v.refs.Named(), listed, before, after)
 }
 
-// optionNames are the names the cache has of the options in value val of op ("" when it does
-// not know them all, or the field is not one of options).
-func (v *approvalView) optionNames(op outbox.Op, val any) string {
-	var names []string
-	for _, g := range app.OptionGIDs(op, val) {
-		n := v.people[g]
-		if n == "" {
-			return ""
-		}
-		names = append(names, n)
-	}
-	return visible(strings.Join(names, ", "))
-}
-
 // dayValue is a date of a field as a difference shows it: "" for none.
 func (m *Model) dayValue(v any) string {
 	s, ok := v.(string)
@@ -1431,6 +1418,10 @@ func (m *Model) changedSinceQueued(v *approvalView, e readmodel.ApprovalEntry) [
 			label = p.FieldName
 		}
 		was, now := m.payloadValue(v, k, e.Op.Base[k]), m.payloadValue(v, k, before)
+		if s, _, ok := app.ApprovalFieldPair(e.Op, e.Op.Base, v.people); ok && k == "value" {
+			n, _, _ := app.ApprovalFieldPair(e.Op, e.Before, v.people)
+			was, now = cmp.Or(visible(s), tApvNone.In(m.lang)), cmp.Or(visible(n), tApvNone.In(m.lang))
+		}
 		if k == "html_notes" {
 			md := func(vals map[string]any) string { // (whom it mentions by gid: no line names them)
 				return cmp.Or(visible(richtext.ToEditableMarkdown(sourceOf(vals, "notes").HTML)), tApvNone.In(m.lang))
@@ -1554,7 +1545,7 @@ func (m *Model) linkLines(v *approvalView, html string, quiet bool, inner int) [
 // payload (an attachment: where it was taken from, its size and SHA-256).
 func (m *Model) genericLines(v *approvalView, op outbox.Op, inner int) []string {
 	l := m.lang
-	out := []string{one(format.DescribeChange(l, op)), m.st.dim.Render(tApvKind.F(l, one(string(op.Kind))))}
+	out := []string{one(format.DescribeChange(l, app.ApprovalShownOp(op, v.people))), m.st.dim.Render(tApvKind.F(l, one(string(op.Kind))))}
 	if op.Kind == outbox.KindGitHubAddComment { // where it goes, who sees it, all of its text (Issue #327)
 		out = append(out, m.st.today.Render(app.GitHubCommentNotify(l, "")))
 		op = outbox.ShownOp(op)
@@ -1705,4 +1696,4 @@ func oneLine(s string) string { return strings.ReplaceAll(s, "\n", "⏎") }
 
 // visible is text that came from an agent or Asana as it can be shown and judged
 // (format.Visible, which asagao web shows the same way).
-func visible(s string) string { return format.Visible(s) }
+func visible(s string) string { return format.VisibleEnds(s) }

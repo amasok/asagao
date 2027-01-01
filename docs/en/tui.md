@@ -1438,7 +1438,7 @@ Before approving, you can change the values of an agent's changes, add fields an
 - A batch's approval (an agent's `write_batch` or `batch run`) shows its reason first, in a frame headed by the writer's name ("Why approve these": the agent's words, not checked by asagao). Each line starts with `│`, invisible characters shown as `⟨U+…⟩`. The content below shows 3 lines of it; read the rest in the full screen (`enter`). The list's second line has the number of entries and, at 30 lines high or more, the reason's first line, faint.
 - Each change has its number in the approval (`[n]`) and, when it has one, its group (`group v1`: when the user takes one line out, the group's other lines go out too). A batch stopped on the way (failed or held) shows `sent 2/5` in the list and the full screen, `sent` on the lines sent, and `may have been sent` on those stopped while sent.
 - A batch that failed to be built (`build failed`, never approved) can only be discarded. When discarding it with `x` would also remove what is not the approval's (a local subtask, another approval's line, ...), those are named first and `y` confirms.
-- Everything it holds is shown in full, never cut. Control characters, characters that change the direction of text and invisible ones are shown as their code, such as `⟨U+202E⟩`. Links show where they go; mentions, assignees and workspaces show their cached name and gid.
+- Everything it holds is shown in full, never cut. Control characters, characters that change the direction of text and invisible ones are shown as their code, such as `⟨U+202E⟩`. So are U+2800, which looks like a space, and U+3000 and U+00A0 at the ends of a line; the U+200D that joins emoji stays as it is. Links show where they go; mentions, assignees and workspaces show their cached name and gid. The values of custom fields and GitHub fields are those that are sent: a number is not rounded (`0.49 (≈ 0)` when the field shows another), an option or a person has its name and gid.
 - While an approval queued earlier on the same field is not decided (awaiting, held or failed), a later one cannot be approved (the ID to decide first is shown). Discarding the earlier one makes the later one's value before again from Asana's.
 - When you edit a field awaiting approval yourself, the input starts from Asana's value now (not the AI's). So do the "Now" and "After" of an append to a text field.
 - A task awaiting approval is not counted as `pending` (not sent yet) in `--json` and MCP; it has `awaiting_approval: true`.
@@ -1476,7 +1476,7 @@ Each change takes two lines: the task it changes with its state's chip on the ri
 | `Checking` (green) | A change whose sending is uncertain. On the next sync, Asana is checked: if it arrived the change is removed, and if not it is sent again (the third line says, dim, that nothing needs doing) |
 
 - The values of a conflict are shown side by side, "here" and "Asana". When they do not fit on one line they are wrapped apart, both whole. When more than one field is in conflict, each is shown with its name.
-- Control characters and characters that change the direction of text are never shown. Invisible characters (a zero-width space and the like) are shown as their code, such as `⟨U+200B⟩`, so that different values do not look the same.
+- Control characters and characters that change the direction of text are never shown. Invisible characters (a soft hyphen and the like) are shown as their code, such as `⟨U+00AD⟩`, so that different values do not look the same.
 - In the window that asks after `y` or `x`, a value that does not fit is shown from a little before where the two first differ (with `…` before it).
 - Recently discarded changes are listed under the items, dim, with neither background nor bar.
 
@@ -1927,6 +1927,7 @@ Candidate: **IKEA**
 ```
 
 - Closing it without a change changes nothing, and no file is left.
+- The file ends with lines of `<!-- asagao: this line is not saved … -->` (a comment's file has them above the text too). They keep the editor from reading what someone else wrote as its own settings (vim's modelines). They are taken off when the file is read back, so leave them as they are; you can write above or below them.
 - When it could not be saved (it cannot be read, it is too long, the editor ended with an error and so on), the file you wrote is not removed, and the bottom line says where it is. When the description of a new task is too long, the task is not made either.
 - The description is converted from Markdown to Asana's rich text before sending, so bold, lists, headings and so on are kept in Asana too. Do not remove the image lines (`![画像](asana:…)`, "画像" meaning image, is the same form in either display language).
 - The file's extension is `.md`, so the editor's Markdown plugins (markview.nvim, markdown-preview.nvim and others for Neovim) work as they are.

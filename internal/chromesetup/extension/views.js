@@ -2,7 +2,7 @@
 // written by agents and by others: they are only ever set as text, and a link or a command
 // is made only of what lib.js found to have the right form.
 
-import { GUIDES, ago, approveCommand, badge, connection, isLocal, language, pullURL, showCommand, taskURL } from "./lib.js";
+import { GUIDES, ago, approveCommand, badge, connection, isBlank, isLocal, language, pullURL, showCommand, taskURL } from "./lib.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const ICONS = {
@@ -122,7 +122,8 @@ export function makeViews(document, { t, lang, act }) {
     b.addEventListener("click", onclick);
     return b;
   };
-  const named = (name) => name || t("noName");
+  const joined = (names) => names.filter((s) => !isBlank(s)).join(dot);
+  const named = (name) => (isBlank(name) ? t("noName") : name);
   const who = (assignee) => ({ agent: t("ai"), me: t("you") })[assignee] ?? "";
 
   // when is how long ago at was; retime keeps it so.
@@ -156,7 +157,7 @@ export function makeViews(document, { t, lang, act }) {
   const rows = (items) => el("ul", {}, ...items);
   const others = (n) => (n > 0 ? el("p", { className: "small rest", textContent: t("others", n) }) : null);
 
-  const heading = (name, sub) => el("div", { className: "title" }, said("h2", "", named(name)), said("p", "small", sub.filter(Boolean).join(dot)));
+  const heading = (name, sub) => el("div", { className: "title" }, said("h2", "", named(name)), said("p", "small", joined(sub)));
 
   // pressable is a row that does something, plain one that does not (onclick null).
   function pressable(onclick, props, ...inside) {
@@ -305,7 +306,7 @@ export function makeViews(document, { t, lang, act }) {
     for (const s of d.sections) {
       if (s.tasks.length === 0) continue;
       // (those in no section, or in one Asana named by itself, have no heading)
-      const head = s.name ? [localChip(), said("h3", "", s.name), small(String(s.tasks.length))] : null;
+      const head = !isBlank(s.name) ? [localChip(), said("h3", "", s.name), small(String(s.tasks.length))] : null;
       out.push(card(head, rows(s.tasks.map(placedRow))));
     }
     out.push(others(d.tasksTotal - d.tasksShown));
@@ -345,7 +346,7 @@ export function makeViews(document, { t, lang, act }) {
       const lists = sections.filter((s) => s.tasks.length > 0);
       const list = card(
         [said("h3", "", named(name)), small(t("openCount", open))],
-        ...lists.flatMap((s) => [s.name ? said("p", "small rest", s.name) : null, rows(s.tasks.map(placedRow))]),
+        ...lists.flatMap((s) => [!isBlank(s.name) ? said("p", "small rest", s.name) : null, rows(s.tasks.map(placedRow))]),
         tasksTotal === 0 ? el("p", { className: "small rest", textContent: t("noOpenTasks") }) : null,
         others(tasksTotal - tasksShown),
       );
@@ -383,12 +384,12 @@ export function makeViews(document, { t, lang, act }) {
   function approvalCard(a, where) {
     const state = APPROVALS[a.state];
     const command = approveCommand(a.id, where);
-    const changes = el("p", {}, said("bdi", "", a.by), a.name ? ": " : "", a.name ? said("bdi", "said", a.changes) : null);
+    const changes = el("p", {}, said("bdi", "", a.by), isBlank(a.name) ? "" : ": ", isBlank(a.name) ? null : said("bdi", "said", a.changes));
     return queueCard(
       { label: t(state ? state.label : "approvalAwaiting"), tone: "bad" },
       a.at,
       // (what it is about is not always known: the changes say it then)
-      el("div", {}, said("b", "", a.name || a.changes || t("noName")), a.others > 0 ? small(` ${t("andOthers", a.others)}`) : null),
+      el("div", {}, said("b", "", isBlank(a.name) ? named(a.changes) : a.name), a.others > 0 ? small(` ${t("andOthers", a.others)}`) : null),
       changes,
       command ? copyable(command) : null,
     );
@@ -562,7 +563,7 @@ export function makeViews(document, { t, lang, act }) {
         mark(x.completed),
         said("span", "grow", named(x.name)),
         x.awaiting ? awaitingChip() : null,
-        said("span", "small", [x.section, who(x.assignee) || t("inlineNoAssignee")].filter(Boolean).join(dot)),
+        said("span", "small", joined([x.section, who(x.assignee) || t("inlineNoAssignee")])),
       );
     return [
       el(

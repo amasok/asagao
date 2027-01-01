@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	glamouransi "charm.land/glamour/v2/ansi"
 	glamourstyles "charm.land/glamour/v2/styles"
 	"github.com/charmbracelet/x/ansi"
 
@@ -22,7 +23,8 @@ import (
 
 // renderCache keeps what the detail pane rendered: Markdown by key and the inline images.
 type renderCache struct {
-	md           map[mdKey]string
+	md           drawnCache // (markdownlimit.go)
+	texts        agedCache[textKey, string]
 	inline       map[string]*inlineImage // by attachment gid
 	inlineDirty  bool
 	loads        inlineLoads // (inline_load.go)
@@ -45,42 +47,50 @@ type mdKey struct {
 	text  string
 	width int
 	dark  bool
+	limit int // blocks (0: no limit, or a text within it)
 }
 
-// markdown renders Markdown to styled text that fits width (cached).
-func (m *Model) markdown(md string, width int) string {
-	if md == "" {
-		return ""
-	}
-	key := mdKey{md, width, m.dark}
-	if s, ok := m.cache.md[key]; ok {
-		return s
-	}
+// markdownStyle is how Markdown is drawn on a dark or a light terminal.
+func markdownStyle(dark bool) glamouransi.StyleConfig {
 	cfg := glamourstyles.DarkStyleConfig
-	if !m.dark {
+	if !dark {
 		cfg = glamourstyles.LightStyleConfig
 	}
 	zero := uint(0)
 	cfg.Document.Margin = &zero // the pane already has padding
 	cfg.Document.BlockPrefix, cfg.Document.BlockSuffix = "", ""
+	// A block of code is drawn in one color: the lexers that color it, and the guess of its
+	// language, have no bound on their time, and the text is somebody else's.
+	cfg.CodeBlock.Chroma, cfg.CodeBlock.Theme = nil, ""
+	return cfg
+}
+
+// drawMarkdown renders the first limit blocks of Markdown (0: all) to styled text that fits
+// width (cached).
+func (m *Model) drawMarkdown(md string, width, limit int) drawnMarkdown {
+	if md == "" {
+		return drawnMarkdown{}
+	}
+	key := mdKey{md, width, m.dark, limit}
+	if d, ok := m.cache.md.get(key); ok {
+		return d
+	}
+	cfg := markdownStyle(m.dark)
 	bar := unusedIn(md, quoteMarks)
 	if bar != "" {
 		two := uint(2) // as wide as it is drawn ("│ "): glamour counts one cell for its own
 		cfg.BlockQuote.Indent, cfg.BlockQuote.IndentToken = &two, &bar
 	}
-	out := md
-	if s, err := renderMarkdown(md, cfg, width); err == nil {
-		out = keepWithin(strings.Trim(s, "\n"), width, bar)
+	d := drawnMarkdown{out: md}
+	if s, blocks, rest, err := renderMarkdown(md, cfg, width, limit); err == nil {
+		d = drawnMarkdown{keepWithin(strings.Trim(s, "\n"), width, bar), blocks, rest}
 	}
 	if bar != "" {
-		out = quoteBars(out, bar)
+		d.out = quoteBars(d.out, bar)
 	}
-	out = onlyDrawn(out)
-	if m.cache.md == nil || len(m.cache.md) > 300 {
-		m.cache.md = map[mdKey]string{}
-	}
-	m.cache.md[key] = out
-	return out
+	d.out = onlyDrawn(d.out)
+	m.cache.md.put(key, d)
+	return d
 }
 
 // quoteMarks stand for the bar of a quote while Markdown is rendered (private characters

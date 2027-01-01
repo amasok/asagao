@@ -103,7 +103,7 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 		v.Groups = rec.Edits.GroupsOf(op.ApprovalSeq)
 		agentAfter(&v, op, rec.Edits)
 		d.Ops = append(d.Ops, v)
-		gids = append(gids, named...)
+		gids = append(append(gids, named...), agentOptionGIDs(op, rec.Edits)...)
 		places = append(places, approvalPlaces(op)...)
 	}
 	d.ApprovalItem.Ops = max(rec.OpCount, len(rec.Ops))
@@ -135,6 +135,7 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 			return out
 		}
 		_, named := approvalOpView(op, src.TaskNames, results)
+		fieldTexts(&d.Ops[i], op, names)
 		d.Ops[i].Names = pick(named, names)
 		d.Ops[i].PlaceNames = pick(approvalPlaces(op), refs.Places)
 	}
@@ -178,6 +179,8 @@ func (a *Approvals) SentNames(ctx context.Context, sc readmodel.ApprovalScreen, 
 		gids = append(gids, named...)
 		gids = append(gids, OptionGIDs(e.Op, e.Before["value"])...)
 		gids = append(gids, OptionGIDs(e.Op, e.Op.Payload["value"])...)
+		gids = append(gids, OptionGIDs(e.Op, e.Op.Base["value"])...)
+		gids = append(gids, agentOptionGIDs(e.Op, sc.Approval.Edits)...)
 		for _, k := range []string{"assignee", "owner"} {
 			if s, ok := e.Before[k].(string); ok {
 				gids = append(gids, s)
@@ -197,10 +200,10 @@ func (a *Approvals) SentNames(ctx context.Context, sc readmodel.ApprovalScreen, 
 	return names
 }
 
-// OptionGIDs are the gids of the options in value v of op, a set_custom_field of a field of
-// options (nil for any other).
+// OptionGIDs are the gids of the options or the people in value v of op, a set_custom_field
+// of a field of options or of people (nil for any other).
 func OptionGIDs(op outbox.Op, v any) []string {
-	if t, _ := op.Payload["type"].(string); op.Kind != outbox.KindSetCustomField || t != readmodel.CFEnum && t != readmodel.CFMultiEnum {
+	if t, _ := op.Payload["type"].(string); op.Kind != outbox.KindSetCustomField || t != readmodel.CFEnum && t != readmodel.CFMultiEnum && t != readmodel.CFPeople {
 		return nil
 	}
 	var out []string
@@ -265,13 +268,8 @@ func approvalOpView(op outbox.Op, taskNames map[string]string, results map[int]r
 		if label == "" {
 			label = p.Field
 		}
-		f := readmodel.ApprovalFieldView{Name: label, Before: before["value"], After: p.Value}
-		if s := str(before, "display"); s != "" {
-			f.Before = s
-		}
-		if p.Display != "" {
-			f.After = p.Display
-		}
+		f := readmodel.ApprovalFieldView{Name: label} // (before and after: fieldTexts, once their names are read)
+		named = append(append(named, OptionGIDs(op, before["value"])...), OptionGIDs(op, p.Value)...)
 		if sent && res.Readback != nil {
 			f.Readback = res.Readback["value"]
 		}
@@ -299,6 +297,9 @@ func approvalOpView(op outbox.Op, taskNames map[string]string, results map[int]r
 		v.Body = &readmodel.ApprovalBody{Text: str(rest, "body")}
 		delete(rest, "body")
 	default:
+		if op.Kind == outbox.KindGitHubSetField { // (fieldTexts; the payload keeps its items too)
+			v.Fields = []readmodel.ApprovalFieldView{{Name: orGID(str(op.Payload, "field_name"), str(op.Payload, "field"))}}
+		}
 		if sent {
 			v.Readback = res.Readback
 		}
@@ -325,6 +326,31 @@ func approvalOpView(op outbox.Op, taskNames map[string]string, results map[int]r
 	return v, slices.DeleteFunc(named, func(s string) bool { return s == "" })
 }
 
+// fieldTexts puts in v, entry op's view, what a change of a custom field or of a GitHub
+// field changes from and what it sends (ApprovalFieldPair); nil for none.
+func fieldTexts(v *readmodel.ApprovalOpView, op outbox.Op, names map[string]string) {
+	was, now, ok := ApprovalFieldPair(op, approvalBefore(op), names)
+	if !ok || len(v.Fields) == 0 {
+		return
+	}
+	f := &v.Fields[0]
+	f.Before, f.After = textOrNil(was), textOrNil(now)
+	typ, _ := op.Payload["type"].(string)
+	if f.AgentAfter != nil && !f.RemovedByHuman {
+		display, _ := v.AgentAfter["display"].(string)
+		f.AgentAfter = approvalFieldText(typ, f.AgentAfter, display, names)
+	}
+	if f.Readback != nil {
+		f.Readback = approvalFieldText(typ, f.Readback, "", names)
+	}
+}
+
+// agentOptionGIDs are OptionGIDs of the value the agent wrote of entry op, when a person
+// changed it.
+func agentOptionGIDs(op outbox.Op, edits approval.Edits) []string {
+	return OptionGIDs(op, edits.Entries[strconv.Itoa(op.ApprovalSeq)].AgentAfter["value"])
+}
+
 // agentAfter puts in v, entry op's view, the agent's value of each field a person changed
 // (edits' entries; Issue #294 design-edit.md 5 章). A set_custom_field's field is its value.
 func agentAfter(v *readmodel.ApprovalOpView, op outbox.Op, edits approval.Edits) {
@@ -336,7 +362,7 @@ func agentAfter(v *readmodel.ApprovalOpView, op outbox.Op, edits approval.Edits)
 	shown := map[string]bool{}
 	for i := range v.Fields {
 		key := v.Fields[i].Name
-		if op.Kind == outbox.KindSetCustomField {
+		if op.Kind == outbox.KindSetCustomField || op.Kind == outbox.KindGitHubSetField {
 			key = "value"
 		}
 		if a, ok := e.AgentAfter[key]; ok {

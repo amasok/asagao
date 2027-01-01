@@ -645,16 +645,11 @@ func sameInFile(read, s string) bool {
 // apvDocText is the file of e's draft: a head of # lines, then, for a task's change, its
 // fields as front matter and its description below it; for a comment, its text.
 func apvDocText(l i18n.Lang, id string, e *apvEdit) string {
-	var b strings.Builder
 	fields := e.inEditor()
 	if tf := textOf(fields); tf != "" {
-		b.WriteString(tApvDocTextHead.F(l, shortID(id), e.seq, string(e.kind)))
-		b.WriteString(inFile(e.draft[tf]))
-		b.WriteString("\n")
-		return b.String()
+		return EditorText(l, tApvDocTextHead.F(l, shortID(id), e.seq, string(e.kind)), inFile(e.draft[tf]))
 	}
-	b.WriteString(tApvDocTaskHead.F(l, shortID(id), e.seq, string(e.kind)))
-	b.WriteString("---\n")
+	var b strings.Builder
 	for _, f := range fields {
 		if f != "notes" {
 			b.WriteString(f + ": " + inFile(e.draft[f]) + "\n")
@@ -663,11 +658,10 @@ func apvDocText(l i18n.Lang, id string, e *apvEdit) string {
 	b.WriteString("---\n")
 	if slices.Contains(fields, "notes") {
 		b.WriteString(inFile(e.draft["notes"]))
-		if e.draft["notes"] != "" {
-			b.WriteString("\n")
-		}
 	}
-	return b.String()
+	head := tApvDocTaskHead.F(l, shortID(id), e.seq, string(e.kind)) + "---\n"
+	head += strings.Repeat("\n", edgeTop(head)) // (as frontHead)
+	return EditorText(l, head, b.String())
 }
 
 // readApvDoc reads the file at path (up to maxApvDoc) as e's change.
@@ -711,6 +705,7 @@ func readApvFields(s string, e *apvEdit) (app.EditDoc, error) {
 	doc := copyDoc(e.draft)
 	fields := e.inEditor()
 	if tf := textOf(fields); tf != "" {
+		s = ReadEditorText(tApvDocTextHead.F(i18n.Ja, "", e.seq, string(e.kind)), s)
 		// the head as it was written (in either language): its 2 lines, and only those
 		if first, rest, ok := strings.Cut(s, "\n"); ok && strings.HasPrefix(first, "# asagao:") {
 			for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
@@ -724,7 +719,7 @@ func readApvFields(s string, e *apvEdit) (app.EditDoc, error) {
 		doc[tf] = strings.TrimSpace(s)
 		return doc, nil
 	}
-	lines := strings.Split(s, "\n")
+	lines := strings.Split(ReadEditorText(frontHead(""), s), "\n")
 	i := 0
 	for i < len(lines) && (strings.HasPrefix(strings.TrimSpace(lines[i]), "#") || strings.TrimSpace(lines[i]) == "") {
 		i++
@@ -833,7 +828,11 @@ func (m *Model) agentLines(v *approvalView, e readmodel.ApprovalEntry, inner int
 			continue
 		}
 		if !longField(f) {
-			out = append(out, m.st.dim.Render("  "+tApvAgentValue.F(l, one(label), one(m.emptyValue(m.diffValue(agent[k]))))))
+			text := m.diffValue(agent[k])
+			if s, _, ok := app.ApprovalFieldPair(e.Op, agent, v.people); ok && f == "value" {
+				text = s
+			}
+			out = append(out, m.st.dim.Render("  "+tApvAgentValue.F(l, one(label), one(m.emptyValue(text)))))
 			continue
 		}
 		out = append(out, m.st.dim.Render("  "+tApvAgentText.F(l, one(label))))

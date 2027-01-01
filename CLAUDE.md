@@ -49,7 +49,7 @@ gofmt -l ./cmd ./internal   # 何も出なければよい
 go build ./... && go vet ./...
 go test -race ./internal/<pkg>/ -run <関係するテスト>   # 全体は PR の CI に任せる
 npm run -s spec:validate    # 仕様 (openspec/) を変えたとき
-npm run -s ext:test         # Chrome 拡張 (internal/chromesetup/extension) を変えたとき
+npm run -s ext:test         # Chrome 拡張 (internal/chromesetup/extension) か asagao web の app.js を変えたとき
 ```
 
 `.claude/settings.json` の `env` で、Bash の既定の上限を 10 分 (`BASH_DEFAULT_TIMEOUT_MS`)、`go test` の上限を 20 分 (`GOFLAGS=-timeout=20m`) にしてある。`-timeout` や Bash の `timeout` は付けなくてよい。

@@ -241,21 +241,21 @@ func TestWebEditChangedMeanwhile(t *testing.T) {
 }
 
 // A field whose value holds invisible or control characters is shown in another form
-// (⟨U+200B⟩): changing it in the browser would send that form, so it is marked and the
+// (⟨U+200F⟩): changing it in the browser would send that form, so it is marked and the
 // preview refuses it; leaving it out (drop) is not refused.
 func TestAttackWebEditHiddenCharsNotSent(t *testing.T) {
 	e := newWebEnv(t)
 	e.start()
 	e.queue(apvA, func(ctx context.Context) error {
-		return e.st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "ログイン​の不具合"}, e.clock.Now())
+		return e.st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "ログイン\u200fの不具合"}, e.clock.Now())
 	})
 	b := e.browser()
 	sc := e.screen(b, apvA)
 	if len(sc.Edit) != 1 || len(sc.Edit[0].Fields) != 1 || !sc.Edit[0].Fields[0].Hidden ||
-		!strings.Contains(sc.Edit[0].Fields[0].Value, "⟨U+200B⟩") {
+		!strings.Contains(sc.Edit[0].Fields[0].Value, "⟨U+200F⟩") {
 		t.Fatalf("edit spec = %+v", sc.Edit)
 	}
-	req := previewRequest{Screen: sc.Screen, Changes: []app.WebChange{{Seq: 1, Field: "name", Value: "ログイン⟨U+200B⟩の不具合 (直した)"}}}
+	req := previewRequest{Screen: sc.Screen, Changes: []app.WebChange{{Seq: 1, Field: "name", Value: "ログイン⟨U+200F⟩の不具合 (直した)"}}}
 	if code, _, body := e.editPreview(b, req); code != http.StatusBadRequest {
 		t.Fatalf("preview of a hidden field = %d %s", code, body)
 	}
@@ -263,7 +263,7 @@ func TestAttackWebEditHiddenCharsNotSent(t *testing.T) {
 	if code, _, body := e.editPreview(b, req); code != http.StatusBadRequest {
 		t.Fatalf("preview of a hidden field said added = %d %s", code, body)
 	}
-	if rec := e.record(apvA); rec.Ops[0].Payload["name"] != "ログイン​の不具合" {
+	if rec := e.record(apvA); rec.Ops[0].Payload["name"] != "ログイン\u200fの不具合" {
 		t.Fatalf("name = %q", rec.Ops[0].Payload["name"])
 	}
 }

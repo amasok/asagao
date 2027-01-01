@@ -178,7 +178,7 @@ func (m *Model) tableRows(v *approvalView) []tableRow {
 		op, seq := e.Op, e.Op.ApprovalSeq
 		fields := m.entryRows(v, i, e)
 		if many || len(fields) == 0 {
-			what := one(format.DescribeChange(l, op))
+			what := one(format.DescribeChange(l, app.ApprovalShownOp(op, v.people)))
 			switch op.Kind {
 			case outbox.KindUpdateTask: // (what it changes is in the rows)
 				what = tApvHeadTask.In(l)
@@ -201,7 +201,7 @@ func (m *Model) tableRows(v *approvalView) []tableRow {
 	}
 	for _, x := range edits.Excluded {
 		op := outbox.Op{Kind: outbox.Kind(x.Kind), Payload: x.Payload}
-		label := "[" + strconv.Itoa(x.Seq) + "] " + one(format.DescribeChange(l, op)) + "  " + tApvTakenOut.F(l, m.screenKeyOf(screenApprovalEdit, cmdDiscard))
+		label := "[" + strconv.Itoa(x.Seq) + "] " + one(format.DescribeChange(l, app.ApprovalShownOp(op, v.people))) + "  " + tApvTakenOut.F(l, m.screenKeyOf(screenApprovalEdit, cmdDiscard))
 		out = append(out, tableRow{tableKey: tableKey{kind: tableOut, seq: x.Seq}, entry: -1, label: label})
 	}
 	return append(out, tableRow{tableKey: tableKey{kind: tableAdd}, entry: -1, label: tApvTableAdd.In(l)})
@@ -218,15 +218,9 @@ func (m *Model) entryRows(v *approvalView, i int, e readmodel.ApprovalEntry) []t
 	}
 	sent, was, now := docOf(op), docOf(agent), docOf(before)
 	sentLabel, wasLabel, nowLabel := labelsOf(op), labelsOf(agent), labelsOf(before)
-	if op.Kind == outbox.KindSetCustomField { // (options by their names)
-		for _, x := range []struct {
-			labels map[string]string
-			val    any
-		}{{sentLabel, op.Payload["value"]}, {wasLabel, agent.Payload["value"]}, {nowLabel, e.Before["value"]}} {
-			if n := v.optionNames(op, x.val); n != "" && x.labels["value"] == "" {
-				x.labels["value"] = n
-			}
-		}
+	if nowText, sentText, ok := app.ApprovalFieldPair(op, e.Before, v.people); ok { // (the values sent, as the screen has them)
+		sentLabel["value"], nowLabel["value"] = sentText, nowText
+		wasLabel["value"], _, _ = app.ApprovalFieldPair(op, agent.Payload, v.people)
 	}
 
 	fields := approval.DocFields(op)

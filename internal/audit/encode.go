@@ -408,6 +408,9 @@ func needsEscape(r rune) bool {
 		return true
 	case r >= 0xe0000 && r <= 0xe007f: // tag characters: invisible, they can hide text
 		return true
+	case r >= 0x200b && r <= 0x200d, r >= 0x2060 && r <= 0x2064,
+		r >= 0xfe00 && r <= 0xfe0f, r >= 0xe0100 && r <= 0xe01ef: // as can those without a width (oneline.Hidden, oneline.Placed)
+		return true
 	}
 	return false
 }

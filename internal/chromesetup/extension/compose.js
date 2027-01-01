@@ -3,7 +3,7 @@
 // the panel has the box, not the frame inside Asana's page. Nothing here goes to Asana.
 
 import { readHidden } from "./hidden.js";
-import { checkMine } from "./lib.js";
+import { checkMine, isBlank } from "./lib.js";
 
 export const MAX = 2000; // characters of one comment (desk.ChromeCommentMax)
 export const NEAR = 1800; // above that many, how many are left is said
@@ -17,11 +17,12 @@ const KEEP_CHARS = 4 * MAX; // of a draft: more than can be sent is not kept
 
 // clean is s as the host takes it: line ends as "\n", and without what it refuses (control
 // characters, the separators U+2028 and U+2029, what changes the direction of text, tag
-// characters; internal/termsafe).
+// characters; internal/termsafe) or leaves out (what has no width, such as U+200B; joiners
+// stay here, and the host leaves out those out of their place).
 export function clean(s) {
   const out = String(s)
     .replace(/\r\n?/g, "\n")
-    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}]/gu, "");
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu, "");
   return typeof out.toWellFormed === "function" ? out.toWellFormed() : out;
 }
 
@@ -243,7 +244,7 @@ export function makeComposer(ui, { t, kept, send, changed = () => {}, mac = fals
     ui.open.hidden = opened;
     ui.box.hidden = !opened;
     if (!task) return;
-    const name = t("composeTo", task.name || t("noName"));
+    const name = t("composeTo", isBlank(task.name) ? t("noName") : task.name);
     if (ui.target.textContent !== name) ui.target.textContent = name;
     const text = clean(ui.text.value);
     const n = length(text);

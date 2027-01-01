@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/asagao/internal/domain/commitref"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
 )
@@ -49,7 +50,8 @@ func addComment(ctx context.Context, h *host, r request) (any, error) {
 	if args.URL == nil || args.GID == nil || args.Text == nil || args.Mine == nil {
 		return nil, CodeBadRequest
 	}
-	if len(*args.URL) > maxURL || !isAsanaGID(*args.GID) || !commentText(*args.Text) || !args.Mine.valid() {
+	text, ok := commentText(*args.Text)
+	if len(*args.URL) > maxURL || !isAsanaGID(*args.GID) || !ok || !args.Mine.valid() {
 		return nil, CodeBadRequest
 	}
 	if g, ok := commitref.TaskGIDFromURL(*args.URL); !ok || g != *args.GID {
@@ -60,7 +62,7 @@ func addComment(ctx context.Context, h *host, r request) (any, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commandTimeout)
 	defer cancel()
-	err := h.opt.AddComment(ctx, *args.GID, *args.Text, readmodel.CommentsMine{Count: args.Mine.Count, Last: args.Mine.Last})
+	err := h.opt.AddComment(ctx, *args.GID, text, readmodel.CommentsMine{Count: args.Mine.Count, Last: args.Mine.Last})
 	if err != nil {
 		if c := Code(""); !errors.As(err, &c) && ctx.Err() != nil {
 			return nil, CodeTimeout // (whatever SQLite says of a write that was stopped)
@@ -70,12 +72,14 @@ func addComment(ctx context.Context, h *host, r request) (any, error) {
 	return struct{}{}, nil
 }
 
-// commentText reports whether s may be a comment of the extension: not only spaces, at most
-// desk.ChromeCommentMax characters, and nothing the store's reads would take out of it
+// commentText is s as it is written as a comment of the extension, without the characters
+// that have no width (oneline.Seen), and whether it may be one: not only spaces, at most
+// desk.ChromeCommentMax characters, and nothing else the store's reads would take out of it
 // (control characters, the line separators U+2028 and U+2029, what changes the direction of
 // text; broken UTF-8), so that what is written is what is read back and compared.
-func commentText(s string) bool {
-	return strings.TrimSpace(s) != "" && utf8.ValidString(s) && termsafe.Safe(s) &&
+func commentText(s string) (string, bool) {
+	s = oneline.Seen(s)
+	return s, strings.TrimSpace(s) != "" && utf8.ValidString(s) && termsafe.Safe(s) &&
 		utf8.RuneCountInString(s) <= desk.ChromeCommentMax
 }
 

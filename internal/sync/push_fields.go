@@ -114,7 +114,7 @@ func (s *Pusher) findEnumOption(ctx context.Context, op outbox.Op, p outbox.Crea
 		return notFound, err
 	}
 	for _, o := range f.EnumOptions {
-		if o.Name == name && (o.Enabled == nil || *o.Enabled) && !used[o.GID] {
+		if sameName(o.Name, name) && (o.Enabled == nil || *o.Enabled) && !used[o.GID] {
 			return matched, s.Store.CompleteCreateEnumOption(ctx, op.ID, op.TaskGID, o)
 		}
 	}

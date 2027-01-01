@@ -151,7 +151,7 @@ func findUpload(s *Pusher, ctx context.Context, op outbox.Op, p outbox.UploadAtt
 	// Asana does not say whose a file is: one of another size is someone else's (0: not told)
 	info, serr := os.Stat(p.Path)
 	a, m := pick(atts, func(a model.Attachment) bool {
-		return !used[a.GID] && a.Name == p.Name && f.recent(a.CreatedAt) && (serr != nil || a.Size == 0 || a.Size == info.Size())
+		return !used[a.GID] && sameName(a.Name, p.Name) && f.recent(a.CreatedAt) && (serr != nil || a.Size == 0 || a.Size == info.Size())
 	})
 	if m != matched {
 		return sent, m, nil

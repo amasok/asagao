@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -61,12 +62,11 @@ func (d taskDoc) asRead() taskDoc {
 // Text is the file of d, its help in l (the lines of # are not read back).
 func (d taskDoc) Text(l i18n.Lang) string {
 	d = d.asRead()
-	var b strings.Builder
+	help := tEditHelp
 	if d.Local {
-		b.WriteString("---\n" + tEditHelpLocal.In(l) + "\n")
-	} else {
-		b.WriteString("---\n" + tEditHelp.In(l) + "\n")
+		help = tEditHelpLocal
 	}
+	var b strings.Builder
 	if d.Awaiting != "" {
 		b.WriteString(d.Awaiting + "\n")
 	}
@@ -79,18 +79,63 @@ func (d taskDoc) Text(l i18n.Lang) string {
 	if d.HasSection {
 		fmt.Fprintf(&b, "section: %s\n", d.Section)
 	}
-	b.WriteString("---\n\n")
-	b.WriteString(d.Body)
-	if d.Body != "" {
-		b.WriteString("\n")
+	b.WriteString("---\n\n" + d.Body)
+	return EditorText(l, frontHead(help.In(l)), b.String())
+}
+
+// editorEdge is how many lines at the top and at the end of a file an editor may read as its
+// own settings (vim's modeline).
+const editorEdge = 5
+
+// EditorText is a file for the editor: head (asagao's own lines, each ended) and text, which
+// someone else may have written. Lines of asagao's (tEditEdge in l) keep text out of the
+// first and the last editorEdge lines, so that no line of it is read as a setting of the
+// editor. ReadEditorText takes them off.
+func EditorText(l i18n.Lang, head, text string) string {
+	edge := tEditEdge.In(l) + "\n"
+	return head + strings.Repeat(edge, edgeTop(head)) + text + "\n" + strings.Repeat(edge, editorEdge)
+}
+
+// edgeTop is how many lines EditorText puts between head and the text.
+func edgeTop(head string) int { return max(0, editorEdge-strings.Count(head, "\n")) }
+
+// frontHead is the head of a file with front matter (---, then the help), with blank lines
+// (skipped there) up to editorEdge lines: a line of tEditEdge could not be read there.
+func frontHead(help string) string {
+	head := "---\n" + help + "\n"
+	return head + strings.Repeat("\n", edgeTop(head))
+}
+
+// ReadEditorText is s, a file EditorText wrote under head, as the editor left it, without
+// the lines EditorText put there: what the user wrote above, below or between them stays as
+// it is. The last ones and the first ones go, no more than were put, so that a text that has
+// such lines itself keeps them.
+func ReadEditorText(head, s string) string {
+	lines := strings.Split(s, "\n")
+	edge := func(line string) bool {
+		line = strings.TrimSpace(line)
+		return line == tEditEdge.In(i18n.Ja) || line == tEditEdge.In(i18n.En)
 	}
-	return b.String()
+	for i, n := len(lines)-1, editorEdge; i >= 0 && n > 0; i-- {
+		if edge(lines[i]) {
+			lines = slices.Delete(lines, i, i+1)
+			n--
+		}
+	}
+	n := edgeTop(head)
+	return strings.Join(slices.DeleteFunc(lines, func(line string) bool {
+		if n == 0 || !edge(line) {
+			return false
+		}
+		n--
+		return true
+	}), "\n")
 }
 
 // parseTaskDoc reads an edited file back.
 func parseTaskDoc(s string) (taskDoc, error) {
 	var d taskDoc
-	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
+	lines := strings.Split(ReadEditorText(frontHead(""), strings.ReplaceAll(s, "\r\n", "\n")), "\n")
 	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
 		return d, i18n.Errorf(tEditNoStart)
 	}
@@ -259,6 +304,7 @@ func commentTemplate(l i18n.Lang) string { return tCommentTemplate.In(l) + "\n\n
 
 // stripCommentTemplate is the comment written in s, without the head of the file.
 func stripCommentTemplate(s string) string {
+	s = ReadEditorText(commentTemplate(i18n.Ja), s)
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
 		if t := tCommentTemplate.In(l); strings.Contains(s, t) {
 			return strings.TrimSpace(strings.Replace(s, t, "", 1))

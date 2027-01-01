@@ -5,6 +5,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -27,7 +28,7 @@ var ErrAppendNotText = i18n.Errorf(tAppendNotText)
 // CleanAppend returns the text to append s without its surrounding spaces, or an error
 // when it is empty, longer than MaxAppendBytes, not valid UTF-8, or has a control character
 // (C0 with newlines and tabs, DEL, C1), a bidirectional formatting character or another
-// invisible one (badAppendRune).
+// invisible one (badAppendRune). A variation selector out of its place is left out.
 func CleanAppend(s string) (string, error) {
 	if len(s) > maxAppendInput { // bounded before anything reads it all
 		return "", i18n.Errorf(tAppendTooLong, MaxAppendBytes)
@@ -40,7 +41,7 @@ func CleanAppend(s string) (string, error) {
 			return "", i18n.Errorf(tAppendBadRune, r)
 		}
 	}
-	s = strings.TrimSpace(s)
+	s = strings.TrimSpace(oneline.Seen(s)) // (a variation selector the store's reads would drop)
 	if s == "" {
 		return "", i18n.Errorf(tAppendEmpty)
 	}

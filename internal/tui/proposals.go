@@ -406,7 +406,7 @@ func (m *Model) renderProposalFull(st app.ProposalState, w, h int) string {
 	if st.Kind != agentchat.KindMemo {
 		md = "# " + m.proposalName(st) + "\n\n" + md
 	}
-	lines := strings.Split(m.markdown(md, max(10, w-6)), "\n")
+	lines := strings.Split(m.markdownWhole(md, max(10, w-6)), "\n") // (what is made when it is taken)
 	v.fullOffset = clamp(v.fullOffset, 0, max(0, len(lines)-overlayRows(h)))
 	return m.pane(tPropsFullTitle.F(m.lang, st.N), lines[v.fullOffset:], w, h, true)
 }

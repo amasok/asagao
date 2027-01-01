@@ -183,9 +183,10 @@ func importRule(from, to string) string {
 		}
 	case layerCommon:
 		// i18n is the standard library only too, and every layer may write its errors in
-		// pairs (#184, design.md 4)
-		if to != "internal/i18n" {
-			return "termsafe imports only the standard library (and i18n)"
+		// pairs (#184, design.md 4); domain/oneline has the rule of which invisible characters
+		// stay, for the domain, which cannot import termsafe, and for termsafe
+		if to != "internal/i18n" && to != "internal/domain/oneline" {
+			return "termsafe imports only the standard library (and i18n, domain/oneline)"
 		}
 	case layerShared:
 		if lt != layerDomain && lt != layerShared && lt != layerCommon {

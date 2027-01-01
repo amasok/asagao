@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/asagao/internal/dates"
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/desk"
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/project"
 	"github.com/amasok/asagao/internal/domain/tag"
@@ -317,10 +318,11 @@ func readGitHubValue(ctx context.Context, a *Approvals, es ApprovalEditStore, in
 	if err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(in.value) == "" { // none: the field is cleared
+	v := oneline.Seen(in.value)
+	if strings.TrimSpace(v) == "" { // none: the field is cleared
 		return in.one(nil), nil
 	}
-	val, _, err := fieldValue(def, in.value, a.now)
+	val, _, err := fieldValue(def, v, a.now)
 	if err != nil {
 		return nil, err
 	}

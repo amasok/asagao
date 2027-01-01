@@ -9,19 +9,26 @@
 //
 // It also drops the characters that change the direction of text (the bidi embeddings and
 // overrides U+202A–U+202E, the isolates U+2066–U+2069), which can show a name or a date
-// backwards, and the tag characters (U+E0000–U+E007F), which are invisible: text hidden in
-// them would reach an agent through MCP without anyone seeing it on the screen. The line
-// and paragraph separators (U+2028, U+2029) go too: a terminal does not break the line at
-// them, but other readers (an agent, a JSON viewer) do, so a line could look like two. The
-// zero width joiner (U+200D) stays: emoji need it.
+// backwards. The line and paragraph separators (U+2028, U+2029) go too: a terminal does not
+// break the line at them, but other readers (an agent, a JSON viewer) do, so a line could
+// look like two.
+//
+// The characters nobody sees go as well, since text hidden in them would reach an agent
+// through MCP: the tag characters (U+E0000–U+E007F) and those without a width
+// (oneline.Hidden) always, a joiner or a variation selector where it is not part of how the
+// text around it is written (oneline.Invisible: an emoji, a kanji and a word in Persian keep
+// theirs). String, Writer, Unmarshal, JSON and Refs all decide by it.
 package termsafe
 
 import (
 	"io"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/amasok/asagao/internal/domain/oneline"
 )
 
+// unsafeRune reports whether r is dropped whatever is around it.
 func unsafeRune(r rune) bool {
 	switch {
 	case r == '\n' || r == '\t':
@@ -37,59 +44,53 @@ func unsafeRune(r rune) bool {
 	case r >= 0xe0000 && r <= 0xe007f: // tag characters
 		return true
 	}
-	return false
+	return oneline.Hidden(r)
 }
 
 // Safe reports whether s has nothing String would change.
-func Safe(s string) bool {
-	for i, r := range s {
-		if unsafeRune(r) {
-			return false
-		}
-		if r == utf8.RuneError {
-			if _, w := utf8.DecodeRuneInString(s[i:]); w == 1 {
-				return false
-			}
-		}
-	}
-	return true
-}
+func Safe(s string) bool { return oneline.Clear(s, unsafeRune) }
 
 // String returns s without terminal control characters (see the package doc).
-func String(s string) string {
-	if Safe(s) {
-		return s
-	}
-	var b strings.Builder
-	b.Grow(len(s))
-	for i, r := range s {
-		if r == utf8.RuneError {
-			if _, w := utf8.DecodeRuneInString(s[i:]); w == 1 {
-				b.WriteRune(utf8.RuneError)
-				continue
-			}
-		}
-		if !unsafeRune(r) {
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
+func String(s string) string { return oneline.Filter(s, unsafeRune) }
 
 // Writer returns a writer that passes everything written to it through String. A multibyte
-// character split across two writes is kept whole.
+// character split across two writes is kept whole, and a joiner at the end of a write waits
+// for what comes after it.
 func Writer(w io.Writer) io.Writer { return &writer{w: w} }
 
 type writer struct {
 	w       io.Writer
-	pending []byte // the start of a multibyte character whose rest has not been written yet
+	pending []byte // a joiner whose next character, and the start of one whose rest, has not been written yet
+	around  oneline.Invisible
 }
 
 func (t *writer) Write(p []byte) (int, error) {
 	buf := append(t.pending, p...)
 	cut := incompleteTail(buf)
-	t.pending = append([]byte(nil), buf[cut:]...)
-	if _, err := io.WriteString(t.w, String(string(buf[:cut]))); err != nil {
+	s, tail := string(buf[:cut]), string(buf[cut:])
+	t.pending = nil
+	var b strings.Builder
+	b.Grow(len(s))
+	for i, r := range s {
+		if unsafeRune(r) {
+			continue
+		}
+		before, last := t.around, false
+		keep := t.around.Keep(r, func() rune {
+			next := oneline.After(s[i+utf8.RuneLen(r):], unsafeRune, false)
+			last = next == 0
+			return next
+		})
+		if last { // (all that follows in s is dropped after a joiner)
+			t.around, t.pending = before, utf8.AppendRune(nil, r)
+			break
+		}
+		if keep {
+			b.WriteRune(r)
+		}
+	}
+	t.pending = append(t.pending, tail...)
+	if _, err := io.WriteString(t.w, b.String()); err != nil {
 		return 0, err
 	}
 	return len(p), nil

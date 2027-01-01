@@ -168,7 +168,7 @@ func printGitHubItem(w io.Writer, l i18n.Lang, t readmodel.TaskSummary, now time
 	g := t.GitHub
 	fmt.Fprintln(w, tGitHubItemHead.F(l, githubMark,
 		githubWriteNote(l, g.GitHubItemDetails != nil && g.CanUpdate != nil && *g.CanUpdate)))
-	fmt.Fprintf(w, "%s %s\n", checkbox(t.Completed), t.Name)
+	fmt.Fprintf(w, "%s %s\n", checkbox(t.Completed), oneLine(t.Name))
 	kind := map[string]string{ghmodel.ItemIssue: "Issue", ghmodel.ItemPull: "PR", ghmodel.ItemDraft: tGitHubDraft.In(l)}[g.Type]
 	head := []string{strings.TrimSpace(kind + " " + repoRef(g.Repo, g.Number))}
 	if s := githubState(l, g.Type, g.State, g.StateReason); s != "" {
@@ -188,7 +188,7 @@ func printGitHubItem(w io.Writer, l i18n.Lang, t readmodel.TaskSummary, now time
 	fmt.Fprintln(w)
 	row := func(label, v string) {
 		if v != "" {
-			fmt.Fprintf(w, "  %s  %s\n", runewidth.FillRight(label, 12), v)
+			fmt.Fprintf(w, "  %s  %s\n", runewidth.FillRight(oneLine(label), 12), oneLine(v))
 		}
 	}
 	row("Project", strings.TrimSpace(g.Project.Spec+" "+g.Project.Title))
@@ -212,7 +212,7 @@ func printGitHubItem(w io.Writer, l i18n.Lang, t readmodel.TaskSummary, now time
 	if len(d.LinkedPulls) > 0 {
 		fmt.Fprintln(w, "\n"+tGitHubLinked.In(l))
 		for _, p := range d.LinkedPulls {
-			fmt.Fprintf(w, "  %s %s  %s\n", repoRef(p.Repo, p.Number), p.Title, githubState(l, ghmodel.ItemPull, p.State, ""))
+			fmt.Fprintf(w, "  %s %s  %s\n", repoRef(p.Repo, p.Number), oneLine(p.Title), githubState(l, ghmodel.ItemPull, p.State, ""))
 		}
 	}
 	if g.Type == ghmodel.ItemPull {
@@ -298,14 +298,14 @@ func githubWriteNote(l i18n.Lang, canUpdate bool) string {
 func printGitHubProject(w io.Writer, l i18n.Lang, p readmodel.ProjectView) {
 	g := p.GitHub
 	fmt.Fprintln(w, tGitHubProjectHead.F(l, githubMark, githubWriteNote(l, g.CanUpdate)))
-	fmt.Fprintf(w, "%s %s\n", g.Spec, p.Name)
+	fmt.Fprintf(w, "%s %s\n", g.Spec, oneLine(p.Name))
 	if g.URL != "" {
 		fmt.Fprintln(w, g.URL)
 	}
 	fmt.Fprintln(w)
 	row := func(label, v string) {
 		if v != "" {
-			fmt.Fprintf(w, "  %s  %s\n", runewidth.FillRight(label, 12), v)
+			fmt.Fprintf(w, "  %s  %s\n", runewidth.FillRight(oneLine(label), 12), oneLine(v))
 		}
 	}
 	if g.Missing != "" {

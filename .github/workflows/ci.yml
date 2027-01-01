@@ -147,7 +147,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run spec:validate
 
-  # Chrome 拡張 (internal/chromesetup/extension) の JavaScript のテスト (#367)。Node に入っている道具だけで
+  # Chrome 拡張 (internal/chromesetup/extension) と asagao web (internal/webui/webtest) の JavaScript のテスト (#367)。Node に入っている道具だけで
   # 動くので、npm の依存は入れない。権限・CSP・使ってはいけない書き方は、Go のテストが見る。
   extension:
     runs-on: ubuntu-latest

@@ -251,7 +251,7 @@ func (a *app) printApproval(w io.Writer, d readmodel.ApprovalDetail) {
 	if d.Rationale != "" { // the agent's reason, in a frame of its own (Issue #294)
 		fmt.Fprintln(w, tApvRationale.F(l, apvOne(d.CreatedBy)))
 		for _, line := range approval.RationaleLines(d.Rationale) {
-			fmt.Fprintln(w, "  │ "+format.Visible(line))
+			fmt.Fprintln(w, "  │ "+format.VisibleEnds(line))
 		}
 	}
 	if d.EditedBy != nil {

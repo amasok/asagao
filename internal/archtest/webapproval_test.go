@@ -96,6 +96,8 @@ var webuiAppNames = []string{
 	"WebRegistrationHold",
 	// a create's type and custom fields, shown as the TUI shows them (#280, design.md 4.4)
 	"ApprovalCreateItems", "CreateApprovalKeys",
+	// the value a change of a field sends, in the words of every screen (read only)
+	"ApprovalFieldPair", "ApprovalShownOp",
 	// a local-only task's own assignee and links on its create (#296, design-tui.md 7.6)
 	"ApprovalLocalItems",
 	// how the items of an entry are named, as the TUI's screen names them (read only)
