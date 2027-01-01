@@ -298,14 +298,14 @@ func githubWriteNote(l i18n.Lang, canUpdate bool) string {
 func printGitHubProject(w io.Writer, l i18n.Lang, p readmodel.ProjectView) {
 	g := p.GitHub
 	fmt.Fprintln(w, tGitHubProjectHead.F(l, githubMark, githubWriteNote(l, g.CanUpdate)))
-	fmt.Fprintf(w, "%s %s\n", g.Spec, p.Name)
+	fmt.Fprintf(w, "%s %s\n", g.Spec, oneLine(p.Name))
 	if g.URL != "" {
 		fmt.Fprintln(w, g.URL)
 	}
 	fmt.Fprintln(w)
 	row := func(label, v string) {
 		if v != "" {
-			fmt.Fprintf(w, "  %s  %s\n", runewidth.FillRight(label, 12), v)
+			fmt.Fprintf(w, "  %s  %s\n", runewidth.FillRight(oneLine(label), 12), oneLine(v))
 		}
 	}
 	if g.Missing != "" {

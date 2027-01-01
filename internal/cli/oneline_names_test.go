@@ -5,6 +5,9 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/i18n"
@@ -39,6 +42,30 @@ func TestNamesStayOnOneLine(t *testing.T) {
 		},
 		"fields": func(w io.Writer) {
 			printFieldPlan(w, l, []fieldChangeJSON{{Field: name, Type: "text", Before: name, After: name}}, "")
+		},
+		"goal": func(w io.Writer) {
+			printGoal(w, l, &readmodel.GoalDetail{GoalView: readmodel.GoalView{GID: "g1", Name: name, TeamName: name,
+				Owner: &readmodel.UserRef{Name: name}}, FetchedAt: "x", Supporting: []readmodel.GoalSupport{{GID: "p1", Type: "project", Name: name}}}, time.Now())
+		},
+		"goals": func(w io.Writer) {
+			printGoalList(w, l, &readmodel.GoalList{Goals: []readmodel.GoalView{{GID: "g1", Name: name}}}, "")
+		},
+		"portfolio": func(w io.Writer) {
+			printPortfolio(w, l, &readmodel.PortfolioDetail{PortfolioView: readmodel.PortfolioView{GID: "o1", Name: name}, FetchedAt: "x",
+				Items: []readmodel.PortfolioItem{{GID: "p1", Type: "project", Name: name}}})
+		},
+		"made": func(w io.Writer) {
+			cmd := &cobra.Command{}
+			cmd.SetOut(w)
+			_ = (&app{lang: l}).reportMade(cmd, false, &readmodel.Made{GID: "p1", Name: name}, nil)
+		},
+		"context": func(w io.Writer) {
+			printWorkContext(w, l, usecase.WorkContext{Path: name, Project: &usecase.ContextRef{GID: "p1", Name: name},
+				Section: &usecase.ContextRef{Value: name, Error: name}})
+		},
+		"GitHub Project": func(w io.Writer) {
+			printGitHubProject(w, l, readmodel.ProjectView{Name: name, GitHub: &readmodel.GitHubProjectInfo{
+				Fields: []readmodel.GitHubFieldInfo{{Name: name, Options: []string{name}}}}})
 		},
 		"yes": func(w io.Writer) {
 			_, _ = io.WriteString(w, i18n.Message(l, yesError(tSectionAsk, hYesFirst, name)))
