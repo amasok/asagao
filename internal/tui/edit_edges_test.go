@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -99,6 +100,24 @@ func TestReadEditorText(t *testing.T) {
 		}
 		if got := ReadEditorText("", "top\n"+EditorText(l, "", "a")); got != "top\na\n" {
 			t.Errorf("added above: %q", got)
+		}
+		// written between the lines, above and below the text: nothing of them is left
+		file := EditorText(l, commentTemplate(l), "a")
+		lines := strings.Split(file, "\n")
+		for i := range lines {
+			if strings.TrimSpace(lines[i]) != edge {
+				continue
+			}
+			for _, typed := range []string{"X", ""} {
+				got := stripCommentTemplate(strings.Join(slices.Insert(slices.Clone(lines), i+1, typed), "\n"))
+				if strings.Contains(got, "asagao:") || strings.Join(strings.Fields(got), "") != "a"+typed && strings.Join(strings.Fields(got), "") != typed+"a" {
+					t.Errorf("%q typed below line %d: %q", typed, i, got)
+				}
+			}
+		}
+		// emptied but for a blank line between them: an empty comment
+		if got := stripCommentTemplate(commentTemplate(l) + edge + "\n\n" + edge + "\n" + edge + "\n"); got != "" {
+			t.Errorf("emptied: %q", got)
 		}
 	}
 	if got := ReadEditorText("", "no such lines\n"); got != "no such lines\n" {

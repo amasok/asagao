@@ -1927,7 +1927,7 @@ Candidate: **IKEA**
 ```
 
 - Closing it without a change changes nothing, and no file is left.
-- The file ends with lines of `<!-- asagao: this line is not saved … -->` (a comment's file has them above the text too). They keep the editor from reading what someone else wrote as its own settings (vim's modelines, for example). They are taken off when the file is read back, so leave them as they are; you can write below them too.
+- The file ends with lines of `<!-- asagao: this line is not saved … -->` (a comment's file has them above the text too). They keep the editor from reading what someone else wrote as its own settings (vim's modelines). They are taken off when the file is read back, so leave them as they are; you can write above or below them.
 - When it could not be saved (it cannot be read, it is too long, the editor ended with an error and so on), the file you wrote is not removed, and the bottom line says where it is. When the description of a new task is too long, the task is not made either.
 - The description is converted from Markdown to Asana's rich text before sending, so bold, lists, headings and so on are kept in Asana too. Do not remove the image lines (`![画像](asana:…)`, "画像" meaning image, is the same form in either display language).
 - The file's extension is `.md`, so the editor's Markdown plugins (markview.nvim, markdown-preview.nvim and others for Neovim) work as they are.

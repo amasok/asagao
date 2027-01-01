@@ -107,32 +107,29 @@ func frontHead(help string) string {
 }
 
 // ReadEditorText is s, a file EditorText wrote under head, as the editor left it, without
-// the lines EditorText put there: what the user wrote above or below them stays as it is.
-// No more lines go than were put, so that a text that has such lines itself keeps them.
+// the lines EditorText put there: what the user wrote above, below or between them stays as
+// it is. The last ones and the first ones go, no more than were put, so that a text that has
+// such lines itself keeps them.
 func ReadEditorText(head, s string) string {
 	lines := strings.Split(s, "\n")
-	edge := func(i int) bool {
-		line := strings.TrimSpace(lines[i])
+	edge := func(line string) bool {
+		line = strings.TrimSpace(line)
 		return line == tEditEdge.In(i18n.Ja) || line == tEditEdge.In(i18n.En)
 	}
-	end := len(lines)
-	for end > 0 && !edge(end-1) {
-		end--
+	for i, n := len(lines)-1, editorEdge; i >= 0 && n > 0; i-- {
+		if edge(lines[i]) {
+			lines = slices.Delete(lines, i, i+1)
+			n--
+		}
 	}
-	start := end
-	for start > 0 && end-start < editorEdge && edge(start-1) {
-		start--
-	}
-	lines = slices.Delete(lines, start, end)
-	start = 0
-	for start < len(lines) && !edge(start) {
-		start++
-	}
-	end = start
-	for end < len(lines) && end-start < edgeTop(head) && edge(end) {
-		end++
-	}
-	return strings.Join(slices.Delete(lines, start, end), "\n")
+	n := edgeTop(head)
+	return strings.Join(slices.DeleteFunc(lines, func(line string) bool {
+		if n == 0 || !edge(line) {
+			return false
+		}
+		n--
+		return true
+	}), "\n")
 }
 
 // parseTaskDoc reads an edited file back.
