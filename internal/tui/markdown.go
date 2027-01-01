@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/glamour/v2"
 	glamourstyles "charm.land/glamour/v2/styles"
 	"github.com/charmbracelet/x/ansi"
 
@@ -65,20 +64,17 @@ func (m *Model) markdown(md string, width int) string {
 	zero := uint(0)
 	cfg.Document.Margin = &zero // the pane already has padding
 	cfg.Document.BlockPrefix, cfg.Document.BlockSuffix = "", ""
-	bar := cfg.BlockQuote.IndentToken
-	marked := bar != nil && strings.Contains(*bar, "│") && !strings.Contains(md, quoteMark)
-	if marked {
-		token := strings.ReplaceAll(*bar, "│", quoteMark)
-		cfg.BlockQuote.IndentToken = &token
+	bar := unusedIn(md, quoteMarks)
+	if bar != "" {
+		two := uint(2) // as wide as it is drawn ("│ "): glamour counts one cell for its own
+		cfg.BlockQuote.Indent, cfg.BlockQuote.IndentToken = &two, &bar
 	}
 	out := md
-	if r, err := glamour.NewTermRenderer(glamour.WithStyles(cfg), glamour.WithWordWrap(width)); err == nil {
-		if s, err := r.Render(md); err == nil {
-			out = strings.Trim(s, "\n")
-		}
+	if s, err := renderMarkdown(md, cfg, width); err == nil {
+		out = keepWithin(strings.Trim(s, "\n"), width, bar)
 	}
-	if marked {
-		out = quoteBars(out)
+	if bar != "" {
+		out = quoteBars(out, bar)
 	}
 	out = clickableLinksOnly(out)
 	if m.cache.md == nil || len(m.cache.md) > 300 {
@@ -88,16 +84,28 @@ func (m *Model) markdown(md string, width int) string {
 	return out
 }
 
-// quoteMark stands for the bar of a quote while Markdown is rendered (a private character
-// one cell wide), so that it is told from a │ of the text.
-const quoteMark = "\uf8fe"
+// quoteMarks stand for the bar of a quote while Markdown is rendered (private characters
+// one cell wide), so that it is told from a │ of the text: two of the first one the text
+// does not have are the bar and the space after it.
+var quoteMarks = []string{"\uf8fe", "\uf8fd", "\uf8fc", "\uf8fb"}
 
 // quoteBars puts the bars of the quotes in rendered, without the line of only bars glamour
 // starts a quote with when a list is the first thing in it. (Those further in stay: they
 // are the quote's empty lines.)
-func quoteBars(rendered string) string {
+func quoteBars(rendered, quoteMark string) string {
 	if !strings.Contains(rendered, quoteMark) {
 		return rendered
+	}
+	bars := func(line string) string {
+		parts := strings.Split(line, quoteMark)
+		var b strings.Builder
+		for i, p := range parts {
+			b.WriteString(p)
+			if i < len(parts)-1 {
+				b.WriteString([]string{"│", " "}[i%2])
+			}
+		}
+		return b.String()
 	}
 	var out []string
 	quoted := false // the line before is of the quote
@@ -109,7 +117,7 @@ func quoteBars(rendered string) string {
 		} else {
 			quoted = true
 		}
-		out = append(out, strings.ReplaceAll(line, quoteMark, "│"))
+		out = append(out, bars(line))
 	}
 	return strings.Join(out, "\n")
 }
