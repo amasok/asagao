@@ -131,7 +131,7 @@ Asana にもうあるタスクだけを変える操作 (更新・カスタムフ
 - **THEN** 競合にせず送る
 
 ### Requirement: 404 の扱い
-404 なら、まずアカウントをもう一度確かめ、確かめられないか違えば何も捨てない (MUST)。同じなら対象を確かめ、タスクが消えていれば、そのタスクとサブタスクと、それらの操作を捨てて記録する (1 回の push で 5 件まで)。タスクが残っていれば、その操作だけを捨てる。
+404 なら、まずアカウントをもう一度確かめ、確かめられないか違えば何も捨てない (MUST)。同じなら対象を確かめ、タスクが消えていれば、そのタスクとサブタスクと、それらの操作を捨てて記録する (1 回の push で 5 件まで)。タスクが残っていれば、その操作だけを捨てる。消えたタスクの下へほかのタスクを移す操作も、元の親に戻して捨て、記録する。
 根拠: push.go:451-533; TestPushDropsChangesToDeletedTask, TestPushDropsOnlyChangeWhoseTargetIsGone, TestPushDoesNotDropWhenAccountChanged, TestPushLimitsDroppedTasksPerPush
 
 #### Scenario: 対象のタスクが消えていた
@@ -233,6 +233,10 @@ Asana にもうあるタスクだけを変える操作 (更新・カスタムフ
 #### Scenario: 同じ名前で期日の違うタスク
 - **WHEN** 照合で、同じ名前だが期日の違うタスクが見つかる
 - **THEN** 同じとみなさない
+
+#### Scenario: 同じ名前のファイルを、ほかの人が付けている
+- **WHEN** `upload_attachment` の照合で、送ったあとに付いた同じ名前のファイルがあるが、大きさが手元のものと違う (Asana は、だれが付けたかを答えない)
+- **THEN** 同じとみなさず、見つからなければ送り直す。大きさも同じか、Asana が大きさを答えないものは、同じとみなす (TestLostUploadIsNotAFileOfAnotherSize)
 
 #### Scenario: 複製と同じ名前のタスクを、ほかの人だけが作っている
 - **WHEN** `duplicate_task` の照合で、自分の作ったものがなく、ほかの人が作った同じ名前のタスクがある (複製を Asana がだれの作成とするかは確かめられていない)

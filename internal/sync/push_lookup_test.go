@@ -144,6 +144,33 @@ func TestLostUploadIsNotAnOlderFile(t *testing.T) {
 	}
 }
 
+// Nor is a colleague's file of the name, attached meanwhile: Asana does not say whose a
+// file is, but its size tells. One of no size told may be it.
+func TestLostUploadIsNotAFileOfAnotherSize(t *testing.T) {
+	for _, tc := range []struct {
+		name, size string
+		sent       int // how often the user's file is, after the first time
+	}{
+		{"another size", `,"size":4`, 1},
+		{"its size", `,"size":3`, 0},
+		{"no size", ``, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newOutcomeWorld(t)
+			w.upload() // 3 bytes
+			w.unsure(*opByKind(t, w.st, outbox.KindUploadAttachment))
+			w.ws.atts = map[string][]string{"t1": {fmt.Sprintf(`{"gid":"there","name":"a.txt","created_at":%q%s}`, w.ws.serverTime().Format(time.RFC3339), tc.size)}}
+			w.at = w.base.Add(settled)
+			_, err := w.s.Push(context.Background())
+			w.must(err)
+			if n := w.ws.countCalls("POST /attachments"); n != tc.sent {
+				t.Errorf("sent %d times, want %d", n, tc.sent)
+			}
+			assertOutboxEmpty(t, w.st)
+		})
+	}
+}
+
 // Two files of one name: the one whose send was lost is not taken for the other, sent
 // meanwhile.
 func TestLostUploadIsNotTheOtherOfItsName(t *testing.T) {
