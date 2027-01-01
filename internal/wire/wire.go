@@ -321,7 +321,9 @@ func StopKeychain() { auth.StopKeychain() }
 // The store turns Asana rich text into Markdown for the local-only data (a send that
 // comes back with its description changed in the cache, a copy of an Asana task) with
 // richtext's conversion: the store does not import richtext itself.
-func init() { store.SetDeskMarkdown(richtext.ToEditableMarkdown) }
+func init() {
+	store.SetDeskMarkdown(func(html string) string { return richtext.ToEditableMarkdown(richtext.SafeHTML(html)) })
+}
 
 // CheckPAT asks Asana who a Personal Access Token belongs to (GET /users/me), for a login.
 // The user is waiting, so a busy or failing Asana is retried once, after retryDelay at most

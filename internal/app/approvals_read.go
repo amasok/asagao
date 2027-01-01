@@ -122,19 +122,21 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 		return d, err
 	}
 	for i, op := range rec.Ops {
-		put := func(gids []string, names map[string]string) {
+		pick := func(gids []string, names map[string]string) map[string]string {
+			var out map[string]string
 			for _, g := range gids {
 				if n, ok := names[g]; ok {
-					if d.Ops[i].Names == nil {
-						d.Ops[i].Names = map[string]string{}
+					if out == nil {
+						out = map[string]string{}
 					}
-					d.Ops[i].Names[g] = n
+					out[g] = n
 				}
 			}
+			return out
 		}
 		_, named := approvalOpView(op, src.TaskNames, results)
-		put(approvalPlaces(op), refs.Places) // (the projects and sections; a person's name wins)
-		put(named, names)
+		d.Ops[i].Names = pick(named, names)
+		d.Ops[i].PlaceNames = pick(approvalPlaces(op), refs.Places)
 	}
 	if rec.ApprovedBy != "" {
 		d.Recorded = &readmodel.ApprovalRecorded{ApprovedBy: rec.ApprovedBy, ApprovedAt: rec.ApprovedAt.UTC().Format(time.RFC3339),

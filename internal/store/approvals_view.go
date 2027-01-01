@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
@@ -287,39 +288,74 @@ func (s *Store) ApprovalNames(ctx context.Context, gids []string) (map[string]st
 	return out, nil
 }
 
-// ApprovalRefNames returns the cached names of the users people (no workspace nor custom
-// field that has such a gid) and, apart, those Asana has of the projects, sections and
-// tasks places (asanaNamesOf: not one a change awaiting approval gives). What is not cached
-// is left out; the names are cleaned with termsafe. Alike are those of people whose name
-// another cached user has, or has one that starts with it.
-func (s *Store) ApprovalRefNames(ctx context.Context, people, places []string) (readmodel.ApprovalRefNames, error) {
-	out := readmodel.ApprovalRefNames{People: map[string]string{}, Places: map[string]string{}, Alike: map[string]bool{}}
-	js, err := json.Marshal(append([]string{}, people...))
-	if err != nil {
-		return out, err
+// maxRefPeople is how many people an approval's screen names: an agent writes the mentions,
+// and the screens compare each name with the texts and with the others.
+const maxRefPeople = 500
+
+// refPeople puts in out the names of the users people, and which of them are alike.
+func (s *Store) refPeople(ctx context.Context, people []string, out *readmodel.ApprovalRefNames) error {
+	asked := map[string]bool{}
+	for _, g := range people {
+		if len(asked) == maxRefPeople {
+			break
+		}
+		if g != "" {
+			asked[g] = true
+		}
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT u.gid, u.name,
-			EXISTS(SELECT 1 FROM users o WHERE o.gid <> u.gid AND substr(trim(o.name), 1, length(trim(u.name))) = trim(u.name))
-		FROM users u WHERE trim(u.name) <> '' AND u.gid IN (SELECT value FROM json_each(?))`, string(js))
+	if len(asked) == 0 {
+		return nil
+	}
+	type user struct{ gid, name string }
+	var users []user // by name: the names that start with one come right after it
+	rows, err := s.db.QueryContext(ctx, "SELECT gid, name FROM users")
 	if err != nil {
-		return out, err
+		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var g, n string
-		var alike bool
-		if err := rows.Scan(&g, &n, &alike); err != nil {
-			return out, err
+		if err := rows.Scan(&g, &n); err != nil {
+			return err
 		}
-		out.People[g] = termsafe.String(n)
-		if alike {
-			out.Alike[g] = true
+		n = termsafe.String(n)
+		name := strings.Trim(n, " ")
+		if name == "" {
+			continue
+		}
+		users = append(users, user{g, name})
+		if asked[g] {
+			out.People[g] = n
 		}
 	}
 	if err := rows.Err(); err != nil {
+		return err
+	}
+	byName := func(u user, name string) int { return strings.Compare(u.name, name) }
+	slices.SortFunc(users, func(a, b user) int { return byName(a, b.name) })
+	for g, n := range out.People {
+		name := strings.Trim(n, " ")
+		at, _ := slices.BinarySearchFunc(users, name, byName) // (the first of that name)
+		for _, u := range users[at:min(at+2, len(users))] {   // (one of the two may be g itself)
+			if u.gid != g && strings.HasPrefix(u.name, name) {
+				out.Alike[g] = true
+			}
+		}
+	}
+	return nil
+}
+
+// ApprovalRefNames returns the cached names of the users people (no workspace nor custom
+// field that has such a gid) and, apart, those Asana has of the projects, sections and
+// tasks places (asanaNamesOf: not one a change awaiting approval gives). What is not cached
+// is left out; the names are cleaned with termsafe. Alike are those of people whose name
+// another cached user has, or has one that starts with it. Only the first maxRefPeople of
+// people are looked up: the others are left out too, and so shown by their gids.
+func (s *Store) ApprovalRefNames(ctx context.Context, people, places []string) (readmodel.ApprovalRefNames, error) {
+	out := readmodel.ApprovalRefNames{People: map[string]string{}, Places: map[string]string{}, Alike: map[string]bool{}}
+	if err := s.refPeople(ctx, people, &out); err != nil {
 		return out, err
 	}
-	rows.Close()
 	found, err := asanaNamesOf(ctx, s.db, places)
 	if err != nil {
 		return out, err

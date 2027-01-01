@@ -101,8 +101,10 @@ func hasLayoutTag(s string) bool {
 }
 
 // EditableMarkdown converts a description's or comment's rich text to the Markdown it is
-// edited as (ToEditableMarkdown).
-func (Converter) EditableMarkdown(htmlText string) string { return ToEditableMarkdown(htmlText) }
+// edited as (ToEditableMarkdown of SafeHTML, which is what the editors and the agents get).
+func (Converter) EditableMarkdown(htmlText string) string {
+	return ToEditableMarkdown(SafeHTML(htmlText))
+}
 
 // EditablePlain is EditableMarkdown for a text the cache has only the plain form of
 // (PlainToEditableMarkdown).
@@ -117,9 +119,11 @@ func PlainToEditableMarkdown(plain string) string {
 	return ImageTokenRe.ReplaceAllString(md, "!["+editableImageAlt+"]("+assetScheme+"$1)")
 }
 
-// BriefMarkdown converts a project brief's html_text to editable Markdown
-// (BriefToEditableMarkdown).
-func (Converter) BriefMarkdown(htmlText string) string { return BriefToEditableMarkdown(htmlText, nil) }
+// BriefMarkdown converts a project brief's html_text to the Markdown it is edited as
+// (BriefToEditableMarkdown of SafeHTML).
+func (Converter) BriefMarkdown(htmlText string) string {
+	return BriefToEditableMarkdown(SafeHTML(htmlText), nil)
+}
 
 // ProjectBrief converts the body of a project brief to its html_text and plain text
 // (BriefFromMarkdown; original is the html_text the body was made from).

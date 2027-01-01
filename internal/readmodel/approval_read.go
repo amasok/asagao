@@ -104,6 +104,9 @@ type ApprovalOpView struct {
 	// Names are the cached names of the people and workspaces the entry names by gid
 	// (assignee, followers, mentions, workspace); a gid not cached is left out.
 	Names map[string]string `json:"names,omitempty"`
+	// PlaceNames are those of the projects, sections and tasks it names by gid: only for
+	// the text of `approval show`, not part of the JSON (the CLI's and MCP's).
+	PlaceNames map[string]string `json:"-"`
 	// AgentAfter are the agent's values of what a person changed that is not among Fields
 	// (a create's items, a comment's text), by the payload's key (absent when no one did).
 	AgentAfter map[string]any `json:"agent_after,omitempty"`

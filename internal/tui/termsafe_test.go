@@ -102,8 +102,8 @@ func TestClickableLinksOnly(t *testing.T) {
 		{"\x1b]8;;docs/a.md\x07x", "x"},      // relative
 		{"plain", "plain"},
 	} {
-		if got := clickableLinksOnly(c.in); got != c.want {
-			t.Errorf("clickableLinksOnly(%q) = %q, want %q", c.in, got, c.want)
+		if got := onlyDrawn(c.in); got != c.want {
+			t.Errorf("onlyDrawn(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }

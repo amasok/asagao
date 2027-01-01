@@ -84,14 +84,14 @@ func TestClickableLinksOnlyAttackShapes(t *testing.T) {
 		"\x1b]8;;http://[::1]/\x07x",
 		"\x1b]8;;http://%zz/\x07x",
 	} {
-		got := clickableLinksOnly(in)
+		got := onlyDrawn(in)
 		for _, mm := range anyOSC8.FindAllStringSubmatch(got, -1) {
 			if mm[1] != "" && !clickableURI(mm[1]) {
-				t.Errorf("clickableLinksOnly(%q) = %q keeps %q", in, got, mm[1])
+				t.Errorf("onlyDrawn(%q) = %q keeps %q", in, got, mm[1])
 			}
 		}
 	}
-	if got := clickableLinksOnly("\x1b]8;;HTTPS://Example.com/\x07x"); !strings.Contains(got, "HTTPS://Example.com/") {
+	if got := onlyDrawn("\x1b]8;;HTTPS://Example.com/\x07x"); !strings.Contains(got, "HTTPS://Example.com/") {
 		t.Errorf("an upper case https link was dropped: %q", got)
 	}
 }
