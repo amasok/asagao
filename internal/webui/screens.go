@@ -261,8 +261,12 @@ func (s *Server) refuseScreen(w http.ResponseWriter, ctx context.Context, id str
 		fail(w, http.StatusConflict, tNotApprovable.F(s.lang, state))
 		return
 	}
+	code := http.StatusInternalServerError
+	if waits := (*approval.WaitsForError)(nil); errors.As(err, &waits) || errors.Is(err, approval.ErrIncomplete) {
+		code = http.StatusConflict // (the state of the approvals, not a fault of the page's)
+	}
 	s.logf("%s: %v", s.name, err)
-	fail(w, http.StatusInternalServerError, tNoScreen.F(s.lang, one(i18n.Message(s.lang, err))))
+	fail(w, code, tNoScreen.F(s.lang, one(i18n.Message(s.lang, err))))
 }
 
 // fpHead is the first fpLen digits of a fingerprint.

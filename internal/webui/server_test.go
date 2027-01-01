@@ -365,6 +365,22 @@ func TestWebVersionStop(t *testing.T) {
 	waitDone(t, s.Done(), "the version's stop")
 }
 
+// An approval that waits for an earlier one is refused as a conflict that names it, not as a
+// fault of the page's.
+func TestWebScreenWaitsForEarlier(t *testing.T) {
+	e := newWebEnv(t)
+	for _, id := range []string{apvA, apvB} {
+		e.queue(id, func(ctx context.Context) error {
+			return e.st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "named by " + id}, e.clock.Now())
+		})
+	}
+	e.start()
+	code, body, _ := e.browser().do("POST", "/api/screens", screenRequest{Approval: apvB})
+	if code != http.StatusConflict || !bytes.Contains(body, []byte(apvA)) {
+		t.Errorf("screen = %d %s, want %d that names %s", code, body, http.StatusConflict, apvA)
+	}
+}
+
 // The list and the screen show an agent's hidden characters as their code; the page
 // draws with textContent only.
 func TestWebScreenVisible(t *testing.T) {

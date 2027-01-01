@@ -180,7 +180,9 @@ func TestInlineImagesKeptUpToALimit(t *testing.T) {
 	l.m.cache.loads.most = 2 * size
 	load := func(n int) {
 		t.Helper()
-		l.start(l.m.prepareInline())
+		if l.start(l.m.prepareInline()) == 0 {
+			t.Fatalf("no load begun: %v", l.m.cache.inline)
+		}
 		for range n {
 			l.src.letGo <- struct{}{}
 			l.end()
@@ -190,24 +192,25 @@ func TestInlineImagesKeptUpToALimit(t *testing.T) {
 	load(2)
 	l.m.detail.task = imageTask("b", "3", "4", "5")
 	load(3)
-	shown, refused := 0, 0
+	shown := 0
+	var refused []string // (the last to come, which two loaded at a time do not settle)
 	for _, gid := range []string{"3", "4", "5"} {
 		switch img := l.m.cache.inline[gid]; {
 		case img != nil && img.png != nil:
 			shown++
 		case img != nil && img.err != nil && strings.Contains(img.err.Error(), "大きすぎます"):
-			refused++
+			refused = append(refused, gid)
 		}
 	}
-	if shown != 2 || refused != 1 || l.m.inlineBytes() > 2*size || l.m.cache.inline["1"] != nil {
-		t.Errorf("shown %d, refused %d, %d bytes: %v", shown, refused, l.m.inlineBytes(), l.m.cache.inline)
+	if shown != 2 || len(refused) != 1 || l.m.inlineBytes() > 2*size || l.m.cache.inline["1"] != nil {
+		t.Fatalf("shown %d, refused %v, %d bytes: %v", shown, refused, l.m.inlineBytes(), l.m.cache.inline)
 	}
 	if l.m.prepareInline() != nil { // (the task is read again)
 		t.Error("what there was no room for is decoded again")
 	}
-	l.m.detail.task = imageTask("c", "5")
+	l.m.detail.task = imageTask("c", refused[0])
 	load(1)
-	if img := l.m.cache.inline["5"]; img == nil || img.png == nil {
+	if img := l.m.cache.inline[refused[0]]; img == nil || img.png == nil {
 		t.Errorf("another task with the image: %+v", img)
 	}
 }
