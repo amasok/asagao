@@ -94,14 +94,7 @@ func commentText(text string) (string, error) {
 	}) {
 		return "", ErrGitHubCommentControl
 	}
-	for { // (a marker taken out may leave a joiner out of its place, and that one a marker)
-		next := oneline.Seen(StripGitHubMarkers(text))
-		if next == text {
-			break
-		}
-		text = next
-	}
-	text = strings.TrimRight(text, " \t\n")
+	text = strings.TrimRight(StripGitHubMarkers(text), " \t\n")
 	for { // blank lines first go; the first line's indent (a code block's) stays
 		line, rest, ok := strings.Cut(text, "\n")
 		if !ok || strings.TrimSpace(line) != "" {

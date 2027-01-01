@@ -46,6 +46,32 @@ func TestGitHubCommentLeavesOutWhatHasNoWidth(t *testing.T) {
 	}
 }
 
+// However the markers are put into each other, what is left has none, is not changed by the
+// store's reads, and takes no more than a few looks at the text (far too long otherwise).
+func TestStripGitHubMarkersNested(t *testing.T) {
+	const n = 30_000
+	for name, in := range map[string]string{
+		"nested":  strings.Repeat("<!-- asagao:", n) + strings.Repeat("send:", n) + "x",
+		"joiners": strings.Repeat("<!--\u200d", n) + "<!-- asagao:send:" + strings.Repeat(" asagao:send:", n) + "x",
+		"many":    strings.Repeat("<!-- ASAGAO:send:", n) + "x",
+	} {
+		got := StripGitHubMarkers(in)
+		if got != "x" {
+			t.Errorf("%s: %d bytes left: %.60q", name, len(got), got)
+		}
+	}
+	fence := "<!-- asagao:send:\ufe0f```\ncode"
+	if got := GitHubNotes(fence); got != "```\ncode" {
+		t.Errorf("notes = %q", got)
+	}
+	if got, err := GitHubMarkedBody(fence, commentMark); err != nil || got != "```\ncode\n\n"+GitHubMarker(commentMark) {
+		t.Errorf("a body a person wrote = %q, %v", got, err)
+	}
+	if got := GitHubChecklistName("<!-- asagao:send:\ufe0fa"); got != "a" {
+		t.Errorf("name = %q", got)
+	}
+}
+
 // Of a text to append, only the selector out of its place is left out.
 func TestCleanAppendLeavesOutSelectors(t *testing.T) {
 	for in, want := range map[string]string{"\ufe0fa": "a", "a \ufe0fb": "a b", "❤\ufe0f": "❤\ufe0f", "a\ufe0f\ufe0f": "a\ufe0f"} {
