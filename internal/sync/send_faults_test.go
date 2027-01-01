@@ -126,8 +126,8 @@ type scenario struct {
 	queue func(w *sendWorld)
 	// lostOnly: run with the faults that lose an answer only.
 	lostOnly bool
-	// asks: with a colleague's thing like it in Asana, whether a lost change arrived may be
-	// left to the user.
+	// asks: with a colleague's thing like it in Asana and not the user's, whether a lost
+	// change arrived may be left to the user.
 	asks bool
 }
 
@@ -383,7 +383,7 @@ func (r *sendRun) run(t *testing.T) (first, looking []string) {
 		// what a 404 to a delete says is what was asked: it is gone
 		w.wants = slices.DeleteFunc(w.wants, func(c *want) bool { return strings.HasPrefix(c.what, "delete ") })
 	}
-	for _, p := range append(bad, w.problems(!r.first.refused && !(r.lookalike && r.scenario.asks))...) {
+	for _, p := range append(bad, w.problems(!r.first.refused && !(r.lookalike && r.scenario.asks && !r.first.lost))...) {
 		t.Errorf("%s: %s", r, p)
 	}
 	return first, looking

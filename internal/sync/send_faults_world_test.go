@@ -73,6 +73,25 @@ type sendWorld struct {
 	copies map[string]string // local gid of a task queued to be made → its name
 	hidden []string          // what must not reach Asana
 	others []fakeasana.Task  // a colleague's
+	// may is what each field of each of the user's tasks may be in Asana, by the task's
+	// name: as it was, and as a change asks.
+	may map[string]map[string][]string
+}
+
+// look is the fields of a task, its parent by name.
+func (w *sendWorld) look(t fakeasana.Task) map[string]string {
+	return map[string]string{"notes": t.Notes, "due_on": t.DueOn, "assignee": t.Assignee, "completed": fmt.Sprint(t.Completed),
+		"parent": w.nameOf(t.Parent), "project": t.Project, "section": t.Section}
+}
+
+// allow lets each of fields be what it says on the user's task named name.
+func (w *sendWorld) allow(name string, fields map[string]string) {
+	if w.may[name] == nil {
+		w.may[name] = map[string][]string{}
+	}
+	for k, v := range fields {
+		w.may[name][k] = append(w.may[name][k], v)
+	}
 }
 
 // want is a change the user made.
@@ -80,10 +99,17 @@ type want struct {
 	what    string
 	arrived func() bool // Asana has it, as asked
 	ids     []int64     // its entries
-	mark    string      // in its payload, or its task's name: to know it in what was dropped
+	kinds   []outbox.Kind
+	mark    string // in its payload, or its task's name: to know it in what was dropped
 }
 
-// madeTask is a task the changes make: where it is to be, and how many of it at most.
+// isOf reports whether the dropped change d is c (or the move a create goes on as).
+func (c *want) isOf(d readmodel.Discard) bool {
+	return strings.Contains(jsonOf(d), c.mark) && (slices.Contains(c.kinds, d.Kind) ||
+		d.Kind == outbox.KindMoveTask && slices.Contains(c.kinds, outbox.KindCreateTask))
+}
+
+// madeTask is a task the changes make (where it is to be: sendWorld.may).
 type madeTask struct{ name, parent, project string }
 
 // madeItem is a comment, a file, ... the changes make on the task named on (on a project:
@@ -96,11 +122,14 @@ type madeItem struct {
 
 func newSendWorld(t *testing.T) *sendWorld {
 	t.Helper()
-	w := &sendWorld{t: t, dir: t.TempDir(), ctx: context.Background(), copies: map[string]string{}}
+	w := &sendWorld{t: t, dir: t.TempDir(), ctx: context.Background(), copies: map[string]string{}, may: map[string]map[string][]string{}}
 	w.asana = fakeasana.NewWorld(t)
 	w.asana.Now = w.now
 	w.faults = fakehttp.NewFaults(w.asana.Server.Server)
 	seedAsana(w.asana)
+	for _, t := range w.asana.Tasks() {
+		w.allow(t.Name, w.look(t))
+	}
 	path := filepath.Join(w.dir, "store.db")
 	storefile.Copy(t, "send faults", path, func(path string) error { // the store after the first sync
 		if err := buildStore(path); err != nil {
@@ -191,7 +220,7 @@ func (w *sendWorld) change(what, mark string, arrived func() bool, write func(ct
 	w.must(err)
 	for _, op := range ops {
 		if before[op.ID] != jsonOf(op) { // new, or this was joined to it
-			c.ids = append(c.ids, op.ID)
+			c.ids, c.kinds = append(c.ids, op.ID), append(c.kinds, op.Kind)
 		}
 	}
 	if len(c.ids) == 0 {
@@ -204,6 +233,12 @@ func (w *sendWorld) change(what, mark string, arrived func() bool, write func(ct
 func (w *sendWorld) create(nt store.NewTask, parent string) (local string) {
 	w.t.Helper()
 	w.tasks = append(w.tasks, madeTask{name: nt.Name, parent: parent, project: nt.ProjectGID})
+	made := map[string]string{"notes": nt.Notes, "due_on": nt.DueOn, "assignee": nt.AssigneeGID, "completed": "false",
+		"parent": parent, "project": nt.ProjectGID, "section": nt.SectionGID}
+	w.allow(nt.Name, made)
+	if nt.ProjectGID != "" {
+		w.allow(nt.Name, map[string]string{"section": "s1"}) // where Asana puts it, before it is moved
+	}
 	w.change("create "+nt.Name, nt.Name, func() bool {
 		t := w.mine(nt.Name)
 		return t != nil && t.Notes == nt.Notes && t.DueOn == nt.DueOn && (nt.SectionGID == "" || t.Section == nt.SectionGID)
@@ -219,6 +254,7 @@ func (w *sendWorld) create(nt store.NewTask, parent string) (local string) {
 func (w *sendWorld) duplicate(src, name string) (local string) {
 	w.t.Helper()
 	w.tasks = append(w.tasks, madeTask{name: name, project: "p1"})
+	w.allow(name, w.look(*w.byGID(src)))
 	w.change("duplicate "+name, name, func() bool { return w.mine(name) != nil }, func(ctx context.Context) (err error) {
 		local, err = w.st.DuplicateTaskLocal(ctx, src, name, w.now())
 		return err
@@ -264,6 +300,7 @@ func (w *sendWorld) attach(gid, on, name string) {
 // edit queues a change of field key of the task gid to v; arrived is Asana's task having it.
 func (w *sendWorld) edit(gid, mark, key string, v any, arrived func(t *fakeasana.Task) bool) {
 	w.t.Helper()
+	w.allow(mark, map[string]string{key: fmt.Sprint(v)})
 	w.onTask(fmt.Sprintf("edit %s %s", mark, key), gid, mark, arrived, func(ctx context.Context) error {
 		return w.st.UpdateTaskLocal(ctx, gid, map[string]any{key: v}, w.now())
 	})
@@ -283,6 +320,7 @@ func (w *sendWorld) onTask(what, gid, name string, arrived func(t *fakeasana.Tas
 
 func (w *sendWorld) move(gid, name, section string) {
 	w.t.Helper()
+	w.allow(name, map[string]string{"section": section})
 	w.onTask("move "+name, gid, name, func(t *fakeasana.Task) bool { return t.Section == section },
 		func(ctx context.Context) error { return w.st.MoveTaskLocal(ctx, gid, "p1", section, w.now()) })
 }
@@ -290,6 +328,7 @@ func (w *sendWorld) move(gid, name, section string) {
 // setParent queues moving the task gid under parent, named parentName.
 func (w *sendWorld) setParent(gid, name, parent, parentName string) {
 	w.t.Helper()
+	w.allow(name, map[string]string{"parent": parentName})
 	w.onTask("put "+name+" under "+parentName, gid, name, func(t *fakeasana.Task) bool {
 		p := w.byGID(t.Parent)
 		return p != nil && p.Name == parentName
@@ -345,7 +384,8 @@ func (w *sendWorld) notApproved() {
 
 // colleague has a colleague make, now, what looks like each thing the changes make, where
 // they make it: a task of the same name in the project (or under the same parent), a comment
-// of the same text.
+// of the same text, a file of the same name. The file is of another size: Asana does not say
+// whose a file is, so one of the name and the size of the user's is taken for it.
 func (w *sendWorld) colleague() {
 	const who = "u2"
 	for _, m := range w.tasks {
@@ -361,15 +401,12 @@ func (w *sendWorld) colleague() {
 		w.others = append(w.others, *w.byGID(g))
 	}
 	for _, m := range w.items {
-		if m.kind == fakeasana.Attachment {
-			continue // Asana does not say whose a file is: one of the same name is taken for the user's
-		}
 		if t := w.mine(m.on); t != nil || m.kind == fakeasana.Status {
 			on := m.on
 			if t != nil {
 				on = t.GID
 			}
-			w.asana.AddItem(fakeasana.Item{Kind: m.kind, On: on, Text: m.text, StatusType: "on_track", Minutes: entryMinutes, By: who})
+			w.asana.AddItem(fakeasana.Item{Kind: m.kind, On: on, Text: m.text, StatusType: "on_track", Minutes: entryMinutes, Data: []byte("a colleague's"), By: who})
 		}
 	}
 }
@@ -458,20 +495,23 @@ func (w *sendWorld) problems(all bool) []string {
 	// Nothing is there twice, nor where it does not belong.
 	count := map[string]int{}
 	for _, t := range w.asana.Tasks() {
-		if t.By != fakeasana.Me || slices.Contains(seeded, t.GID) {
+		if t.By != fakeasana.Me {
+			continue
+		}
+		for field, is := range w.look(t) {
+			if may := w.may[t.Name][field]; !slices.Contains(may, is) {
+				bad("%s of %s is %q, want one of %q", field, t.Name, is, may)
+			}
+		}
+		if slices.Contains(seeded, t.GID) {
 			continue
 		}
 		i := slices.IndexFunc(w.tasks, func(m madeTask) bool { return m.name == t.Name })
 		if i < 0 {
 			bad("a task nobody asked for: %s", t.Name)
-			continue
 		}
-		m := w.tasks[i]
-		if count[m.name]++; count[m.name] == 2 {
-			bad("task %s made twice", m.name)
-		}
-		if parent := w.nameOf(t.Parent); parent != m.parent || t.Project != m.project {
-			bad("task %s made under %q in %q, want %q in %q", t.Name, parent, t.Project, m.parent, m.project)
+		if count[t.Name]++; count[t.Name] == 2 {
+			bad("task %s made twice", t.Name)
 		}
 	}
 	for _, i := range w.asana.Items() {
@@ -540,7 +580,7 @@ func (w *sendWorld) problems(all bool) []string {
 			}
 		}
 		for _, d := range discards {
-			if strings.Contains(jsonOf(d), c.mark) {
+			if c.isOf(d) {
 				missing--
 			}
 		}

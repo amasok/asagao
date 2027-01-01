@@ -161,8 +161,11 @@ func (e *sendingProject) problems() []string {
 	dropped, err := e.st.RecentDiscards(e.ctx, 100)
 	e.must(err)
 	for _, d := range dropped {
-		if d.Kind == "add_comment" {
+		switch d.Kind {
+		case "add_comment":
 			comments++
+		case "move_task":
+			waiting[d.TaskName] = true // it is where Asana made it
 		}
 	}
 	tasks, count := e.world.Tasks(), map[string]int{}
@@ -186,7 +189,7 @@ func (e *sendingProject) problems() []string {
 		}
 	}
 	items := e.world.Items()
-	if len(items)+comments != 1 || len(items) == 1 && (items[0].Text != "箱は 10 個" || nameOf[items[0].On] != "荷造り") {
+	if len(items) > 1 || len(items)+comments == 0 || len(items) == 1 && (items[0].Text != "箱は 10 個" || nameOf[items[0].On] != "荷造り") {
 		bad("comments %+v, %d waiting", items, comments)
 	}
 	return out
@@ -222,6 +225,8 @@ var projectFaults = []projectFault{
 	{name: "500, done", make: plainFault(fakehttp.StatusDone(500, `{"errors":[{"message":"oops"}]}`))},
 	{name: "401", make: plainFault(fakehttp.Status(401, `{"errors":[{"message":"who"}]}`, 0))},
 	{name: "403", make: plainFault(fakehttp.Status(403, `{"errors":[{"message":"no"}]}`, 0)), stays: true},
+	{name: "404", make: plainFault(fakehttp.Status(404, `{"errors":[{"message":"gone"}]}`, 0)), stays: true},
+	{name: "503", make: plainFault(fakehttp.Status(503, `{"errors":[{"message":"busy"}]}`, 0)), stays: true},
 	{name: "stopped by the user once Asana had it", make: func(_ *sendingProject, stop context.CancelFunc) fakehttp.Fault {
 		return func(r *http.Request, do func() (*http.Response, error)) (*http.Response, error) {
 			_, _ = fakehttp.Lost(r, do)
@@ -264,10 +269,15 @@ func TestSendProjectFaults(t *testing.T) {
 	if len(requests) == 0 {
 		t.Fatal("nothing was sent")
 	}
-	for _, f := range projectFaults {
+	for n, f := range projectFaults {
 		t.Run(f.name, func(t *testing.T) {
 			t.Parallel()
 			for i, request := range requests {
+				// With -race, which makes SQLite several times as slow, every other one: all of
+				// them would take CI's PR run over half a minute. All are run without it.
+				if raceEnabled && (n+i)%2 == 1 {
+					continue
+				}
 				t.Run(fmt.Sprintf("request %d (%s)", i+1, strings.ReplaceAll(request, "/", "|")), func(t *testing.T) {
 					sendProjectWith(t, f, i+1, request)
 				})
