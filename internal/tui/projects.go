@@ -116,7 +116,7 @@ func (m *Model) renderStatuses(w, h int) string {
 			meta += "  " + m.st.today.Render(tStatusNotSent.In(l))
 		}
 		lines = append(lines, meta)
-		lines = append(lines, strings.Split(budget.markdown(m, textMarkdown(u.HTMLText, u.Text), max(10, w-6), "asagao project status "+m.currentProject()), "\n")...)
+		lines = append(lines, strings.Split(budget.markdown(m, m.textMarkdown(u.HTMLText, u.Text), max(10, w-6), "asagao project status "+m.currentProject()), "\n")...)
 	}
 	m.statusView.offset = clamp(m.statusView.offset, 0, max(0, len(lines)-overlayRows(h)))
 	return m.pane(tStatusesTitle.F(l, m.currentScope().name), lines[m.statusView.offset:], w, h, true)

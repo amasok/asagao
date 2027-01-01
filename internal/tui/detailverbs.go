@@ -463,7 +463,7 @@ func (m *Model) renderVerbFields(x *detailDraw, d *readmodel.TaskDetail) {
 	}
 
 	// The notes; on a narrow terminal without their heading (board 9-4).
-	md, images := textMarkdown(d.HTMLNotes, d.Notes), imageNumbers(d)
+	md, images := m.textMarkdown(d.HTMLNotes, d.Notes), imageNumbers(d)
 	if local {
 		md = strings.TrimSpace(d.Notes)
 	}
@@ -606,7 +606,7 @@ func (m *Model) talkEntries(w int) []talkEntry {
 		if c.CreatedBy != nil {
 			who = one(c.CreatedBy.Name)
 		}
-		body := textMarkdown(c.HTMLText, c.Text)
+		body := m.textMarkdown(c.HTMLText, c.Text)
 		if local {
 			who, body = format.DeskActor(l, who), strings.TrimSpace(c.Text)
 		}

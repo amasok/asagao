@@ -1,11 +1,14 @@
 package tui
 
 import (
+	"bytes"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/yuin/goldmark/ast"
 	extast "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
 )
 
@@ -18,7 +21,8 @@ import (
 const (
 	maxTextBlocks   = 2000 // of one text
 	maxScreenBlocks = 6000 // of the texts of one screen, such as the comments of a task
-	minTextBlocks   = 50   // of a text when the others of the screen took all there is
+	minTextBlocks   = 20   // of a text when the others of the screen took all there is
+	minTextBytes    = 4096 // (and bytes)
 )
 
 // blockBudget is what the texts of one screen may still draw.
@@ -28,9 +32,32 @@ func newBlockBudget() *blockBudget { return &blockBudget{left: maxScreenBlocks} 
 
 // markdown is md drawn with what is left of the budget, which it takes from.
 func (b *blockBudget) markdown(m *Model, md string, width int, command string) string {
+	more := 0
+	if b.left <= minTextBlocks {
+		md, more = firstBytes(md, minTextBytes)
+	}
 	d := m.drawMarkdown(md, width, min(maxTextBlocks, max(minTextBlocks, b.left)))
-	b.left -= d.blocks
+	b.left -= d.blocks + len(md)/blockBytes
+	d.rest += more
 	return m.withRest(d, width, command)
+}
+
+// blockBytes is how long a text takes, besides its blocks, the time of one.
+const blockBytes = 256
+
+// firstBytes is the start of md of at most n bytes, to the end of a line when one is near,
+// and how many lines are left.
+func firstBytes(md string, n int) (first string, rest int) {
+	if len(md) <= n {
+		return md, 0
+	}
+	for !utf8.RuneStart(md[n]) {
+		n--
+	}
+	if i := strings.LastIndexByte(md[:n], '\n'); i > n/2 {
+		n = i + 1
+	}
+	return md[:n], 1 + strings.Count(strings.TrimRight(md[n:], "\n"), "\n")
 }
 
 // markdown renders Markdown to styled text that fits width (cached). Of a very long text it
@@ -109,6 +136,32 @@ func boundMarkers(md string) string {
 	return b.String()
 }
 
+// maxCells is the most cells of all the tables of a text. A cell takes two characters where
+// it is written, so tables whose rows are whole are within it.
+const maxCells = 50000
+
+// tableLimit leaves a table that would go past maxCells as the text it is written in: a row
+// is filled up to the columns of the heading, so few characters can be very many cells.
+type tableLimit struct {
+	parser.ParagraphTransformer
+	cells int
+}
+
+func (t *tableLimit) Transform(p *ast.Paragraph, r text.Reader, pc parser.Context) {
+	columns, lines := 0, p.Lines()
+	for i := 1; i < lines.Len(); i++ { // (the row under the heading has only these)
+		if at := lines.At(i); len(bytes.Trim(at.Value(r.Source()), "|-: \t\r\n\v\f")) == 0 {
+			columns = max(columns, 1+bytes.Count(at.Value(r.Source()), []byte("|")))
+		}
+	}
+	cells := t.cells + columns*lines.Len()
+	if cells > maxCells {
+		return
+	}
+	t.cells = cells
+	t.ParagraphTransformer.Transform(p, r, pc)
+}
+
 // cutBlocks takes out of doc what is past the first limit blocks (0: no limit), and returns
 // how many blocks stay and how many lines of the text went.
 func cutBlocks(doc ast.Node, limit int) (blocks, rest int) {
@@ -155,7 +208,11 @@ func cutBlocks(doc ast.Node, limit int) (blocks, rest int) {
 		}
 	}
 	walk(doc, 0)
-	return limit - left, rest
+	blocks = limit - left
+	if limit > 0 { // (the last one may have gone over it)
+		blocks = min(blocks, limit)
+	}
+	return blocks, rest
 }
 
 // firstSegments are the first n of lines.
@@ -180,9 +237,55 @@ func linesIn(n ast.Node) int {
 	return max(1, n.Lines().Len())
 }
 
-// drawnKeep is how many bytes of drawn Markdown a generation of the cache holds: more than
-// one screen can have, so that drawing it again draws nothing anew.
-const drawnKeep = 32 << 20
+// agedKeep is how many bytes a generation of agedCache holds: more than one screen has, so
+// that drawing it again makes nothing anew.
+const agedKeep = 32 << 20
+
+// agedCache keeps what was made in two generations: when the new one is full, the one before
+// is dropped, and what is still shown goes on to the next.
+type agedCache[K comparable, V any] struct {
+	now, before map[K]agedEntry[V]
+	size        int // bytes of now
+}
+
+type agedEntry[V any] struct {
+	v     V
+	bytes int
+}
+
+func (c *agedCache[K, V]) find(key K) (V, bool) {
+	if e, ok := c.now[key]; ok {
+		return e.v, true
+	}
+	e, ok := c.before[key]
+	if ok {
+		c.keep(key, e.v, e.bytes)
+	}
+	return e.v, ok
+}
+
+func (c *agedCache[K, V]) keep(key K, v V, bytes int) {
+	if c.now == nil || c.size > agedKeep {
+		c.now, c.before, c.size = map[K]agedEntry[V]{}, c.now, 0
+	}
+	c.now[key] = agedEntry[V]{v, bytes}
+	c.size += bytes
+}
+
+// textKey is a description or a comment as it is kept.
+type textKey struct{ html, plain string }
+
+// textMarkdown is textMarkdown (cached: a task may have hundreds of comments, and they are
+// gone through at every key).
+func (m *Model) textMarkdown(htmlText, plain string) string {
+	key := textKey{htmlText, plain}
+	if s, ok := m.cache.texts.find(key); ok {
+		return s
+	}
+	s := textMarkdown(htmlText, plain)
+	m.cache.texts.keep(key, s, len(htmlText)+len(plain)+len(s))
+	return s
+}
 
 // drawnMarkdown is Markdown as it was drawn.
 type drawnMarkdown struct {
@@ -191,11 +294,9 @@ type drawnMarkdown struct {
 	rest   int // lines of the text left out
 }
 
-// drawnCache keeps drawn Markdown in two generations: when the new one is full, the one
-// before is dropped, and what is still shown goes on to the next.
+// drawnCache keeps drawn Markdown.
 type drawnCache struct {
-	now, before map[mdKey]drawnMarkdown
-	size        int // bytes of now
+	agedCache[mdKey, drawnMarkdown]
 }
 
 func (c *drawnCache) get(key mdKey) (drawnMarkdown, bool) {
@@ -211,24 +312,9 @@ func (c *drawnCache) get(key mdKey) (drawnMarkdown, bool) {
 	return c.find(key)
 }
 
-func (c *drawnCache) find(key mdKey) (drawnMarkdown, bool) {
-	if d, ok := c.now[key]; ok {
-		return d, true
-	}
-	d, ok := c.before[key]
-	if ok {
-		c.put(key, d)
-	}
-	return d, ok
-}
-
 func (c *drawnCache) put(key mdKey, d drawnMarkdown) {
 	if d.rest == 0 {
 		key.limit = 0
 	}
-	if c.now == nil || c.size > drawnKeep {
-		c.now, c.before, c.size = map[mdKey]drawnMarkdown{}, c.now, 0
-	}
-	c.now[key] = d
-	c.size += len(key.text) + len(d.out)
+	c.keep(key, d, len(key.text)+len(d.out))
 }

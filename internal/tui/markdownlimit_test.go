@@ -11,6 +11,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/yuin/goldmark/ast"
+	extast "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/text"
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/i18n"
@@ -198,7 +201,7 @@ func TestLongTextsOfATask(t *testing.T) {
 	for _, i := range []int{0, comments - 1} {
 		body := ansi.Strip(strings.Join(entries[i].body, "\n"))
 		n, cut := strings.Count(body, fmt.Sprintf("c%03d", i)), strings.Contains(body, "… あと")
-		if whole := i > 0; whole && (n != 600 || cut) || !whole && (n < 10 || !cut) {
+		if whole := i > 0; whole && (n != 600 || cut) || !whole && (n < 5 || !cut) {
 			t.Errorf("comment %d has %d lines of 600, cut: %v", i, n, cut)
 		}
 	}
@@ -227,6 +230,73 @@ func TestProposalIsDrawnWhole(t *testing.T) {
 	}
 }
 
+// A table whose short rows would be filled up to very many cells is left as text, all of
+// it; one whose rows are whole is a table whatever its size.
+func TestMarkdownTableCells(t *testing.T) {
+	table := func(columns, rows int, row string) string {
+		return strings.Repeat("|a", columns) + "|\n" + strings.Repeat("|-", columns) + "|\n" + strings.Repeat(row+"\n", rows)
+	}
+	for name, c := range map[string]struct {
+		md    string
+		table bool
+	}{
+		"filled up":      {table(1000, 5000, "b"), false},
+		"many filled up": {strings.Repeat(table(300, 100, "b")+"\n", 20), true}, // (the first ones)
+		"ordinary":       {table(8, 1000, strings.Repeat("|b", 8)+"|"), true},
+		"long":           {table(1, 15000, "|b|"), true},
+	} {
+		cells, tables := 0, 0
+		_ = ast.Walk(newMarkdown().Parser().Parse(text.NewReader([]byte(c.md))), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+			if entering && n.Kind() == extast.KindTableCell {
+				cells++
+			}
+			if entering && n.Kind() == extast.KindTable {
+				tables++
+			}
+			return ast.WalkContinue, nil
+		})
+		if cells > maxCells || (tables > 0) != c.table {
+			t.Errorf("%s: %d cells in %d tables", name, cells, tables)
+		}
+	}
+	md := table(1000, 5000, "b")
+	if out := (&Model{}).markdown(md, 100); strings.Count(out, "b") != 5000 {
+		t.Errorf("%d rows of 5000", strings.Count(out, "b"))
+	}
+}
+
+// A text whose last block goes over the limit is found in the cache as the others are.
+func TestMarkdownAtTheLimitIsCached(t *testing.T) {
+	for n := 995; n <= 1002; n++ {
+		m, md := &Model{}, strings.Repeat("- a\n", n)+"\nend"
+		first := m.markdown(md, 60)
+		size := m.cache.md.size
+		if m.markdown(md, 60) != first || m.cache.md.size != size {
+			t.Errorf("%d items are drawn anew", n)
+		}
+	}
+}
+
+// When the newest comments took all there is, of an older one of a single long line a start
+// is drawn, and what is left is said.
+func TestBudgetBoundsLongLines(t *testing.T) {
+	m, b := &Model{}, &blockBudget{}
+	out := ansi.Strip(b.markdown(m, strings.Repeat("あ", 20000)+"\nb\n", 60, ""))
+	if n := strings.Count(out, "あ"); n < 1000 || n > 1400 || !strings.Contains(out, "… あと 2 行") {
+		t.Errorf("%d characters: %q", n, out[max(0, len(out)-100):])
+	}
+	if out := ansi.Strip(b.markdown(m, "短い\n\nコメント", 60, "")); !strings.Contains(out, "コメント") || strings.Contains(out, "あと") {
+		t.Errorf("an ordinary one is cut: %q", out)
+	}
+	b = newBlockBudget()
+	for range 100 {
+		b.markdown(m, strings.Repeat("**a** ", 10000), 60, "")
+	}
+	if b.left > 0 {
+		t.Errorf("long texts take nothing: %d left", b.left)
+	}
+}
+
 // The status updates of a project share the time of a screen too.
 func TestStatusUpdatesShareTheLimit(t *testing.T) {
 	h := newHarness(t, 120, 40)
@@ -241,7 +311,7 @@ func TestStatusUpdatesShareTheLimit(t *testing.T) {
 // What is still shown stays in the cache when it turns over.
 func TestDrawnCacheTurnsOver(t *testing.T) {
 	var c drawnCache
-	big := drawnMarkdown{out: strings.Repeat("x", drawnKeep/4)}
+	big := drawnMarkdown{out: strings.Repeat("x", agedKeep/4)}
 	shown := mdKey{text: "shown", limit: 5}
 	c.put(shown, drawnMarkdown{out: "s", rest: 1})
 	for i := range 40 {

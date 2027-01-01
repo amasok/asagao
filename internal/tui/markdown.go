@@ -23,7 +23,8 @@ import (
 
 // renderCache keeps what the detail pane rendered: Markdown by key and the inline images.
 type renderCache struct {
-	md           drawnCache              // (markdownlimit.go)
+	md           drawnCache // (markdownlimit.go)
+	texts        agedCache[textKey, string]
 	inline       map[string]*inlineImage // by attachment gid
 	inlineDirty  bool
 	loads        inlineLoads // (inline_load.go)
