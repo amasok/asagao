@@ -17,11 +17,12 @@ const KEEP_CHARS = 4 * MAX; // of a draft: more than can be sent is not kept
 
 // clean is s as the host takes it: line ends as "\n", and without what it refuses (control
 // characters, the separators U+2028 and U+2029, what changes the direction of text, tag
-// characters; internal/termsafe).
+// characters; internal/termsafe) or leaves out (what has no width, such as U+200B; joiners
+// stay here, and the host leaves out those out of their place).
 export function clean(s) {
   const out = String(s)
     .replace(/\r\n?/g, "\n")
-    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}]/gu, "");
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu, "");
   return typeof out.toWellFormed === "function" ? out.toWellFormed() : out;
 }
 

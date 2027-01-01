@@ -135,7 +135,7 @@ You can add a comment to the [local conversation](local.md#attaching-to-an-asana
 - Press "+ Write locally" below the conversation in "This page" of the panel, and a box opens. "Write in the panel" in the section inside Asana's page opens the same box (also when the panel is closed or shows something else; what you had begun to write is there again). "Keep locally" or `⌘⏎` (`Ctrl+Enter` outside macOS) keeps it. `Enter` is a new line, `Esc` closes the box (what you wrote stays).
 - It is added only to the local conversation on this computer. The writer shows as "Chrome" (`by` is `chrome` in the records). So that you do not take it for Asana's comment box, the name of the task it goes to is above the box.
 - Writing takes away [Awaiting reply](local.md#awaiting-reply), and wakes [an agent that waits](agents.md#noticing-the-users-writes).
-- A comment is 2,000 characters at most. You can write 10 a minute and 60 an hour.
+- A comment is 2,000 characters at most. Characters without a width, such as U+200B, are left out before it is written. You can write 10 a minute and 60 an hour.
 - **Edit and delete in the TUI.** What was written from Chrome can be deleted in the TUI but not edited (only the writer can edit). To rewrite, delete and write again.
 - You cannot write to a task that is not synced yet (["Get this task"](#getting-a-task-that-is-not-synced-yet) first). Writing in the conversation of a local-only task, and adding subtasks, is done in the TUI.
 - **What you have written so far** stays when Asana makes the screen again, and when you look at another task and come back (the newest 5). It goes when you keep it, on "Cancel", on ["Hide"](#hide), after an hour, and when Chrome is closed.

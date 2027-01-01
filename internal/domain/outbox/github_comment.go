@@ -85,16 +85,23 @@ func ShownOp(op Op) Op {
 
 // commentText is text, a comment a person or an agent wrote, as it is sent: its line breaks
 // "\n", its ends trimmed of blank lines and the markers in it taken out. What the screens
-// would not show (a control character, a bidi mark) is refused, not dropped: what is
-// approved is what is sent.
+// would not show (a control character, a bidi mark) is refused, not dropped; only what has
+// no width is (oneline.Seen), here, so that what is approved is what is sent.
 func commentText(text string) (string, error) {
-	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
+	text = oneline.Seen(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n"))
 	if !utf8.ValidString(text) || !oneline.Clear(text, func(r rune) bool {
 		return r != '\n' && r != '\t' && (unicode.IsControl(r) || oneline.Dropped(r) || r == 0x2028 || r == 0x2029)
 	}) {
 		return "", ErrGitHubCommentControl
 	}
-	text = strings.TrimRight(StripGitHubMarkers(text), " \t\n")
+	for { // (a marker taken out may leave a joiner out of its place, and that one a marker)
+		next := oneline.Seen(StripGitHubMarkers(text))
+		if next == text {
+			break
+		}
+		text = next
+	}
+	text = strings.TrimRight(text, " \t\n")
 	for { // blank lines first go; the first line's indent (a code block's) stays
 		line, rest, ok := strings.Cut(text, "\n")
 		if !ok || strings.TrimSpace(line) != "" {

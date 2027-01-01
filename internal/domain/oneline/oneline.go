@@ -86,6 +86,18 @@ func Filter(s string, dropped func(rune) bool) string {
 	return b.String()
 }
 
+// Seen is s as it is written when a person or an agent gives it: without the characters that
+// have no width (Hidden) and the joiners and variation selectors out of their place
+// (Invisible). A text pasted from a page often has them, so they are left out where another
+// character of Dropped is refused; the store's reads drop them, so what is sent is what is
+// shown. Invalid UTF-8 is left as it is, for the caller to refuse.
+func Seen(s string) string {
+	if !utf8.ValidString(s) {
+		return s
+	}
+	return Filter(s, Hidden)
+}
+
 // isBreak reports whether r breaks a line or moves to a tab stop: \t \n \v \f \r, U+0085,
 // U+2028 and U+2029.
 func isBreak(r rune) bool {

@@ -279,7 +279,7 @@ $ asagao task field gh:PVTI_lADOAbc Deadline --clear
 | Iteration | The name or id of an Iteration in the definition (finished ones can be chosen too) |
 | Date | `YYYY-MM-DD` or relative (`today`, `+7d` and so on) |
 | Number | A finite number |
-| Text | One line, up to 1 KiB (line breaks and control characters are refused) |
+| Text | One line, up to 1 KiB (line breaks and control characters are refused; characters without a width, such as U+200B, are left out) |
 | Any | `--clear` (in MCP, `null` or an empty string) clears the value |
 
 - Fields, options and Iterations are matched in this order: id → exact name → the one and only that differs only in case (spaces at both ends are ignored). If nothing matches, asagao refuses, listing what can be chosen. Options cannot be added from asagao (add them in GitHub).
@@ -346,7 +346,7 @@ asagao comment add gh:PVTI_lADOAbc "I can reproduce it"             # send with 
 
 - **It cannot be taken back.** Everyone who can see the Issue or PR sees it, and those written as `@name` are notified. Edit or delete a sent comment in GitHub. Before it is sent, it can be cancelled among the changes not sent yet (`x` in the TUI's "Not sent", `asagao outbox discard`).
 - In the CLI, `--dry-run` comes first even when a person types it. One dry run is good for one comment; if the text or the destination changes, start again. `--confirm` is not used.
-- Drafts cannot be commented on (make it an Issue first). A comment is up to 60,000 characters; empty text, control characters and invisible characters are refused.
+- Drafts cannot be commented on (make it an Issue first). A comment is up to 60,000 characters; empty text, control characters and characters that change the direction of text are refused. Characters without a width (such as U+200B, common in text pasted from a page) are not refused but left out before sending; the dry run and the approval screen show the text without them.
 - The right to change the Project is not needed. What is needed is the right to comment on that repository's Issues or PRs (for a classic PAT, `repo`, or `public_repo` for public repositories only; with `token = "gh"`, add it with `gh auth refresh -s repo` if it lacks it). Without it, only that comment fails, and field changes are still sent.
 - A comment written by an agent (the CLI's `cli:agent`, MCP) ends with a [signature](#marker-and-signature). The line of the setting `[write] agent_comment_footer` is not used.
 - When AI's writes need approval (`[write] approval = "required"`), an agent's comment is queued awaiting approval. The user sees where it goes and the whole text, and can rewrite the text before approving (not where it goes).
