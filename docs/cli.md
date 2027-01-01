@@ -23,7 +23,7 @@
 | `auth login --pat` | Personal Access Token でログイン（貼り付けるか標準入力から渡す） |
 | `auth login [--manual] [--no-browser]` | OAuth でログイン（`auth.client_id` が未設定なら PAT でのログインになる） |
 | `auth status` | ログイン状態と方式（OAuth / Personal Access Token） |
-| `auth logout` | 保存したトークン（OAuth / PAT）を削除 |
+| `auth logout` | 保存したトークン（OAuth / PAT）と[エージェントとの会話](agents.md)を削除。タスクのキャッシュ・添付・控え（`backups/`）は残る（キャッシュと添付は `reset` で消す） |
 | `auth migrate --to <store>` | トークンの保存先を移す |
 | `auth login --provider github` / `auth logout --provider github` | GitHub のトークンでログイン / トークンと GitHub のキャッシュを消す（手で結んだ結び付けは残す。[GitHub の PR](github.md)） |
 | `auth status` | GitHub を使っていれば、GitHub の行（`@login`・見るリポジトリの数）も出す。`--json` は `github` のキー |

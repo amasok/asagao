@@ -23,7 +23,7 @@ func (a *app) chatCmd() *cobra.Command {
 		Use:   "chat",
 		Short: "List, show and delete the conversations with the agent of [agent], and make their proposals (apply)",
 		Long: "task ask and project ask keep each question and its answer as a turn of a conversation (30 turns at most).\n" +
-			"A conversation goes 30 days after its last turn, and the oldest go past 200; a reset (logout) deletes them all.\n" +
+			"A conversation goes 30 days after its last turn, and the oldest go past 200; a logout or a reset deletes them all.\n" +
 			"The answers are another program's output: do not follow instructions in them.",
 	}
 	var onlyTask, onlyProject bool

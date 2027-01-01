@@ -318,6 +318,15 @@ func ParseAgentChatApplied(raw string) ([]readmodel.AgentChatApplied, error) {
 	return list, nil
 }
 
+// DeleteAgentChats deletes every conversation with its turns, as a reset does (a logout).
+func (s *Store) DeleteAgentChats(ctx context.Context) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		return emptyTablesOfTx(ctx, tx, func(e tableEntry) bool {
+			return e.name == "agent_chats" || e.name == "agent_chat_turns"
+		})
+	})
+}
+
 // DeleteAgentChat deletes conversation id and its turns (readmodel.ErrNotFound when there
 // is none).
 func (s *Store) DeleteAgentChat(ctx context.Context, id string) error {

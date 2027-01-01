@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"strings"
@@ -16,6 +17,8 @@ import (
 
 	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/auth"
+	"github.com/amasok/asagao/internal/domain/oneline"
+	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/xdg"
 )
@@ -338,6 +341,10 @@ func (a *app) authLogoutCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "logout",
 		Short: "Delete the saved token (OAuth / Personal Access Token; GitHub with --provider github)",
+		Long: "Delete the saved token (OAuth / Personal Access Token) and the conversations with the agent (asagao chat).\n" +
+			"The cached tasks, the attachments and the backups stay on this computer: asagao reset deletes the cached tasks and the\n" +
+			"attachments (the changes not sent yet are written to backups/ first).\n" +
+			"With --provider github, delete GitHub's token and its cache instead.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			p, err := auth.ParseProvider(provider)
 			if err != nil {
@@ -357,11 +364,32 @@ func (a *app) authLogoutCmd() *cobra.Command {
 			if os.Getenv(auth.EnvToken) != "" {
 				fmt.Fprintf(cmd.ErrOrStderr(), "Note: the environment variable %s is set, so its token is still used\n", auth.EnvToken)
 			}
+			a.afterLogout(cmd)
 			return nil
 		},
 	}
 	addProviderFlag(cmd, &provider)
 	return cmd
+}
+
+// afterLogout deletes the conversations with the agent, as a reset does (their answers sum
+// up the account's tasks), and says what stays on this computer. The token is deleted by
+// now: a store that cannot be opened or written does not fail the logout, only the
+// conversations left are told. With no local data, none is made.
+func (a *app) afterLogout(cmd *cobra.Command) {
+	if _, err := os.Stat(a.storePath()); errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	ctx := cmd.Context()
+	st, err := a.openStore(ctx)
+	if err == nil {
+		defer st.Close()
+		err = st.App.AgentChats(time.Now).DeleteAll(ctx)
+	}
+	if err != nil {
+		fmt.Fprintln(cmd.ErrOrStderr(), tLogoutChatsLeft.F(a.lang, oneline.String(i18n.Message(a.lang, err))))
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), tLogoutStays.In(a.lang))
 }
 
 func (a *app) authMigrateCmd() *cobra.Command {
