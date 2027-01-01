@@ -56,6 +56,8 @@ var controlPlaces = []string{
 	"%s", "`%s`", "```\n%s\n```", "    %s", "> %s", "- %s", "1. %s", "# %s", "**%s**", "*%s*", "~~%s~~", "[%s](https://a.example/)",
 	"[a](https://a.example/%s)", "[a](<%s>)", "[a](https://a.example/ \"%s\")", "![%s](https://a.example/b.png)", "<https://a.example/%s>",
 	"|a|b|\n|-|-|\n|%s|`%s`|\n|~~%s~~|[%s](https://a.example/%s \"%s\")|\n|![%s](https://a.example/%s)|**%s**|",
+	"~~<https://a.example/%s>~~", "~~https://a.example/%s~~", "~~www.a.example/%s~~", "~~[%s](https://a.example/%s) ![%s](b.png) `%s`~~",
+	"<!--\n--> %s", "<script>\n</script> %s", "<pre>\n</pre> %s", "<?a\n?> %s", "<![CDATA[\n]]> %s",
 	"<div>%s</div>", "<b title=\"%s\">%s</b>", "a\n: %s", "- [x] %s", "あ%sい", "[a]: https://a.example/%s\n\n[a]",
 }
 
@@ -76,6 +78,19 @@ func TestMarkdownControlReferences(t *testing.T) {
 				}
 			}
 		}
+	}
+	// nor a style, which onlyDrawn would let through
+	for _, ref := range []string{"&#27;[35;45mz", "&#x1b;[35;45mz", "&#27[35;45mz", "&amp;#27;[35;45mz", "&&#35;27;[35;45mz"} {
+		for _, place := range controlPlaces {
+			md := strings.ReplaceAll(place, "%s", ref)
+			if out := m.markdown(md, 60); strings.Contains(out, "\x1b[35;45m") {
+				t.Errorf("%q styles the text: %q", md, out)
+			}
+		}
+	}
+	html := "<body><s><a href=\"https://e.example/&amp;#27;[35;45mX\">https://e.example/&amp;#27;[35;45mX</a></s></body>"
+	if out := m.markdown(textMarkdown(html, ""), 60); strings.Contains(out, "\x1b[35;45m") {
+		t.Errorf("%q styles the text: %q", html, out)
 	}
 	// a reference in pieces that are drawn as one
 	for _, md := range []string{"~~&*#27;*[31mz~~", "~~&#\n27;[31mz~~", "~~&#**2**7;[31mz~~", "`&#\n27;[31mz`", "&*#27;*[31mz", "<p>&#<!-- -->27;[31mz</p>",
@@ -111,6 +126,11 @@ func TestMarkdownReferencesDrawn(t *testing.T) {
 	if !strings.Contains(out, "x & y") || !strings.Contains(out, "<z>") {
 		t.Errorf("a table: %q", out)
 	}
+	for _, md := range []string{"~~see https://a.example/?b=1&c=2 now~~", "|a|\n|-|\n|~~https://a.example/?b=1&c=2~~|"} {
+		if out := ansi.Strip(m.markdown(md, 80)); !strings.Contains(out, "https://a.example/?b=1&c=2") {
+			t.Errorf("%q is drawn as %q", md, out)
+		}
+	}
 }
 
 // The same with texts at random.
@@ -118,7 +138,8 @@ func TestMarkdownControlReferencesRandom(t *testing.T) {
 	m := &Model{}
 	toks := append([]string{"あ", "、", "a", " ", "\n", "\n\n", "> ", "- ", "1. ", "**", "*", "_", "`", "```\n", "[", "](https://e.example/a)", "](file:///x)",
 		"<https://b.example>", "\\", "&", "&#", "#", "2", "7", "27", ";", "x1b", "amp;", "&amp;", "&#38;", "&#35;", "[8m", "[2J", "]0;", "_G", "P", "|", "|-|-|\n", "~~", "# ",
-		"![", "<b>", "</b>", "<div>", "<!--", "-->", "&lt;", "\uf8fa", "\uf8f9", "\uf8f8", "\uf8f7", "\uf8fe", "https://c.example/あ;b", ": "}, controlRefs...)
+		"![", "<b>", "</b>", "<div>", "<!--", "-->", "&lt;", "\uf8fa", "\uf8f9", "\uf8f8", "\uf8f7", "\uf8fe", "https://c.example/あ;b", ": ",
+		"&#27;[35;45m", "[35;45m", "<!--\n", "</pre>", "<pre>\n", "www.d.example/"}, controlRefs...)
 	r := rand.New(rand.NewSource(1))
 	for range 6000 {
 		var b strings.Builder
@@ -128,6 +149,9 @@ func TestMarkdownControlReferencesRandom(t *testing.T) {
 		out := m.markdown(b.String(), 5+r.Intn(50))
 		if s := undrawn(out); s != "" {
 			t.Fatalf("%q draws %s: %q", b.String(), s, out)
+		}
+		if strings.Contains(out, "\x1b[35;45m") {
+			t.Fatalf("%q styles the text: %q", b.String(), out)
 		}
 	}
 }

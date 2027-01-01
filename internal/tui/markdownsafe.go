@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"bytes"
 	"html"
 	"regexp"
 	"slices"
@@ -32,12 +33,18 @@ var ampMarks = []string{"\uf8fa", "\uf8f9", "\uf8f8", "\uf8f7"}
 // to control characters are replaced and the others stay. The texts are added at the end of
 // source, which is returned.
 func decodeRefs(doc ast.Node, source []byte, amp string) []byte {
-	inHTML := func(was *text.Segments) *text.Segments {
+	add := func(s string) text.Segment {
 		start := len(source)
-		source = append(source, termsafe.Refs(string(was.Value(source)))...)
+		source = append(source, s...)
+		return text.NewSegment(start, len(source))
+	}
+	inHTML := func(was *text.Segments) *text.Segments {
 		now := text.NewSegments()
-		now.Append(text.NewSegment(start, len(source)))
+		now.Append(add(termsafe.Refs(string(was.Value(source)))))
 		return now
+	}
+	decoded := func(s string) text.Segment {
+		return add(strings.ReplaceAll(termsafe.Replace(html.UnescapeString(s)), "&", amp))
 	}
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
@@ -46,6 +53,25 @@ func decodeRefs(doc ast.Node, source []byte, amp string) []byte {
 		switch n := n.(type) {
 		case *ast.HTMLBlock:
 			n.SetLines(inHTML(n.Lines()))
+			if n.HasClosure() { // (its last line, which may have text after the end)
+				n.ClosureLine = add(termsafe.Refs(string(n.ClosureLine.Value(source))))
+			}
+		case *extast.Strikethrough:
+			// glamour decodes all its text as one, that of a URL too: such a URL becomes a
+			// link whose text is looked at as the others
+			var urls []*ast.AutoLink
+			_ = ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) {
+				if u, ok := c.(*ast.AutoLink); ok && entering && bytes.Contains(u.Label(source), []byte("&")) {
+					urls = append(urls, u)
+				}
+				return ast.WalkContinue, nil
+			})
+			for _, u := range urls {
+				link := ast.NewLink()
+				link.Destination = u.URL(source)
+				link.AppendChild(link, ast.NewTextSegment(add(string(u.Label(source)))))
+				u.Parent().ReplaceChild(u.Parent(), u, link)
+			}
 		case *ast.RawHTML:
 			n.Segments = inHTML(n.Segments)
 		}
@@ -57,9 +83,7 @@ func decodeRefs(doc ast.Node, source []byte, amp string) []byte {
 		if !strings.Contains(s, "&") {
 			return ast.WalkContinue, nil
 		}
-		start := len(source)
-		source = append(source, strings.ReplaceAll(termsafe.Replace(html.UnescapeString(s)), "&", amp)...)
-		t.Segment = text.NewSegment(start, len(source))
+		t.Segment = decoded(s)
 		return ast.WalkContinue, nil
 	})
 	return source
