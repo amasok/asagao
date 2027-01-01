@@ -237,7 +237,7 @@ func (m *Model) openProposalEdit(st app.ProposalState) tea.Cmd {
 		m.status = tEditNoEditor.In(l)
 		return nil
 	}
-	path, err := writeTemp("asagao-proposal-*.md", m.proposalDoc(st)+"\n")
+	path, err := writeTemp("asagao-proposal-*.md", EditorText(l, "", m.proposalDoc(st)))
 	if err != nil {
 		m.status = tEditStartError.F(l, errText(l, err))
 		return nil
@@ -299,7 +299,7 @@ func (m *Model) onProposalEditor(msg proposalEditorMsg) {
 		kept(tPropNotText.In(l))
 		return
 	}
-	doc := strings.TrimSpace(string(raw))
+	doc := strings.TrimSpace(ReadEditorText("", string(raw)))
 	if doc == strings.TrimSpace(m.proposalDoc(*st)) {
 		_ = os.Remove(msg.path)
 		m.status = tUnsentSameText.In(l)

@@ -321,7 +321,7 @@ func TestUnsentEditCommentControlReferences(t *testing.T) {
 	file := ""
 	h.m.deps.RunEditor = fakeEditor(t, func(s string) string { file = s; return s })
 	h.run(h.m.openUnsentEdit(*op))
-	if file != "a\ufffdb\n" {
+	if file != EditorText(h.m.lang, "", "a\ufffdb") {
 		t.Errorf("the editor gets %q", file)
 	}
 	if h.m.status != tUnsentSameText.In(h.m.lang) {
