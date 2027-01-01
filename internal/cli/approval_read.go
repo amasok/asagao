@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,8 +15,10 @@ import (
 
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/approval"
+	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
+	"github.com/amasok/asagao/internal/richtext"
 	"github.com/amasok/asagao/internal/ui/format"
 )
 
@@ -182,6 +185,47 @@ func apvValue(v any) string {
 
 func sortedKeys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys(m)) }
 
+// oneDescription is op as it is printed: its description once, as Markdown under notes, when
+// its rich and plain forms say the same (richtext's Twin) and nothing else is said of
+// either; and without asagao's own id of what it adds, which is never sent. (--json has all.)
+func oneDescription(op readmodel.ApprovalOpView) readmodel.ApprovalOpView {
+	own := outbox.Op{Kind: outbox.Kind(op.Op), Payload: op.Items}
+	items := maps.Clone(op.Items)
+	maps.DeleteFunc(items, func(k string, _ any) bool { return usecase.ApprovalOwnItem(own, k) })
+	op.Items = items
+	if html, plain, ok := twinNotes(op.Names, items["html_notes"], items["notes"]); ok && op.AgentAfter == nil && len(op.AddedFields) == 0 {
+		items["notes"] = cmp.Or(richtext.ToEditableMarkdown(html), plain)
+		delete(items, "html_notes")
+	}
+	at := func(name string) int {
+		return slices.IndexFunc(op.Fields, func(f readmodel.ApprovalFieldView) bool {
+			return f.Name == name && f.Readback == nil && f.AgentAfter == nil && !f.AddedByHuman && !f.RemovedByHuman
+		})
+	}
+	n, h := at("notes"), at("html_notes")
+	if n < 0 || h < 0 {
+		return op
+	}
+	html, _, ok := twinNotes(op.Names, op.Fields[h].After, op.Fields[n].After)
+	if !ok {
+		return op
+	}
+	op.Fields = slices.Clone(op.Fields)
+	op.Fields[n].After = richtext.ToEditableMarkdown(html)
+	if was, _ := op.Fields[h].Before.(string); was != "" {
+		op.Fields[n].Before = richtext.ToEditableMarkdown(was)
+	}
+	op.Fields = slices.Delete(op.Fields, h, h+1)
+	return op
+}
+
+// twinNotes are the rich and the plain description, and whether they say the same.
+func twinNotes(names map[string]string, rich, plain any) (html, text string, ok bool) {
+	html, okHTML := rich.(string)
+	text, okText := plain.(string)
+	return html, text, okHTML && okText && richtext.TaskNotes.Twin(names, html, text)
+}
+
 func (a *app) printApproval(w io.Writer, d readmodel.ApprovalDetail) {
 	l := a.lang
 	scope := d.Scope
@@ -207,6 +251,7 @@ func (a *app) printApproval(w io.Writer, d readmodel.ApprovalDetail) {
 		fmt.Fprintln(w, "  "+tApvShowEdited.F(l, apvOne(d.EditedBy.By), apvOne(d.EditedBy.At)))
 	}
 	for _, op := range d.Ops {
+		op = oneDescription(op)
 		head := tApvShowOp.F(l, op.Seq, apvOne(op.Op), apvOne(op.Target.Name), apvOne(op.Target.GID))
 		if len(op.Groups) > 0 { // taken out together (Issue #294)
 			head += "  " + tApvShowGroup.F(l, apvOne(strings.Join(op.Groups, ", ")))

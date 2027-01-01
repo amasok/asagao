@@ -211,7 +211,7 @@ func (m *Model) onPreviewPrepared(msg approvalPreparedMsg) tea.Cmd {
 		p.ended(apvLoading)
 		p.kind, p.sc, p.err, p.top = msg.kind, msg.sc, msg.err, 0
 		p.forgetLines()
-		p.names, p.people, p.results, p.changes = msg.names, msg.people, msg.results, msg.changes
+		p.names, p.people, p.refs, p.results, p.changes = msg.names, msg.people, msg.refs, msg.results, msg.changes
 		p.outside = msg.outside
 		p.listFP, p.listState = msg.listFP, msg.listState
 		p.loadedAt = m.deps.Now()

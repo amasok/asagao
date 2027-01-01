@@ -91,6 +91,7 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 		results[r.Seq] = r
 	}
 	gids := []string{rec.Scope}
+	var places []string
 	d.Rationale = rec.Rationale
 	d.EditedBy = approvalEditedView(rec, src.TaskNames)
 	d.Edited = d.EditedBy != nil
@@ -103,6 +104,7 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 		agentAfter(&v, op, rec.Edits)
 		d.Ops = append(d.Ops, v)
 		gids = append(gids, named...)
+		places = append(places, approvalPlaces(op)...)
 	}
 	d.ApprovalItem.Ops = max(rec.OpCount, len(rec.Ops))
 	if local := a.LocalSources(ctx, rec.Ops); local != nil { // (Issue #296)
@@ -115,16 +117,24 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 		return d, err
 	}
 	d.ScopeName = names[rec.Scope]
+	_, placeNames, err := a.Store.ApprovalRefNames(ctx, nil, places)
+	if err != nil {
+		return d, err
+	}
 	for i, op := range rec.Ops {
-		_, named := approvalOpView(op, src.TaskNames, results)
-		for _, g := range named {
-			if n, ok := names[g]; ok {
-				if d.Ops[i].Names == nil {
-					d.Ops[i].Names = map[string]string{}
+		put := func(gids []string, names map[string]string) {
+			for _, g := range gids {
+				if n, ok := names[g]; ok {
+					if d.Ops[i].Names == nil {
+						d.Ops[i].Names = map[string]string{}
+					}
+					d.Ops[i].Names[g] = n
 				}
-				d.Ops[i].Names[g] = n
 			}
 		}
+		_, named := approvalOpView(op, src.TaskNames, results)
+		put(approvalPlaces(op), placeNames) // (the projects and sections; a person's name wins)
+		put(named, names)
 	}
 	if rec.ApprovedBy != "" {
 		d.Recorded = &readmodel.ApprovalRecorded{ApprovedBy: rec.ApprovedBy, ApprovedAt: rec.ApprovedAt.UTC().Format(time.RFC3339),

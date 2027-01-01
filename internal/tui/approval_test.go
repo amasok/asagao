@@ -338,7 +338,7 @@ func TestApprovalBodyShowsEverything(t *testing.T) {
 	status := readmodel.ApprovalEntry{Op: outbox.Op{Kind: outbox.KindCreateStatus, TaskGID: "p1", Payload: map[string]any{
 		"status": "off_track", "status_type": "off_track", "title": "週報", "text": "遅れています"}}}
 	s := ansi.Strip(strings.Join(h.m.bodyLines(&approvalView{}, 0, status, 100), "\n"))
-	for _, want := range []string{"status: off_track", "status_type: off_track", "週報", "遅れています"} {
+	for _, want := range []string{"status: off_track", "状況: off_track", "週報", "遅れています"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("create_status lacks %q:\n%s", want, s)
 		}
@@ -346,7 +346,7 @@ func TestApprovalBodyShowsEverything(t *testing.T) {
 	story := readmodel.ApprovalEntry{Op: outbox.Op{Kind: outbox.KindUpdateStory, TaskGID: "t1", Payload: map[string]any{
 		"story": "st1", "text": "反対です"}}, Before: map[string]any{"text": "賛成です"}}
 	s = ansi.Strip(strings.Join(h.m.bodyLines(&approvalView{}, 0, story, 100), "\n"))
-	for _, want := range []string{"賛成です", "反対です", "story: st1"} {
+	for _, want := range []string{"賛成です", "反対です", "コメントの番号: st1"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("update_story lacks %q:\n%s", want, s)
 		}

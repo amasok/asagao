@@ -59,6 +59,7 @@ type Approver interface {
 	List(ctx context.Context, all bool) ([]readmodel.ApprovalItem, error)
 	Prepare(ctx context.Context, id string) (readmodel.ApprovalScreen, error)
 	Names(ctx context.Context, sc readmodel.ApprovalScreen) map[string]string
+	Refs(ctx context.Context, sc readmodel.ApprovalScreen) app.ApprovalRefs
 	// what the creates of local-only tasks do with their own assignee and links (#296)
 	LocalViews(ctx context.Context, sc readmodel.ApprovalScreen) map[string]*readmodel.ApprovalLocalView
 	NewChallenge(origin string, items []app.ChallengeItem) (app.ChallengeInput, error)

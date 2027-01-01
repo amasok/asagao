@@ -287,6 +287,44 @@ func (s *Store) ApprovalNames(ctx context.Context, gids []string) (map[string]st
 	return out, nil
 }
 
+// ApprovalRefNames returns the cached names of the users people (no workspace nor custom
+// field that has such a gid) and, apart, those Asana has of the projects, sections and
+// tasks places (asanaNamesOf: not one a change awaiting approval gives). What is not cached
+// is left out; the names are cleaned with termsafe.
+func (s *Store) ApprovalRefNames(ctx context.Context, people, places []string) (users, named map[string]string, err error) {
+	users, named = map[string]string{}, map[string]string{}
+	js, err := json.Marshal(append([]string{}, people...))
+	if err != nil {
+		return nil, nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT gid, name FROM users WHERE name <> '' AND gid IN (SELECT value FROM json_each(?))`, string(js))
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var g, n string
+		if err := rows.Scan(&g, &n); err != nil {
+			return nil, nil, err
+		}
+		users[g] = termsafe.String(n)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	rows.Close()
+	found, err := asanaNamesOf(ctx, s.db, places)
+	if err != nil {
+		return nil, nil, err
+	}
+	for g, n := range found {
+		if n.name != "" {
+			named[g] = n.name
+		}
+	}
+	return users, named, nil
+}
+
 // GetApproval returns what the store keeps of approval id for the read path (ErrNotFound
 // when there is none): its record and entries, what was read back, when it ended, and the
 // name Asana has of each task its entries change.

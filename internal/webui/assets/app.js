@@ -292,7 +292,7 @@
         sec.appendChild(el("p", W.after));
       }
       if (e.body !== undefined) sec.appendChild(el("pre", e.body, "box"));
-      if (e.form === "body") {
+      if (e.form === "body" || (e.links || []).length || (e.mentions || []).length) {
         const ul = el("ul");
         if (!(e.links || []).length) ul.appendChild(el("li", W.links + ": " + W.none));
         for (const l of e.links || []) ul.appendChild(el("li", (l.unsafe ? W.unsafe + " " : "") + l.text + " → " + l.href, l.unsafe ? "ng" : ""));

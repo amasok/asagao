@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -368,7 +369,7 @@ func webScreenDigest(sc webScreen) [32]byte {
 func (s *Server) webScreenOf(ctx context.Context, sc readmodel.ApprovalScreen) (webScreen, screenRead) {
 	l := s.lang
 	names := s.opt.Approvals.Names(ctx, sc)
-	p := painter{lang: l, names: names, local: s.opt.Approvals.LocalViews(ctx, sc)}
+	p := painter{lang: l, names: names, refs: s.opt.Approvals.Refs(ctx, sc), local: s.opt.Approvals.LocalViews(ctx, sc)}
 	rec := sc.Approval
 	// (the browser is given the fingerprint's head only, design.md 2.2; the whole is the
 	// bound's, compared at the begin)
@@ -419,6 +420,7 @@ func (s *Server) webScreenOf(ctx context.Context, sc readmodel.ApprovalScreen) (
 type painter struct {
 	lang  i18n.Lang
 	names map[string]string
+	refs  app.ApprovalRefs // whom the texts mention, and the projects, sections and tasks
 	// local: what the creates of local-only tasks do with their own assignee and
 	// prerequisites (Issue #296), by the placeholder they create.
 	local map[string]*readmodel.ApprovalLocalView
@@ -437,10 +439,7 @@ func (p painter) agent(after map[string]any) []screenItem {
 		if _, rich := after["html_"+k]; rich {
 			continue
 		}
-		label := format.FieldLabel(p.lang, f)
-		if label == "" {
-			label = f
-		}
+		label := p.label(f)
 		v := p.value(after[k])
 		if strings.HasPrefix(k, "html_") {
 			v = p.richText(after[k])
@@ -460,12 +459,57 @@ func (p painter) taskRef(gid string, sc readmodel.ApprovalScreen) string {
 	return one(gid)
 }
 
+// label is the name of item k of a payload (its key when it is not known).
+func (p painter) label(k string) string { return cmp.Or(format.PayloadLabel(p.lang, k), k) }
+
 // person is a person or a workspace by gid: "name (gid)", or the gid alone.
-func (p painter) person(g string) string {
-	if n := p.names[g]; n != "" {
+func (p painter) person(g string) string { return named(p.names, g) }
+
+// named is gid g as "name (gid)" by its name in names, or the gid alone.
+func named(names map[string]string, g string) string {
+	if n := names[g]; n != "" {
 		return one(n) + " (" + one(g) + ")"
 	}
 	return one(g)
+}
+
+// sourceOf is the text of field f (notes or text) of payload vals.
+func sourceOf(vals map[string]any, f string) richtext.Source {
+	return richtext.Source{HTML: str(vals, "html_"+f), Plain: str(vals, f)}
+}
+
+func str(vals map[string]any, k string) string { s, _ := vals[k].(string); return s }
+
+// shownPair is a text before and after as it is read: whom it mentions by the name the
+// cache has, if the entry's mentions (links) name them by gid too.
+func (p painter) shownPair(before, after richtext.Source) (b, a string) {
+	_, mentions := app.ApprovalLinks(after.HTML)
+	listed := make([]string, len(mentions))
+	for i, m := range mentions {
+		listed[i] = m.GID
+	}
+	b, a = richtext.ShownPair(p.refs.People, listed, before, after)
+	return format.Visible(b), format.Visible(a)
+}
+
+// sameNotes reports whether the rich description of op, as it is shown, says all of its
+// plain one (richtext's Twin): only then is the plain one not shown.
+func (p painter) sameNotes(op outbox.Op) bool {
+	html, okHTML := op.Payload["html_notes"].(string)
+	plain, okPlain := op.Payload["notes"].(string)
+	return okHTML && okPlain && richtext.TaskNotes.Twin(p.refs.People, html, plain)
+}
+
+// links puts in out the links of the rich text html and whom it mentions.
+func (p painter) links(html string, out *screenEntry) {
+	links, mentions := app.ApprovalLinks(html)
+	for _, ln := range links {
+		out.Links = append(out.Links, screenLink{Text: one(ln.Text), Href: one(ln.Href), Unsafe: ln.UnsafeScheme})
+	}
+	for _, m := range mentions {
+		out.Mentions = append(out.Mentions, named(p.refs.People, m.GID))
+	}
+	out.Notifies = out.Notifies || len(mentions) > 0
 }
 
 // value is a value of an entry as text.
@@ -505,6 +549,9 @@ func (p painter) payloadValue(k string, v any) string {
 	case "assignee", "user", "workspace":
 		return p.personValue(v)
 	}
+	if g, ok := v.(string); ok && g != "" && app.ApprovalPlaceKey(k) {
+		return named(p.refs.Places, g)
+	}
 	return p.value(v)
 }
 
@@ -538,6 +585,7 @@ func (p painter) entry(e readmodel.ApprovalEntry) screenEntry {
 	switch out.Form {
 	case "fields":
 		out.Fields = p.fields(e)
+		p.links(str(op.Payload, "html_notes"), &out)
 	case "body":
 		p.body(e, &out)
 	default:
@@ -558,6 +606,7 @@ func (p painter) entry(e readmodel.ApprovalEntry) screenEntry {
 				out.Items = append(out.Items, screenItem{Key: one(it.Name), Value: one(it.Value)})
 			}
 			out.Items = append(out.Items, p.items(op, app.CreateApprovalKeys)...)
+			p.links(str(op.Payload, "html_notes"), &out)
 			for _, it := range app.ApprovalLocalItems(p.lang, p.local[op.TaskGID]) { // its own, not sent (#296)
 				out.Items = append(out.Items, screenItem{Key: one(it.Name), Value: one(it.Value)})
 			}
@@ -589,29 +638,28 @@ func (p painter) fields(e readmodel.ApprovalEntry) []screenField {
 	for k := range op.Payload {
 		keys = append(keys, k)
 	}
-	order := []string{"name", "due_on", "due_at", "start_on", "assignee", "completed", "notes", "html_notes"}
-	rank := func(k string) int {
-		if i := slices.Index(order, k); i >= 0 {
-			return i
-		}
-		return len(order)
-	}
-	slices.SortFunc(keys, func(a, b string) int {
-		if d := rank(a) - rank(b); d != 0 {
-			return d
-		}
-		return strings.Compare(a, b)
-	})
+	slices.SortFunc(keys, format.ComparePayloadKeys)
+	_, plain := op.Payload["notes"]
+	same := p.sameNotes(op)
 	out := []screenField{}
 	for _, k := range keys {
-		label := format.FieldLabel(p.lang, k)
-		if label == "" {
-			label = k
-		}
+		label := p.label(k)
 		before, after := p.value(e.Before[k]), p.value(op.Payload[k])
 		switch k {
-		case "html_notes", "html_text":
-			before, after = p.richText(e.Before[k]), p.richText(op.Payload[k])
+		case "notes":
+			if same { // (html_notes, what is sent, says all of it)
+				continue
+			}
+		case "html_notes":
+			if _, ok := op.Payload[k].(string); !ok {
+				break // (not a text: as it is)
+			}
+			was := sourceOf(e.Before, "notes")
+			if plain && !same {
+				label, was.Plain = format.RichNotesLabel(p.lang), ""
+			}
+			b, a := p.shownPair(was, richtext.Source{HTML: str(op.Payload, k)})
+			before, after = cmp.Or(b, tNone.In(p.lang)), cmp.Or(a, tNone.In(p.lang))
 		case "assignee", "workspace":
 			before, after = p.personValue(e.Before[k]), p.personValue(op.Payload[k])
 		}
@@ -624,53 +672,51 @@ func (p painter) fields(e readmodel.ApprovalEntry) []screenField {
 // rewrite), its links and mentions, and every other item of its payload.
 func (p painter) body(e readmodel.ApprovalEntry, out *screenEntry) {
 	op := e.Op
-	str := func(m map[string]any, k string) string { s, _ := m[k].(string); return s }
 	if op.Kind == outbox.KindCreateStatus || op.Kind == outbox.KindUpdateProjectBrief {
 		out.Title = one(str(op.Payload, "title"))
 	}
 	if d, _ := op.Payload["delete"].(bool); d && op.Kind == outbox.KindUpdateProjectBrief {
 		out.Deletes = true
 	}
-	html := str(op.Payload, "html_text")
-	body := str(op.Payload, "text")
-	if html != "" {
-		body = richtext.ToEditableMarkdown(html)
+	var was richtext.Source
+	rewrite := op.Kind == outbox.KindUpdateStory || op.Kind == outbox.KindUpdateProjectBrief
+	if rewrite {
+		was = sourceOf(e.Before, "text")
 	}
-	vb := format.Visible(body)
-	out.Body = &vb
-	if op.Kind == outbox.KindUpdateStory || op.Kind == outbox.KindUpdateProjectBrief {
-		before := str(e.Before, "text")
-		if h := str(e.Before, "html_text"); h != "" {
-			before = richtext.ToEditableMarkdown(h)
-		}
-		vbefore := format.Visible(before)
-		out.Before = &vbefore
+	before, body := p.shownPair(was, sourceOf(op.Payload, "text"))
+	out.Body = &body
+	if rewrite {
+		out.Before = &before
 	}
-	links, mentions := app.ApprovalLinks(html)
-	for _, ln := range links {
-		out.Links = append(out.Links, screenLink{Text: one(ln.Text), Href: one(ln.Href), Unsafe: ln.UnsafeScheme})
-	}
-	for _, m := range mentions {
-		out.Mentions = append(out.Mentions, p.person(m.GID))
-	}
-	if len(mentions) > 0 {
-		out.Notifies = true
-	}
+	p.links(str(op.Payload, "html_text"), out)
 	out.Items = p.items(op, []string{"text", "html_text", "title", "delete"})
 }
 
-// items are the items of an entry's payload, but skip, by their keys.
+// items are the items of an entry's payload, but skip and asagao's own that is never sent
+// (one not known by its key; a description once when its two forms say the same).
 func (p painter) items(op outbox.Op, skip []string) []screenItem {
 	keys := make([]string, 0, len(op.Payload))
+	same := p.sameNotes(op)
 	for k := range op.Payload {
-		if !slices.Contains(skip, k) {
+		if !slices.Contains(skip, k) && !app.ApprovalOwnItem(op, k) && !(k == "notes" && same) {
 			keys = append(keys, k)
 		}
 	}
-	slices.Sort(keys)
+	slices.SortFunc(keys, format.ComparePayloadKeys)
+	_, plain := op.Payload["notes"]
 	out := []screenItem{}
 	for _, k := range keys {
-		out = append(out, screenItem{Key: one(k), Value: p.payloadValue(k, op.Payload[k])})
+		label, v := p.label(k), p.payloadValue(k, op.Payload[k])
+		if html := str(op.Payload, k); k == "html_notes" && html != "" {
+			_, v = p.shownPair(richtext.Source{}, richtext.Source{HTML: html})
+			if plain && !same {
+				label = format.RichNotesLabel(p.lang)
+			}
+			if !richtext.TaskNotes.Kept(html) { // (the Markdown leaves something out: what is sent, as it is)
+				out = append(out, screenItem{Key: k, Value: p.value(html)})
+			}
+		}
+		out = append(out, screenItem{Key: one(label), Value: v})
 	}
 	return out
 }
@@ -687,23 +733,28 @@ func (p painter) changedSinceQueued(e readmodel.ApprovalEntry) []string {
 	}
 	slices.Sort(keys)
 	var out []string
-	for _, k := range keys {
-		if k == "display" {
-			continue
-		}
+	changed := func(k string) bool {
 		before, ok := e.Before[k]
-		if !ok || sameJSON(before, e.Op.Base[k]) {
+		return ok && !sameJSON(before, e.Op.Base[k])
+	}
+	for _, k := range keys {
+		if k == "display" || !changed(k) {
 			continue
 		}
-		label := format.FieldLabel(p.lang, k)
-		if label == "" {
-			label = k
+		if _, plain := e.Op.Base["notes"]; k == "html_notes" && plain && changed("notes") {
+			continue // (the description is said once, by its text)
 		}
+		before := e.Before[k]
+		label := p.label(k)
 		if e.Op.Kind == outbox.KindSetCustomField {
 			c, _ := outbox.BestEffortPayload[outbox.SetCustomField](e.Op)
 			label = c.FieldName
 		}
-		out = append(out, tChangedSince.F(p.lang, one(label), oneLine(p.payloadValue(k, e.Op.Base[k])), oneLine(p.payloadValue(k, before))))
+		was, now := p.payloadValue(k, e.Op.Base[k]), p.payloadValue(k, before)
+		if k == "html_notes" {
+			was, now = p.richText(e.Op.Base[k]), p.richText(before)
+		}
+		out = append(out, tChangedSince.F(p.lang, one(label), oneLine(was), oneLine(now)))
 	}
 	return out
 }

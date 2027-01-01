@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"errors"
 	"io"
 	"os"
@@ -507,16 +508,9 @@ func (m *Model) saveApvEdit(v *approvalView) tea.Cmd {
 	}
 }
 
-// fieldLabel is the name of doc field f shown to a person.
-func fieldLabel(l i18n.Lang, f string) string {
-	if s := format.FieldLabel(l, f); s != "" {
-		return s
-	}
-	if t, ok := tApvFieldLabels[f]; ok {
-		return t.In(l)
-	}
-	return f
-}
+// fieldLabel is the name of doc field or item of a payload f shown to a person (the key
+// itself when it is not known).
+func fieldLabel(l i18n.Lang, f string) string { return cmp.Or(format.PayloadLabel(l, f), f) }
 
 // cachedName is the name the cache has of value g of field f of v's change (a person, a
 // task): "" when it has none. (Asana's strings: the store's reads take the terminal's
@@ -530,6 +524,10 @@ func (v *approvalView) cachedName(kind outbox.Kind, f, g string) string {
 		return termsafe.String(v.people[g])
 	case approval.TypeTask:
 		return termsafe.String(v.names[g].name)
+	case approval.TypeProject, approval.TypeSection:
+		if n := v.refs.Places[g]; n != "" {
+			return termsafe.String(n) + " (" + g + ")"
+		}
 	}
 	return ""
 }
@@ -825,7 +823,7 @@ func (m *Model) agentLines(v *approvalView, e readmodel.ApprovalEntry, inner int
 		}
 		out = append(out, m.st.dim.Render("  "+tApvAgentText.F(l, one(label))))
 		if v.showAgent {
-			before, after := markdownOf(agent, f), markdownOf(e.Op.Payload, f)
+			before, after := v.shownPair(sourceOf(agent, f), sourceOf(e.Op.Payload, f))
 			if f == "body" { // a GitHub send's: without its marker
 				marker := outbox.FieldStr(e.Op, "marker")
 				before, after = outbox.GitHubEditableBody(before, marker), outbox.GitHubEditableBody(after, marker)
@@ -837,13 +835,11 @@ func (m *Model) agentLines(v *approvalView, e readmodel.ApprovalEntry, inner int
 	return out
 }
 
-// markdownOf is the text of field f (notes or text) of payload p as Markdown.
-func markdownOf(p map[string]any, f string) string {
-	if h, _ := p["html_"+f].(string); h != "" {
-		return richtext.ToEditableMarkdown(h)
-	}
+// sourceOf is the text of field f (notes or text) of payload p.
+func sourceOf(p map[string]any, f string) richtext.Source {
+	h, _ := p["html_"+f].(string)
 	s, _ := p[f].(string)
-	return s
+	return richtext.Source{HTML: h, Plain: s}
 }
 
 // excludedLines name the changes a person took out of v.

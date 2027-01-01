@@ -95,6 +95,7 @@ type approvalView struct {
 	top    int
 	names  map[string]taskName // the tasks' names as Asana has them (an agent may rename one)
 	people map[string]string   // the cached names of the people and workspaces named by gid
+	refs   app.ApprovalRefs    // those of whom the texts mention, and of the projects, sections and tasks
 	// now are the values Asana has of the fields of a task the table offers to add, by task.
 	now map[string]app.EditDoc
 	// local: what the creates of local-only tasks do with their own assignee and
@@ -180,7 +181,7 @@ func (m *Model) changesOf(v *approvalView, i int, e readmodel.ApprovalEntry) []f
 	case formFields:
 		return m.fieldChanges(v, e)
 	case formBody:
-		if c, ok := m.bodyChange(e); ok {
+		if c, ok := m.bodyChange(v, e); ok {
 			return []fieldChange{c}
 		}
 	}
@@ -205,7 +206,11 @@ func (m *Model) places(v *approvalView) int {
 	n := 0
 	for i, e := range v.sc.Entries {
 		if cs := m.changesOf(v, i, e); len(cs) > 0 {
-			n += len(cs)
+			for _, c := range cs {
+				if !c.twin { // (the list counts a description once too)
+					n++
+				}
+			}
 		} else {
 			n++
 		}
@@ -231,6 +236,7 @@ type (
 		sc      readmodel.ApprovalScreen
 		names   map[string]taskName
 		people  map[string]string
+		refs    app.ApprovalRefs
 		now     map[string]app.EditDoc // (approval_table.go)
 		local   map[string]*readmodel.ApprovalLocalView
 		results []readmodel.ApprovalResult
@@ -337,7 +343,7 @@ func (msg approvalPreparedMsg) handle(m *Model) tea.Cmd {
 	v.kind, v.sc, v.err, v.top = msg.kind, msg.sc, msg.err, 0
 	v.forgetLines()
 	m.settleCursor()
-	v.names, v.people, v.results = msg.names, msg.people, msg.results
+	v.names, v.people, v.refs, v.results = msg.names, msg.people, msg.refs, msg.results
 	v.now = msg.now
 	v.local = msg.local
 	v.outside = msg.outside
@@ -710,9 +716,9 @@ func (m *Model) prepareCmd(msg approvalPreparedMsg) tea.Cmd {
 	return func() tea.Msg {
 		if msg.kind == apvNotBuilt {
 			msg.sc, msg.outside, msg.err = apv.Failed(m.ctx, msg.id)
-			msg.names, msg.people = m.asanaNames(st, msg.sc), apv.Names(m.ctx, msg.sc)
+			msg.names, msg.people, msg.refs = m.asanaNames(st, msg.sc), apv.Names(m.ctx, msg.sc), apv.Refs(m.ctx, msg.sc)
 			if msg.err == nil {
-				msg.changes = m.entryChanges(&approvalView{sc: msg.sc, people: msg.people})
+				msg.changes = m.entryChanges(&approvalView{sc: msg.sc, people: msg.people, refs: msg.refs})
 			}
 			return msg
 		}
@@ -722,13 +728,13 @@ func (m *Model) prepareCmd(msg approvalPreparedMsg) tea.Cmd {
 			return msg
 		}
 		msg.sc, msg.err = apv.Prepare(m.ctx, msg.id)
-		msg.names, msg.people = m.asanaNames(st, msg.sc), apv.Names(m.ctx, msg.sc)
+		msg.names, msg.people, msg.refs = m.asanaNames(st, msg.sc), apv.Names(m.ctx, msg.sc), apv.Refs(m.ctx, msg.sc)
 		if !msg.preview {
 			msg.now = m.asanaValues(st, msg.sc, msg.people)
 		}
 		msg.local = apv.LocalViews(m.ctx, msg.sc) // (Issue #296)
 		if msg.err == nil {
-			msg.changes = m.entryChanges(&approvalView{sc: msg.sc, people: msg.people})
+			msg.changes = m.entryChanges(&approvalView{sc: msg.sc, people: msg.people, refs: msg.refs})
 		}
 		return msg
 	}
@@ -1080,10 +1086,7 @@ func (m *Model) sentLines(v *approvalView, inner int) []string {
 		}
 		slices.Sort(keys)
 		for _, k := range keys {
-			label := format.FieldLabel(l, k)
-			if label == "" {
-				label = one(k)
-			}
+			label := one(fieldLabel(l, k))
 			style := m.st.dim
 			back := tApvNone.In(l)
 			if r.Readback != nil {
@@ -1231,6 +1234,8 @@ func (m *Model) approvalEntryLines(v *approvalView, i int, e readmodel.ApprovalE
 	switch formOf(op.Kind) {
 	case formFields:
 		out = append(out, m.viewChangeLines(v, m.changesOf(v, i, e), inner)...)
+		html, _ := op.Payload["html_notes"].(string)
+		out = append(out, m.linkLines(v, html, true)...)
 	case formBody:
 		out = append(out, m.bodyLines(v, i, e, inner)...)
 	default:
@@ -1277,30 +1282,30 @@ func (m *Model) fieldChanges(v *approvalView, e readmodel.ApprovalEntry) []field
 	for k := range op.Payload {
 		keys = append(keys, k)
 	}
-	order := []string{"name", "due_on", "due_at", "start_on", "assignee", "completed", "notes", "html_notes"}
-	slices.SortFunc(keys, func(a, b string) int {
-		ia, ib := slices.Index(order, a), slices.Index(order, b)
-		if ia < 0 {
-			ia = len(order)
-		}
-		if ib < 0 {
-			ib = len(order)
-		}
-		if ia != ib {
-			return ia - ib
-		}
-		return strings.Compare(a, b)
-	})
+	slices.SortFunc(keys, format.ComparePayloadKeys)
+	_, plain := op.Payload["notes"]
+	_, rich := op.Payload["html_notes"]
+	same := plain && rich && v.sameNotes(op)
 	var out []fieldChange
 	for _, k := range keys {
-		label := format.FieldLabel(l, k)
-		if label == "" {
-			label = k
-		}
+		label, twin := fieldLabel(l, k), false
 		before, after := m.diffValue(e.Before[k]), m.diffValue(op.Payload[k])
 		switch k {
-		case "html_notes", "html_text":
-			before, after = m.richText(e.Before[k]), m.richText(op.Payload[k])
+		case "notes":
+			if same { // (html_notes, what is sent, says all of it)
+				continue
+			}
+		case "html_notes":
+			if _, ok := op.Payload[k].(string); !ok {
+				break // (not a text: as it is)
+			}
+			was, now := sourceOf(e.Before, "notes"), sourceOf(op.Payload, "notes")
+			now.Plain = ""
+			if plain && !same {
+				label, twin, was.Plain = format.RichNotesLabel(l), true, ""
+			}
+			before, after = v.shownPair(was, now)
+			before, after = visible(before), visible(after)
 		case "due_on", "start_on": // (12/22 (火), with the year when it is not this one)
 			before, after = m.dayValue(e.Before[k]), m.dayValue(op.Payload[k])
 		case "assignee", "workspace":
@@ -1311,9 +1316,28 @@ func (m *Model) fieldChanges(v *approvalView, e readmodel.ApprovalEntry) []field
 				after = m.personValue(v, op.Payload[k])
 			}
 		}
-		out = append(out, fieldChange{label: one(label), before: before, after: after})
+		out = append(out, fieldChange{label: one(label), before: before, after: after, twin: twin})
 	}
 	return out
+}
+
+// sameNotes reports whether the rich description of op, as it is shown, says all of its
+// plain one (richtext's Twin): only then is the plain one not shown.
+func (v *approvalView) sameNotes(op outbox.Op) bool {
+	html, okHTML := op.Payload["html_notes"].(string)
+	plain, okPlain := op.Payload["notes"].(string)
+	return okHTML && okPlain && richtext.TaskNotes.Twin(v.refs.People, html, plain)
+}
+
+// shownPair is a text before and after as Markdown to be read: whom it mentions by the name
+// the cache has, if the lines of its mentions (linkLines) name them by gid too.
+func (v *approvalView) shownPair(before, after richtext.Source) (b, a string) {
+	_, mentions := app.ApprovalLinks(after.HTML)
+	listed := make([]string, len(mentions))
+	for i, mt := range mentions {
+		listed[i] = mt.GID
+	}
+	return richtext.ShownPair(v.refs.People, listed, before, after)
 }
 
 // optionNames are the names the cache has of the options in value val of op ("" when it does
@@ -1349,19 +1373,12 @@ func (m *Model) diffValue(v any) string {
 
 // bodyChange is the text a rewrite (of a comment or a project's brief) changes, before and
 // after (false for the other kinds of the body's form: they have no text before).
-func (m *Model) bodyChange(e readmodel.ApprovalEntry) (fieldChange, bool) {
+func (m *Model) bodyChange(v *approvalView, e readmodel.ApprovalEntry) (fieldChange, bool) {
 	op := e.Op
 	if op.Kind != outbox.KindUpdateStory && op.Kind != outbox.KindUpdateProjectBrief {
 		return fieldChange{}, false
 	}
-	before, _ := e.Before["text"].(string)
-	if h, _ := e.Before["html_text"].(string); h != "" {
-		before = richtext.ToEditableMarkdown(h)
-	}
-	after, _ := op.Payload["text"].(string)
-	if h, _ := op.Payload["html_text"].(string); h != "" {
-		after = richtext.ToEditableMarkdown(h)
-	}
+	before, after := v.shownPair(sourceOf(e.Before, "text"), sourceOf(op.Payload, "text"))
 	return fieldChange{label: tApvBodyLabel.In(m.lang), before: visible(before), after: visible(after)}, true
 }
 
@@ -1377,23 +1394,31 @@ func (m *Model) changedSinceQueued(v *approvalView, e readmodel.ApprovalEntry) [
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
-	for _, k := range keys {
-		if k == "display" {
-			continue
-		}
+	changed := func(k string) bool {
 		before, ok := e.Before[k]
-		if !ok || sameJSON(before, e.Op.Base[k]) {
+		return ok && !sameJSON(before, e.Op.Base[k])
+	}
+	for _, k := range keys {
+		if k == "display" || !changed(k) {
 			continue
 		}
-		label := format.FieldLabel(m.lang, k)
-		if label == "" {
-			label = k
+		if _, plain := e.Op.Base["notes"]; k == "html_notes" && plain && changed("notes") {
+			continue // (the description is said once, by its text)
 		}
+		before := e.Before[k]
+		label := fieldLabel(m.lang, k)
 		if e.Op.Kind == outbox.KindSetCustomField {
 			p, _ := outbox.BestEffortPayload[outbox.SetCustomField](e.Op)
 			label = p.FieldName
 		}
-		out = append(out, tApvChanged.F(m.lang, one(label), oneLine(m.payloadValue(v, k, e.Op.Base[k])), oneLine(m.payloadValue(v, k, before))))
+		was, now := m.payloadValue(v, k, e.Op.Base[k]), m.payloadValue(v, k, before)
+		if k == "html_notes" {
+			md := func(vals map[string]any) string { // (whom it mentions by gid: no line names them)
+				return cmp.Or(visible(richtext.ToEditableMarkdown(sourceOf(vals, "notes").HTML)), tApvNone.In(m.lang))
+			}
+			was, now = md(e.Op.Base), md(e.Before)
+		}
+		out = append(out, tApvChanged.F(m.lang, one(label), oneLine(was), oneLine(now)))
 	}
 	return out
 }
@@ -1418,7 +1443,7 @@ func sameJSON(a, b any) bool {
 func (m *Model) bodyLines(v *approvalView, i int, e readmodel.ApprovalEntry, inner int) []string {
 	op := e.Op
 	l := m.lang
-	var heading, title, text, html string
+	var heading, title string
 	str := func(k string) string { s, _ := op.Payload[k].(string); return s }
 	switch op.Kind {
 	case outbox.KindAddComment:
@@ -1433,11 +1458,7 @@ func (m *Model) bodyLines(v *approvalView, i int, e readmodel.ApprovalEntry, inn
 			heading = m.st.errorText.Render(tApvDeletes.F(l, tApvBrief.In(l)))
 		}
 	}
-	text, html = str("text"), str("html_text")
-	body := text
-	if html != "" {
-		body = richtext.ToEditableMarkdown(html)
-	}
+	_, body := v.shownPair(richtext.Source{}, sourceOf(op.Payload, "text"))
 	out := []string{heading}
 	if title != "" {
 		out = append(out, one(title))
@@ -1447,18 +1468,34 @@ func (m *Model) bodyLines(v *approvalView, i int, e readmodel.ApprovalEntry, inn
 	} else {
 		out = append(out, box(func(s ...string) string { return strings.Join(s, "") }, visible(body), inner)...)
 	}
-	keys := make([]string, 0, len(op.Payload))
+	out = append(out, m.itemLines(v, op, []string{"text", "html_text", "title", "delete"})...)
+	return append(out, m.linkLines(v, str("html_text"), false)...)
+}
+
+// itemLines are the items of op's payload but those of skip (shown another way), and
+// asagao's own that is never sent, each on a line: one not known by its key.
+func (m *Model) itemLines(v *approvalView, op outbox.Op, skip []string) []string {
+	var keys, out []string
 	for k := range op.Payload {
-		if !slices.Contains([]string{"text", "html_text", "title", "delete"}, k) {
+		if !slices.Contains(skip, k) && !app.ApprovalOwnItem(op, k) {
 			keys = append(keys, k)
 		}
 	}
-	slices.Sort(keys)
+	slices.SortFunc(keys, format.ComparePayloadKeys)
 	for _, k := range keys {
-		out = append(out, "  "+one(k)+": "+m.payloadValue(v, k, op.Payload[k]))
+		out = append(out, "  "+one(fieldLabel(m.lang, k))+": "+oneLine(m.payloadValue(v, k, op.Payload[k])))
 	}
+	return out
+}
+
+// linkLines are the links of the rich text html (each one's text and where it goes, ⚠
+// elsewhere than http, https and mailto) and whom it mentions, by name and gid. quiet:
+// nothing is said of none.
+func (m *Model) linkLines(v *approvalView, html string, quiet bool) []string {
+	l := m.lang
+	var out []string
 	links, mentions := app.ApprovalLinks(html)
-	if len(links) == 0 {
+	if len(links) == 0 && !quiet {
 		out = append(out, m.st.dim.Render(tApvLinks.In(l))+"  "+tApvNone.In(l))
 	}
 	for i, ln := range links {
@@ -1474,9 +1511,12 @@ func (m *Model) bodyLines(v *approvalView, i int, e readmodel.ApprovalEntry, inn
 	}
 	var who []string
 	for _, mt := range mentions {
-		who = append(who, m.person(v, mt.GID))
+		who = append(who, named(v.refs.People, mt.GID))
 	}
 	if len(who) == 0 {
+		if quiet {
+			return out
+		}
 		who = []string{tApvNone.In(l)}
 	} else {
 		out = append(out, m.st.today.Render(tApvNotifies.In(l)))
@@ -1513,18 +1553,45 @@ func (m *Model) genericLines(v *approvalView, op outbox.Op, inner int) []string 
 			out = append(out, "  "+m.st.localHead.Render(one(it.Name)+": "+one(it.Value)))
 		}
 	}
-	keys := make([]string, 0, len(op.Payload))
-	for k := range op.Payload {
-		if created != nil && slices.Contains(app.CreateApprovalKeys, k) || k == "body" && op.Kind == outbox.KindGitHubAddComment { // (above)
-			continue
+	var skip []string
+	if created != nil { // (above)
+		skip = append(skip, app.CreateApprovalKeys...)
+	}
+	if op.Kind == outbox.KindGitHubAddComment {
+		skip = append(skip, "body")
+	}
+	// the description in full after the other items (the plain one only when the rich one,
+	// what is sent, does not say all of it)
+	plain, isPlain := op.Payload["notes"].(string)
+	html, isRich := op.Payload["html_notes"].(string)
+	if isPlain {
+		skip = append(skip, "notes")
+	}
+	if isRich {
+		skip = append(skip, "html_notes")
+	}
+	out = append(out, m.itemLines(v, op, skip)...)
+	text := func(label, s string) {
+		if s == "" {
+			out = append(out, "  "+label+": "+tApvNone.In(l))
+			return
 		}
-		keys = append(keys, k)
+		out = append(out, "  "+label+":")
+		out = append(out, box(func(s ...string) string { return strings.Join(s, "") }, visible(s), inner)...)
 	}
-	slices.Sort(keys)
-	for _, k := range keys {
-		out = append(out, "  "+one(k)+": "+m.payloadValue(v, k, op.Payload[k]))
+	label := fieldLabel(l, "notes")
+	if isPlain && !v.sameNotes(op) {
+		text(label, plain)
+		label = format.RichNotesLabel(l)
 	}
-	return out
+	if isRich {
+		_, md := v.shownPair(richtext.Source{}, richtext.Source{HTML: html})
+		text(label, md)
+		if !richtext.TaskNotes.Kept(html) { // (the Markdown leaves something out: what is sent, as it is)
+			text("html_notes", html)
+		}
+	}
+	return append(out, m.linkLines(v, html, true)...)
 }
 
 // box is text (already visible) in full in a box inner wide, its lines wrapped; style
@@ -1565,11 +1632,29 @@ func (m *Model) valueText(v any) string {
 
 // person is a person or a workspace named by gid on an approval's screen: its name in the
 // cache and its gid ("name (gid)"), or the gid alone when the cache does not have it.
-func (m *Model) person(v *approvalView, g string) string {
-	if n, ok := v.people[g]; ok && n != "" {
+func (m *Model) person(v *approvalView, g string) string { return named(v.people, g) }
+
+// named is gid g as "name (gid)" by its name in names, or the gid alone.
+func named(names map[string]string, g string) string {
+	if n := names[g]; n != "" {
 		return one(n) + " (" + one(g) + ")"
 	}
 	return one(g)
+}
+
+// placeValue is a value that names a project, a section or a task by gid: one this approval
+// makes by its number in it.
+func (m *Model) placeValue(v *approvalView, val any) string {
+	g, ok := val.(string)
+	if !ok || g == "" {
+		return m.valueText(val)
+	}
+	for _, e := range v.sc.Entries {
+		if e.Op.TaskGID == g && e.Op.Kind == outbox.KindCreateTask {
+			return tApvPickLocal.F(m.lang, e.Op.ApprovalSeq, one(e.Op.TaskName))
+		}
+	}
+	return named(v.refs.Places, g)
 }
 
 // personValue is a value that names a person or a workspace by gid (an assignee).
@@ -1587,16 +1672,10 @@ func (m *Model) payloadValue(v *approvalView, k string, val any) string {
 	case "assignee", "user", "workspace":
 		return m.personValue(v, val)
 	}
-	return m.valueText(val)
-}
-
-// richText is a rich text value (html) as its editable Markdown ("" for none).
-func (m *Model) richText(v any) string {
-	s, _ := v.(string)
-	if s == "" {
-		return ""
+	if app.ApprovalPlaceKey(k) {
+		return m.placeValue(v, val)
 	}
-	return visible(richtext.ToEditableMarkdown(s))
+	return m.valueText(val)
 }
 
 // oneLine is s on one line (its line breaks as ⏎).
