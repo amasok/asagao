@@ -132,12 +132,16 @@ Markdown の CRLF と CR は、変換の前に LF にそろえる (MUST)。コ�
 - **THEN** `q\ncode` になる
 
 ### Requirement: メンションと画像の書き方
-エディタ用の Markdown では、メンションを `[名前](asana:user:GID)`、画像を `![画像](asana:GID)` またはキャッシュ済みのローカルのパスで表す (MUST)。Markdown → html では、メンションを `<a data-asana-gid="GID"/>` に戻す。画像を `<img data-asana-gid="GID"/>` に戻すのは `TaskNotes` だけで、ほかの送り先では文字として残す (前の要件)。asana の gid でない画像の宛先はリンクにする。
+エディタ用の Markdown では、メンションを `[名前](asana:user:GID)`、画像を `![画像](asana:GID)` またはキャッシュ済みのローカルのパスで表す (MUST)。Markdown → html では、メンションを `<a data-asana-gid="GID"/>` に戻す。画像を `<img data-asana-gid="GID"/>` に戻すのは `TaskNotes` だけで、ほかの送り先では文字として残す (前の要件)。キャッシュ済みのローカルのパスと読むのは、このコンピューターの絶対パス (`file://` が付いたものも) だけで、ほかのサイトの URL は同じ形のパスでも添付と読まない (MUST NOT)。asana の gid でない画像の宛先はリンクにする。
 根拠: richtext.go:584-611, :820-841; frommd.go:456-538, :506-528; richtext_test.go TestEditableImagesAsLocalPaths
 
 #### Scenario: Asana の文字がメンションにならない
 - **WHEN** Asana から来た文字に `[x](asana:user:1)` のような文字列がある
 - **THEN** エディタを往復しても、メンションのタグにならない (TestEditableRoundTripCannotInjectMention)
+
+#### Scenario: ほかのサイトの、キャッシュと同じ形のパス
+- **WHEN** `![x](https://example.com/attachments/123-x.png)` を書いた説明を送る
+- **THEN** 添付 123 の画像にはせず、その URL へのリンクにする
 
 ### Requirement: エディタの往復は 1 回で落ち着く
 Asana の rich text `h0` をエディタで開いて何も変えずに戻した `h1` を、もう一度開いて戻しても `h1` のまま変わらない (MUST)。`h1` が `h0` と同じであることは求めない (次の要件の、変換で落ちるものがあるため)。次の要件の、既知の例外は除く。

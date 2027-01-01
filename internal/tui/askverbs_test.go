@@ -320,7 +320,7 @@ func editedProposal(t *testing.T, edit func(string) string) (*harness, *readmode
 func TestProposalsVerbsEdit(t *testing.T) {
 	t.Parallel()
 	_, made := editedProposal(t, func(s string) string {
-		if !strings.HasPrefix(s, "英語の画面の文言を直す\n\n「Submit」を") {
+		if !strings.HasPrefix(ReadEditorText("", s), "英語の画面の文言を直す\n\n「Submit」を") {
 			t.Errorf("the editor has %q", s)
 		}
 		return "直した名前\x1b[31m\n\n直した本文\u202e\x07\n二行目\n"

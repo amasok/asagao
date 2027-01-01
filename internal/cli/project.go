@@ -52,7 +52,7 @@ func (a *app) projectCmd() *cobra.Command {
 			for _, p := range projects {
 				if g := projectGroup(a.lang, p); len(groups) > 1 && g != group {
 					group = g
-					fmt.Fprintf(out, "[%s]\n", g)
+					fmt.Fprintf(out, "[%s]\n", oneLine(g))
 				}
 				mark, name := "", p.Name
 				switch {
@@ -65,9 +65,9 @@ func (a *app) projectCmd() *cobra.Command {
 				case p.Unfetched:
 					mark = "  [" + tProjectUnfetched.In(a.lang) + "]"
 				}
-				fmt.Fprintf(out, "%s  (%s)%s\n", name, p.GID, mark)
+				fmt.Fprintf(out, "%s  (%s)%s\n", oneLine(name), p.GID, oneLine(mark))
 				for _, s := range p.Sections {
-					fmt.Fprintf(out, "  - %s  (%s)\n", s.Name, s.GID)
+					fmt.Fprintf(out, "  - %s  (%s)\n", oneLine(s.Name), s.GID)
 				}
 			}
 			return nil
@@ -115,7 +115,7 @@ func (a *app) projectTeamsCmd() *cobra.Command {
 				fmt.Fprintln(cmd.OutOrStdout(), tProjectNoTeams.In(a.lang))
 			}
 			for _, t := range teams {
-				fmt.Fprintf(cmd.OutOrStdout(), "%s  (%s)\n", t.Name, t.GID)
+				fmt.Fprintf(cmd.OutOrStdout(), "%s  (%s)\n", oneLine(t.Name), t.GID)
 			}
 			return nil
 		},
@@ -193,10 +193,10 @@ func printProjectOverview(out io.Writer, l i18n.Lang, o *readmodel.ProjectOvervi
 	if o.Favorite {
 		title = "★ " + title
 	}
-	fmt.Fprintf(out, "%s  (%s)\n", title, o.GID)
+	fmt.Fprintf(out, "%s  (%s)\n", oneLine(title), o.GID)
 	line := func(label, v string) {
 		if v != "" {
-			fmt.Fprintf(out, "  %s: %s\n", label, v)
+			fmt.Fprintf(out, "  %s: %s\n", label, oneLine(v))
 		}
 	}
 	line(tProjectTeam.In(l), o.TeamName)
@@ -230,7 +230,7 @@ func printProjectOverview(out io.Writer, l i18n.Lang, o *readmodel.ProjectOvervi
 	if o.Brief != nil {
 		heading := tProjectBrief.In(l)
 		if o.Brief.Title != "" {
-			heading = tProjectBriefTitle.F(l, o.Brief.Title)
+			heading = tProjectBriefTitle.F(l, oneLine(o.Brief.Title))
 		}
 		fmt.Fprintf(out, "\n%s:\n%s\n", heading, indent(strings.TrimSpace(o.Brief.Text)))
 	}
@@ -324,7 +324,7 @@ func (a *app) projectStatusCmd() *cobra.Command {
 				fmt.Fprintln(cmd.OutOrStdout(), tProjectNoStatus.In(a.lang))
 			}
 			for _, u := range updates {
-				fmt.Fprintf(cmd.OutOrStdout(), "[%s] %s  %s %s\n%s\n\n", format.StatusLabel(a.lang, u.StatusType), u.Title, u.Author, u.CreatedAt, indent(u.Text))
+				fmt.Fprintf(cmd.OutOrStdout(), "[%s] %s  %s %s\n%s\n\n", format.StatusLabel(a.lang, u.StatusType), oneLine(u.Title), oneLine(u.Author), u.CreatedAt, indent(u.Text))
 			}
 			return nil
 		},

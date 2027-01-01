@@ -318,7 +318,7 @@ command = ["my-explain", "open", "{gid}"]
 
 | 変数 | 内容 |
 |------|------|
-| `ASANA_TOKEN` | Personal Access Token。設定されていれば保存したトークンより優先（CI・ヘッドレス用。ふだんは `auth login --pat` で保存する方が手軽） |
+| `ASANA_TOKEN` | Personal Access Token。設定されていれば保存したトークンより優先（CI・ヘッドレス用。ふだんは `auth login --pat` で保存する方が手軽）。asagao が開くエディタ（`$EDITOR` など）にも、ほかの環境変数と一緒に渡る |
 | `ASANA_CLIENT_ID` | `auth.client_id` を上書き |
 | `ASANA_CLIENT_SECRET` | ログイン時に Client secret を聞かずにこれを使う（例: `op run` と組み合わせる） |
 | `ASAGAO_ACTOR` | CLI で[ローカルだけのタスク](local.md)を書いたのがだれかを決める。`agent`（または `ai`）なら AI（`cli:agent`）、`cli`（または `human`・`user`）なら人（ただし Claude Code・Gemini CLI の中では AI のまま）。省くと、Claude Code（`CLAUDECODE`）や Gemini CLI（`GEMINI_CLI`）の中では AI、それ以外は人（[書き手](agents.md#書き手asagao_actor)） |

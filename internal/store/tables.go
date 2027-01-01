@@ -110,8 +110,14 @@ var tables = slices.Concat([]tableEntry{
 
 // emptyTablesTx deletes the rows of every table a reset empties.
 func emptyTablesTx(ctx context.Context, tx *sql.Tx) error {
+	return emptyTablesOfTx(ctx, tx, func(tableEntry) bool { return true })
+}
+
+// emptyTablesOfTx deletes the rows of the tables a reset empties that of names: all of them
+// for a reset, the agents' for a logout (DeleteAgentTalks).
+func emptyTablesOfTx(ctx context.Context, tx *sql.Tx, of func(tableEntry) bool) error {
 	for _, e := range tables {
-		if e.reset != resetEmpties {
+		if e.reset != resetEmpties || !of(e) {
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+e.name); err != nil {

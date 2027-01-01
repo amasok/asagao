@@ -39,6 +39,7 @@ const (
 // dropAnchorTemplate is the text of the editor's file of a thread comment without its first
 // line (tAnchorTemplate), in whichever language it was written.
 func dropAnchorTemplate(s string) string {
+	s = ReadEditorText(tAnchorTemplate.In(i18n.Ja)+"\n\n", s)
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
 		s = strings.Replace(s, tAnchorTemplate.In(l), "", 1)
 	}
@@ -763,7 +764,7 @@ func (m *Model) editToSend(pv *app.CommentSendPreview) tea.Cmd {
 		return nil
 	}
 	msg := anchorEditReadyMsg{gid: pv.TaskGID, send: true}
-	content := tAnchorTemplate.In(m.lang) + "\n\n" + pv.Text + "\n"
+	content := EditorText(m.lang, tAnchorTemplate.In(m.lang)+"\n\n", pv.Text)
 	return func() tea.Msg {
 		msg.path, msg.err = writeTemp("asagao-comment-*.md", content)
 		return msg
@@ -891,7 +892,7 @@ func (m *Model) editAnchorComment(g string, c *readmodel.DeskCommentRow) tea.Cmd
 	content := tAnchorTemplate.In(m.lang) + "\n\n"
 	if c != nil {
 		msg.comment, msg.original = c.GID, strings.TrimSpace(c.TextMD)
-		content += msg.original + "\n"
+		content = EditorText(m.lang, content, msg.original)
 	}
 	return func() tea.Msg {
 		msg.path, msg.err = writeTemp("asagao-comment-*.md", content)

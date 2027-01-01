@@ -29,12 +29,12 @@ func (d briefDoc) asRead() briefDoc {
 // Text is the file the editor opens, its head (tBriefHelp) in l.
 func (d briefDoc) Text(l i18n.Lang) string {
 	d = d.asRead()
-	return "---\n" + tBriefHelp.In(l) + "\ntitle: " + d.Title + "\n---\n\n" + d.Body + "\n"
+	return EditorText(l, frontHead(tBriefHelp.In(l)), "title: "+d.Title+"\n---\n\n"+d.Body)
 }
 
 func parseBriefDoc(s string) (briefDoc, error) {
 	var d briefDoc
-	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
+	lines := strings.Split(ReadEditorText(frontHead(""), strings.ReplaceAll(s, "\r\n", "\n")), "\n")
 	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
 		return d, i18n.Errorf(tEditNoStart)
 	}

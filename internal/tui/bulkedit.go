@@ -359,7 +359,7 @@ func fieldDisplay(l i18n.Lang, t readmodel.TaskSummary, f readmodel.CustomFieldV
 	for _, cf := range t.CustomFields {
 		if cf.GID == f.GID && !isEmptyFieldValue(cf.Value) {
 			if cf.Display != "" {
-				return format.OneLineValue(cf.Display)
+				return fieldValueLine(cf.Display)
 			}
 			return fmt.Sprint(cf.Value)
 		}

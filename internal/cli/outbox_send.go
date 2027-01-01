@@ -145,7 +145,7 @@ func (a *app) dryRunSend(ctx context.Context, out io.Writer, st *Local, ids []in
 		if slices.Contains(ids, op.ID) {
 			t = tSendDryOne
 		}
-		fmt.Fprintln(out, t.F(a.lang, op.ID, format.DescribeOp(a.lang, op)))
+		fmt.Fprintln(out, t.F(a.lang, op.ID, oneLine(format.DescribeOp(a.lang, op))))
 	}
 	if plan.Left > 0 {
 		fmt.Fprintln(out, tSendDryLeft.F(a.lang, plan.Left))

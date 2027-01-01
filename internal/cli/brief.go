@@ -14,6 +14,7 @@ import (
 	usecase "github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/richtext"
+	"github.com/amasok/asagao/internal/tui"
 )
 
 // `project brief`: a project's brief (#60). Shown as editable Markdown (its tables and
@@ -211,7 +212,8 @@ func briefMarkdown(htmlText, text string) string {
 	return richtext.FromPlainEditable(text)
 }
 
-// readBriefFile reads the body from a file, or standard input for "-".
+// readBriefFile reads the body from a file, or standard input for "-". The file may be one
+// --edit left (its text was not saved): the lines asagao put in it are not the brief's.
 func readBriefFile(cmd *cobra.Command, path string) (string, error) {
 	var r io.Reader = cmd.InOrStdin()
 	if path != "-" {
@@ -223,7 +225,7 @@ func readBriefFile(cmd *cobra.Command, path string) (string, error) {
 		r = f
 	}
 	b, err := io.ReadAll(io.LimitReader(r, 4<<20))
-	return string(b), err
+	return tui.ReadEditorText("", string(b)), err
 }
 
 // editBriefBody opens the brief's body in the editor and returns it as saved, with the
@@ -243,7 +245,7 @@ func (a *app) editBriefBody(ctx context.Context, st *Local, gid string) (text, p
 		return "", "", false, err
 	}
 	path = f.Name()
-	_, err = f.WriteString(body + "\n")
+	_, err = f.WriteString(tui.EditorText(a.lang, "", body))
 	f.Close()
 	if err != nil {
 		return "", "", false, err
@@ -260,7 +262,7 @@ func (a *app) editBriefBody(ctx context.Context, st *Local, gid string) (text, p
 	if err != nil {
 		return "", "", false, err
 	}
-	text = strings.TrimSpace(string(b))
+	text = strings.TrimSpace(tui.ReadEditorText("", string(b)))
 	return text, path, text != strings.TrimSpace(body), nil
 }
 

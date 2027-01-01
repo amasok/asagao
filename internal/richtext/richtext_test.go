@@ -231,7 +231,11 @@ func TestEditableImagesAsLocalPaths(t *testing.T) {
 			t.Errorf("ImageGID(%q) = %q %v", dest, gid, ok)
 		}
 	}
-	for _, dest := range []string{"https://example.com/a.png", "asana:user:3", "/tmp/photos/9-b.jpg"} {
+	for _, dest := range []string{"https://example.com/a.png", "asana:user:3", "/tmp/photos/9-b.jpg",
+		// another site's file with a path like the cache's is not the attachment
+		"https://example.com/attachments/123-x.png", "HTTP://example.com/attachments/123-x.png",
+		"//example.com/attachments/123-x.png", "file://example.com/attachments/123-x.png",
+		"file:////example.com/attachments/123-x.png", "attachments/123-x.png", "x:/y/../attachments"} {
 		if _, ok := ImageGID(dest); ok {
 			t.Errorf("ImageGID(%q) should be false", dest)
 		}

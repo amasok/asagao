@@ -295,7 +295,7 @@ func (m *Model) verbFields(d *readmodel.TaskDetail, active bool) (top, rest []ve
 		add(verbField{kind: itemTags, label: tDetailTags.In(l), value: tags})
 	}
 	for i, f := range d.CustomFields {
-		value := format.OneLineValue(f.Display)
+		value := fieldValueLine(f.Display)
 		if hex, ok := optionHex(f.Color); ok && value != "" && f.Type == readmodel.CFEnum {
 			value = lipgloss.NewStyle().Foreground(lipgloss.Color(hex)).Render(value)
 		}
@@ -393,6 +393,10 @@ func (m *Model) verbFields(d *readmodel.TaskDetail, active bool) (top, rest []ve
 	return top, rest
 }
 
+// fieldValueLine is a custom field's value on one line, without control characters (the
+// store drops them as well).
+func fieldValueLine(display string) string { return oneline.Fold(format.OneLineValue(display)) }
+
 // sizeWord is a file's size as the boards write it: 82 KB.
 func sizeWord(n int64) string {
 	s := formatSize(n)
@@ -454,7 +458,7 @@ func (m *Model) renderVerbFields(x *detailDraw, d *readmodel.TaskDetail) {
 		if i == 0 {
 			x.line(m.st.dim.Render(tDetailDetached.In(l)))
 		}
-		x.row(x.item(itemDetachedField, i), ansi.Truncate(m.st.dim.Render(padRight(ansi.Truncate(one(f.Name), labelW, "…"), labelW)+"  "+format.OneLineValue(f.Display)), w, "…"))
+		x.row(x.item(itemDetachedField, i), ansi.Truncate(m.st.dim.Render(padRight(ansi.Truncate(one(f.Name), labelW, "…"), labelW)+"  "+fieldValueLine(f.Display)), w, "…"))
 	}
 	if m.zoom && !m.narrow() {
 		x.line(m.ruleLine(w))
@@ -463,13 +467,13 @@ func (m *Model) renderVerbFields(x *detailDraw, d *readmodel.TaskDetail) {
 	}
 
 	// The notes; on a narrow terminal without their heading (board 9-4).
-	md, images := textMarkdown(d.HTMLNotes, d.Notes), imageNumbers(d)
+	md, images := m.textMarkdown(d.HTMLNotes, d.Notes), imageNumbers(d)
 	if local {
 		md = strings.TrimSpace(d.Notes)
 	}
 	body := ""
 	if md != "" {
-		body = strings.Trim(m.withImages(m.markdown(md, w), w, images), "\n")
+		body = strings.Trim(m.withImages(m.markdown(md, w, "asagao task show", d.GID), w, images), "\n")
 	}
 	switch {
 	case body == "" && x.active:
@@ -596,8 +600,9 @@ func (m *Model) talkEntries(w int) []talkEntry {
 		return append(m.githubTalk(d.GitHub, w), m.githubUnsentTalk(d.GID, w)...)
 	}
 	local, images := d.Place.IsDesk(), imageNumbers(d)
+	budget := newBlockBudget()
 	var out []talkEntry
-	for i, c := range d.Stories {
+	for i, c := range slices.Backward(d.Stories) { // (the newest first: they are drawn whole)
 		if c.Type != "comment" {
 			continue
 		}
@@ -605,7 +610,7 @@ func (m *Model) talkEntries(w int) []talkEntry {
 		if c.CreatedBy != nil {
 			who = one(c.CreatedBy.Name)
 		}
-		body := textMarkdown(c.HTMLText, c.Text)
+		body := m.textMarkdown(c.HTMLText, c.Text)
 		if local {
 			who, body = format.DeskActor(l, who), strings.TrimSpace(c.Text)
 		}
@@ -613,12 +618,13 @@ func (m *Model) talkEntries(w int) []talkEntry {
 		if c.Pending {
 			e.head += "  " + m.st.today.Render(tDetailUnsent.In(l))
 		}
-		e.body = strings.Split(strings.Trim(m.withImages(m.markdown(body, max(10, w)), max(10, w), images), "\n"), "\n")
+		e.body = strings.Split(strings.Trim(m.withImages(budget.markdown(m, body, max(10, w), "asagao task show "+d.GID), max(10, w), images), "\n"), "\n")
 		if r := format.ReactionsLine(c.Reactions); r != "" {
 			e.body = append(e.body, m.st.dim.Render(ansi.Truncate(r, w, "…")))
 		}
 		out = append(out, e)
 	}
+	slices.Reverse(out)
 	if n := len(out); n > 0 && local && d.AwaitingReply { // (its last one is an agent's question)
 		out[n-1].head += "  " + m.chip(tChipReply.In(l), chipAsked)
 	}
