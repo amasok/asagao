@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -511,9 +512,19 @@ func findDuplicate(s *Pusher, ctx context.Context, op outbox.Op, p outbox.Duplic
 	if err != nil {
 		return sent, notFound, err
 	}
-	t, m := pick(tasks, func(t model.Task) bool {
+	same := func(t model.Task) bool {
 		return !used[t.GID] && t.Name == p.Name && t.GID != src.GID && f.recent(t.CreatedAt)
-	})
+	}
+	t, m := pick(tasks, func(t model.Task) bool { return same(t) && f.byMe(t.CreatedBy) })
+	if m == notFound && slices.ContainsFunc(tasks, same) {
+		// Only tasks of others have the name. Whether Asana names who asked for a copy as its
+		// creator is not confirmed: one of them may be the copy, or a colleague's own task.
+		// Neither taken for it nor copied again: the user is asked, once the user's own had
+		// the time to show.
+		if m = ambiguous; !f.settled {
+			m = tooEarly
+		}
+	}
 	if m != matched {
 		return sent, m, nil
 	}

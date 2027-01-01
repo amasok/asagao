@@ -344,7 +344,7 @@ func discardLocalTask(ctx context.Context, tx *sql.Tx, gid string, counted bool)
 			SELECT ? UNION SELECT t.gid FROM tasks t JOIN sub ON t.parent_gid = sub.gid) SELECT gid FROM sub)`, gid); err != nil {
 		return err
 	}
-	if err := undoSetParentsTo(ctx, tx, gid); err != nil {
+	if err := undoSetParentsTo(ctx, tx, gid, nil); err != nil {
 		return err
 	}
 	rows, err := tx.QueryContext(ctx, "SELECT gid FROM tasks WHERE parent_gid = ? AND gid LIKE 'local:%'", gid)

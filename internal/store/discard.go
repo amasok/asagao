@@ -40,12 +40,19 @@ func (s *Store) DiscardDeletedTask(ctx context.Context, taskGID, reason string, 
 		}
 		// tasks moved under it, or under its subtasks, go back to their parents, not away
 		// with it
-		if err := undoSetParentsInto(ctx, tx, taskGID); err != nil {
+		out = nil
+		if err := undoSetParentsInto(ctx, tx, taskGID, func(op *Op) error {
+			d, err := s.recordDiscard(ctx, tx, op, reason, now)
+			out = append(out, d)
+			return err
+		}); err != nil {
 			return err
 		}
-		if out, err = withdrawnDeletesTx(ctx, tx, last); err != nil {
+		withdrawn, err := withdrawnDeletesTx(ctx, tx, last)
+		if err != nil {
 			return err
 		}
+		out = append(out, withdrawn...)
 		if files, err = taskTreeFiles(ctx, tx, taskGID, false); err != nil {
 			return err
 		}

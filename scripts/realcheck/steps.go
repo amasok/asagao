@@ -453,7 +453,8 @@ func (c *Check) attachments() {
 	}
 	defer os.RemoveAll(dir)
 	path := filepath.Join(dir, "realcheck.txt")
-	if err := os.WriteFile(path, []byte("dummy attachment for asagao realcheck\n"), 0o600); err != nil {
+	body := "dummy attachment for asagao realcheck\n確認用の添付\r\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		c.Rep.fail("一時ファイル", err.Error())
 		return
 	}
@@ -473,6 +474,9 @@ func (c *Check) attachments() {
 	if len(ag) != 1 {
 		return
 	}
+	// A lost upload is found again by its name and size (sync.findUpload).
+	one, err := c.asana("/attachments/"+fmt.Sprint(ag[0]), "opt_fields=size")
+	c.Rep.check("Asana の言う添付の大きさが、送ったバイト数と同じ", err == nil && fmt.Sprint(get(one, "size")) == fmt.Sprint(len(body)), errText(err)+show(one))
 	c.tool("delete_attachment", "delete_attachment", M{"gid": fmt.Sprint(ag[0])})
 	c.syncClean("delete_attachment")
 	ok, d = same("attachments", gids(get(c.cacheTask(c.t1), "attachments")), list(), nil)

@@ -2,6 +2,7 @@ package sync
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -37,6 +38,7 @@ type serverTask struct {
 	Section   string    `json:"-"`
 	Project   string    `json:"-"`
 	Created   time.Time `json:"-"`
+	By        string    `json:"-"` // who created it ("" : me)
 }
 
 type writeServer struct {
@@ -82,8 +84,8 @@ func (w *writeServer) taskJSON(gid string) string {
 		}
 		kind = fmt.Sprintf(`"resource_subtype":%q,"start_on":%s,`, st.Subtype, start)
 	}
-	return fmt.Sprintf(`{"gid":%q,%s"name":%s,"notes":%s,"completed":%t,"due_on":%q,"memberships":%s,"modified_at":"2026-11-13T00:00:00Z","created_at":%q,"created_by":{"gid":"me"}}`,
-		gid, kind, quote(st.Name), quote(st.Notes), st.Completed, st.DueOn, ms, st.Created.Format(time.RFC3339))
+	return fmt.Sprintf(`{"gid":%q,%s"name":%s,"notes":%s,"completed":%t,"due_on":%q,"memberships":%s,"modified_at":"2026-11-13T00:00:00Z","created_at":%q,"created_by":{"gid":%q}}`,
+		gid, kind, quote(st.Name), quote(st.Notes), st.Completed, st.DueOn, ms, st.Created.Format(time.RFC3339), cmp.Or(st.By, "me"))
 }
 
 // addTask registers a task created just now (e.g. by a request whose answer was lost).

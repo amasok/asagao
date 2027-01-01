@@ -2,10 +2,12 @@ package sync
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -84,6 +86,50 @@ func TestConnectionResetAfterSendingIsNotSentTwice(t *testing.T) {
 	assertOutboxEmpty(t, w.st)
 }
 
+// A connection that goes in the middle of an answer is a connection that went, whatever was
+// asked: the change waits for the next push, which sends it again or looks for it first, and
+// is not left to the user as one Asana refused.
+func TestAnswerCutShortIsNotARefusal(t *testing.T) {
+	for _, tc := range []struct{ name, request string }{
+		{"the task read before an edit", "GET /tasks/t1"},
+		{"the edit", "PUT /tasks/t1"},
+		{"a comment", "POST /tasks/t1/stories"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			w := newOutcomeWorld(t)
+			w.must(w.st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "B"}, w.base))
+			_, err := w.st.AddCommentLocal(ctx, "t1", "hi", store.UserRef{GID: "me"}, w.base)
+			w.must(err)
+			w.ws.setHook(func(rw http.ResponseWriter, r *http.Request) bool {
+				if r.Method+" "+r.URL.Path != tc.request {
+					return false
+				}
+				w.ws.hook = nil // once (the fake holds its lock here)
+				b, _ := io.ReadAll(r.Body)
+				var body struct{ Data map[string]any }
+				_ = json.Unmarshal(b, &body)
+				w.ws.handle(httptest.NewRecorder(), r, b, body.Data) // done
+				rw.Header().Set("Content-Length", "1000")
+				_, _ = io.WriteString(rw, `{"data":{"gid":`)
+				rw.(http.Flusher).Flush()
+				panic(http.ErrAbortHandler)
+			})
+			res, err := w.s.Push(ctx)
+			if err == nil || !isNetworkError(err) || res.Failed != 0 {
+				t.Errorf("push = %+v, %v; want it stopped as by a lost connection", res, err)
+			}
+			w.at = w.base.Add(settled)
+			_, err = w.s.Push(ctx)
+			w.must(err)
+			assertOutboxEmpty(t, w.st)
+			if n := len(w.ws.stories["t1"]); n != 1 || w.ws.tasks["t1"].Name != "B" {
+				t.Errorf("Asana has %d comments, the name %s", n, w.ws.tasks["t1"].Name)
+			}
+		})
+	}
+}
+
 // A file of the same name attached long before is not the one whose send was lost.
 func TestLostUploadIsNotAnOlderFile(t *testing.T) {
 	w := newOutcomeWorld(t)
@@ -95,6 +141,33 @@ func TestLostUploadIsNotAnOlderFile(t *testing.T) {
 	w.must(err)
 	if n := w.ws.countCalls("POST /attachments"); n != 1 || res.Sent != 1 {
 		t.Errorf("sent %d times, %+v; want the new file sent", n, res)
+	}
+}
+
+// Nor is a colleague's file of the name, attached meanwhile: Asana does not say whose a
+// file is, but its size tells. One of no size told may be it.
+func TestLostUploadIsNotAFileOfAnotherSize(t *testing.T) {
+	for _, tc := range []struct {
+		name, size string
+		sent       int // how often the user's file is, after the first time
+	}{
+		{"another size", `,"size":4`, 1},
+		{"its size", `,"size":3`, 0},
+		{"no size", ``, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newOutcomeWorld(t)
+			w.upload() // 3 bytes
+			w.unsure(*opByKind(t, w.st, outbox.KindUploadAttachment))
+			w.ws.atts = map[string][]string{"t1": {fmt.Sprintf(`{"gid":"there","name":"a.txt","created_at":%q%s}`, w.ws.serverTime().Format(time.RFC3339), tc.size)}}
+			w.at = w.base.Add(settled)
+			_, err := w.s.Push(context.Background())
+			w.must(err)
+			if n := w.ws.countCalls("POST /attachments"); n != tc.sent {
+				t.Errorf("sent %d times, want %d", n, tc.sent)
+			}
+			assertOutboxEmpty(t, w.st)
+		})
 	}
 }
 
@@ -134,6 +207,63 @@ func TestLostDuplicateIsNotItsSource(t *testing.T) {
 	}
 	if real, err := w.st.RealGID(context.Background(), local); err != nil || real == "t1" {
 		t.Errorf("the copy became %s (%v)", real, err)
+	}
+}
+
+// A colleague's task of the name asked for, made meanwhile, is not taken for the copy whose
+// answer was lost: the user's own is, if there is one. If there is none, the colleague's may
+// be the copy all the same (whom Asana says made a copy is not known): the user is asked,
+// once Asana had the time to show the user's own, and the copy is not made again.
+func TestLostDuplicateIsNotAColleagues(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		mine, theirs    int
+		want            string // the gid the copy became ("" : none, left to the user)
+		failed, pending int    // at once, before the copy can be told missing
+	}{
+		{"both", 1, 1, "mine0", 0, 0},
+		{"mine and several of theirs", 1, 2, "mine0", 0, 0},
+		{"two of mine", 2, 1, "", 1, 0},
+		{"only theirs", 0, 1, "", 0, 1},
+		{"only theirs, several", 0, 2, "", 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			w := newOutcomeWorld(t)
+			local, err := w.st.DuplicateTaskLocal(ctx, "t1", "コピー", w.base)
+			w.must(err)
+			w.unsure(*opByKind(t, w.st, outbox.KindDuplicateTask))
+			add := func(n int, prefix, by string) {
+				for i := range n {
+					w.ws.tasks[fmt.Sprint(prefix, i)] = &serverTask{Name: "コピー", Project: "p1", Section: "s1", Created: w.ws.serverTime(), By: by}
+				}
+			}
+			add(tc.mine, "mine", "me")
+			add(tc.theirs, "theirs", "someone")
+			_, err = w.s.Push(ctx)
+			w.must(err)
+			if p, _, f := pendingCount(t, w.st); p != tc.pending || f != tc.failed {
+				t.Errorf("at once: %d pending, %d failed; want %d, %d", p, f, tc.pending, tc.failed)
+			}
+			w.at = w.base.Add(settled)
+			_, err = w.s.Push(ctx)
+			w.must(err)
+			if n := w.ws.countCalls("POST /tasks/t1/duplicate"); n != 0 {
+				t.Errorf("copied again %d times", n)
+			}
+			real, err := w.st.RealGID(ctx, local)
+			w.must(err)
+			if tc.want != "" {
+				if real != tc.want {
+					t.Errorf("the copy became %s, want %s", real, tc.want)
+				}
+				assertOutboxEmpty(t, w.st)
+				return
+			}
+			if p, _, f := pendingCount(t, w.st); real != local || p != 0 || f != 1 {
+				t.Errorf("the copy became %s, %d pending, %d failed; want it left to the user", real, p, f)
+			}
+		})
 	}
 }
 
