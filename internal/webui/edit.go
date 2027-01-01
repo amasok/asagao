@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -59,6 +60,8 @@ var (
 	tPreviewFPNote = i18n.New("指紋は変わります。保存したあと、もう一度中身を見て承認してください", "the fingerprint changes; once saved, look at the content again and approve it")
 	tTooManyEdit   = i18n.New("確かめるのと候補を読むのは、それぞれ 1 秒に 2 回までです。少し待ってください", "changes are checked, and choices read, at most twice a second each; wait a little")
 	tPreviewNone   = i18n.New("変わるものはありません", "nothing changes")
+	tPreviewPart   = i18n.New("(違いが長いので、一部だけ出しています)", "(the differences are long: only a part of them is shown)")
+	tPreviewSame   = i18n.New("(ここでは同じに見えますが、改行などの文字が違います)", "(they look the same here, but differ in characters such as line breaks)")
 	tHiddenChars   = i18n.New("[%d] の %s は見えない文字や制御文字を含むので、web では書き換えられません (TUI で書き換えるか、送らないにしてください)",
 		"the %[2]s of [%[1]d] holds invisible or control characters, so it cannot be changed in the browser (change it in the TUI, or do not send it)")
 )
@@ -431,8 +434,8 @@ func hiddenChanged(ops []outbox.Op, changes []app.WebChange) (string, int) {
 	return "", 0
 }
 
-// previewLines word what a preview changes: each field before and after, the entries
-// added, those taken out and why the others go with them.
+// previewLines word what a preview changes: each field before and after (a long one where
+// it differs, excerpts), the entries added, those taken out and why the others go with them.
 func (s *Server) previewLines(res readmodel.EditBatchResult) []string {
 	l := s.lang
 	before := map[int]outbox.Op{}
@@ -446,10 +449,7 @@ func (s *Server) previewLines(res readmodel.EditBatchResult) []string {
 		if n := nameOf(op, f); n != "" && v != "" {
 			v = n + " (" + v + ")"
 		}
-		if v == "" {
-			return tNone.In(l)
-		}
-		return shorten(one(v), 120)
+		return one(v)
 	}
 	for _, op := range res.After {
 		after[op.ApprovalSeq] = true
@@ -473,7 +473,15 @@ func (s *Server) previewLines(res readmodel.EditBatchResult) []string {
 			if lab == "" {
 				lab = f
 			}
-			out = append(out, tPreviewLine.F(l, op.ApprovalSeq, one(lab), value(was, bdoc, f), value(op, adoc, f)))
+			b, a, all := excerpts(value(was, bdoc, f), value(op, adoc, f))
+			line := tPreviewLine.F(l, op.ApprovalSeq, one(lab), cmp.Or(b, tNone.In(l)), cmp.Or(a, tNone.In(l)))
+			switch {
+			case !all:
+				line += " " + tPreviewPart.In(l)
+			case a == b:
+				line += " " + tPreviewSame.In(l)
+			}
+			out = append(out, line)
 		}
 	}
 	for _, op := range res.Before {
@@ -491,14 +499,6 @@ func (s *Server) previewLines(res readmodel.EditBatchResult) []string {
 		out = append(out, tPreviewNone.In(l))
 	}
 	return out
-}
-
-// shorten is v cut to n characters (…).
-func shorten(v string, n int) string {
-	if utf8.RuneCountInString(v) <= n {
-		return v
-	}
-	return string([]rune(v)[:n]) + "…"
 }
 
 type editBeginRequest struct {

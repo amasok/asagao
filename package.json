@@ -10,7 +10,7 @@
     "spec:validate": "OPENSPEC_TELEMETRY=0 openspec validate --all --strict --no-interactive && bash scripts/check_design_size.sh",
     "spec:list": "OPENSPEC_TELEMETRY=0 openspec list --specs",
     "spec:index": "python3 scripts/gen_spec_index.py",
-    "ext:test": "node --test internal/chromesetup/exttest/*.test.mjs"
+    "ext:test": "node --test internal/chromesetup/exttest/*.test.mjs internal/webui/webtest/*.test.mjs"
   },
   "devDependencies": {
     "@fission-ai/openspec": "1.15.0"
