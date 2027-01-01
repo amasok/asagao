@@ -68,6 +68,12 @@ func convert(s string, editable bool, imageDest func(string) string) string {
 }
 
 func convertMax(s string, editable bool, imageDest func(string) string, max int) (md string, ok bool) {
+	return convertNaming(s, editable, imageDest, max, nil)
+}
+
+// convertNaming is convertMax with each mention written as mentionAs gives it ("" or nil:
+// as convertMax does), for Markdown that is only read (ShownPair).
+func convertNaming(s string, editable bool, imageDest func(string) string, max int, mentionAs func(string) string) (md string, ok bool) {
 	defer func() {
 		if r := recover(); r != nil {
 			if _, stopped := r.(tooLong); !stopped {
@@ -76,13 +82,13 @@ func convertMax(s string, editable bool, imageDest func(string) string, max int)
 			md, ok = "", false
 		}
 	}()
-	if md = convertWithin(s, editable, imageDest, max); len(md) > max {
+	if md = convertWithin(s, editable, imageDest, max, mentionAs); len(md) > max {
 		return "", false
 	}
 	return md, true
 }
 
-func convertWithin(s string, editable bool, imageDest func(string) string, max int) string {
+func convertWithin(s string, editable bool, imageDest func(string) string, max int, mentionAs func(string) string) string {
 	if strings.TrimSpace(s) == "" {
 		return ""
 	}
@@ -104,7 +110,7 @@ func convertWithin(s string, editable bool, imageDest func(string) string, max i
 	moveTextAfterNestedLists(doc)
 	normalizeMarks(doc)
 	moveEdgeSpaceOutOfMarks(doc)
-	c := &converter{editable: editable, imageDest: imageDest, max: max}
+	c := &converter{editable: editable, imageDest: imageDest, max: max, mentionAs: mentionAs}
 	c.walk(doc)
 	c.keepTrailingSpace(blockEnds)
 	// For display a space sets delimiters apart: the renderer would show "\ " as it is.
@@ -179,6 +185,7 @@ func Images(s string) []string {
 type converter struct {
 	editable  bool
 	imageDest func(gid string) string
+	mentionAs func(gid string) string // (convertNaming)
 	b         bytes.Buffer
 	max       int                 // the most bytes b may hold (see tooLong)
 	lists     []listState         // nesting of ul/ol
@@ -764,6 +771,9 @@ func (c *converter) token(s string, open, mark bool) {
 
 // codeSpan writes s as an inline code span (see codeSpan), recording its fences.
 func (c *converter) codeSpan(s string) {
+	if s == "" { // (Markdown has no empty one)
+		return
+	}
 	span := codeSpan(s)
 	fence := span[:strings.IndexFunc(span, func(r rune) bool { return r != '`' })]
 	c.token(fence, true, false)
@@ -885,6 +895,8 @@ func (c *converter) link(n *html.Node) {
 		text = "@" + gid // the name is not known until the next sync
 	}
 	switch {
+	case mention && c.mentionAs != nil && c.mentionAs(gid) != "":
+		c.write(c.mentionAs(gid))
 	case c.editable && mention:
 		c.token("[", true, false) // (a URL right before it would be read on into it)
 		c.write(escape(text, false) + "](" + mentionScheme + gid)

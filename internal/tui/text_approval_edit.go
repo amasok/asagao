@@ -26,7 +26,7 @@ var (
 	tApvEditedWeb  = i18n.New("web のあなた", "you on the web")
 	tApvEditedMark = i18n.New("✎ 書き換え", "✎ changed")
 	tApvAgentValue = i18n.New("AI の値 %s: %s", "AI's %s: %s")
-	tApvAgentText  = i18n.New("AI の%s との差 (v で開く/閉じる)", "the difference from AI's %s (v opens/closes)")
+	tApvAgentText  = i18n.New("AI の%sとの差 (v で開く/閉じる)", "the difference from AI's %s (v opens/closes)")
 	tApvAgentDiff  = i18n.New("AI の%s → 書き換えた%s", "AI's %s → the %s changed")
 	tApvFingerEdit = i18n.New(" (書き換えで変わりました)", " (changed by the change)")
 	tApvExcludedL  = i18n.New("外した変更: %s %s %s", "Taken out: %s %s %s")
@@ -51,21 +51,6 @@ var (
 	tApvPickEmpty      = i18n.New("選べるものがありません", "nothing to choose")
 	// stage 4b: the fields of the entries that are not a task's (design-fields.md 2 章)
 	tApvPlusCustomField = i18n.New("カスタムフィールド", "custom field")
-	tApvFieldTitle      = i18n.New("題", "title")
-	tApvFieldBody       = i18n.New("本文", "body")
-	tApvFieldRepo       = i18n.New("リポジトリ", "repository")
-	tApvFieldOwner      = i18n.New("責任者", "owner")
-	tApvFieldColor      = i18n.New("色", "color")
-	tApvFieldStatus     = i18n.New("状況", "status")
-	tApvFieldBefore     = i18n.New("この前に", "before")
-	tApvFieldAfter      = i18n.New("この後に", "after")
-	tApvFieldMinutes    = i18n.New("時間 (分)", "minutes")
-	tApvFieldEnteredOn  = i18n.New("日付", "date")
-	tApvFieldLabels     = map[string]i18n.Text{
-		"title": tApvFieldTitle, "body": tApvFieldBody, "repo": tApvFieldRepo, "owner": tApvFieldOwner,
-		"color": tApvFieldColor, "status_type": tApvFieldStatus, "before": tApvFieldBefore, "after": tApvFieldAfter,
-		"duration_minutes": tApvFieldMinutes, "entered_on": tApvFieldEnteredOn,
-	}
 
 	tApvDocTaskHead = i18n.New("# asagao: 承認待ち %s の [%d] (%s) を書き換えます。\n# 書いてある欄だけを変えられます (欄を足す・消すことはできません)。\n# 中身を変えずに閉じると、何も変えません。\n",
 		"# asagao: changing [%[2]d] (%[3]s) of approval %[1]s.\n# Only the fields written here can be changed (none added or removed).\n# Close it unchanged to change nothing.\n")

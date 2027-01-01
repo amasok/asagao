@@ -173,7 +173,7 @@ var notNames = map[string]string{
 // field is added here, look at what draws it.
 var drawnNames = map[string]string{
 	"AgentChatSummary": "TargetName", "AgentDeps": "Name", "ApplyInput": "Names", "ApprovalItem": "ScopeName",
-	"ApprovalLocalDep": "Name", "ApprovalOutside": "Name", "AttachmentView": "Name", "CardFieldChoice": "Name",
+	"ApprovalLocalDep": "Name", "ApprovalOutside": "Name", "ApprovalRefNames": "People", "AttachmentView": "Name", "CardFieldChoice": "Name",
 	"Comment": "Author", "CommentSendPreview": "Author TaskName", "CustomFieldView": "Name", "CustomTypeRef": "Name",
 	"CustomTypeStatusView": "Name", "CustomTypeView": "Name", "DeletePlan": "Name", "DependencyView": "Name",
 	"DeskActivity": "Name", "DeskAnchorRow": "Name", "DeskAnchored": "Name", "DeskDroppedField": "TaskName",

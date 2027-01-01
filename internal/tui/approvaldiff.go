@@ -25,6 +25,7 @@ type fieldChange struct {
 	diff                 []textdiff.Line
 	whole                bool // too big to compare: every line before removed, every line after added
 	diffed               bool
+	twin                 bool // the rich text of the field before it, which says something else
 }
 
 // diffChanges works out the differences of cs, drawing on bud.

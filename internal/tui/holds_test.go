@@ -119,7 +119,7 @@ var viewFields = map[string]string{
 		previewLoading previewSeq results section settleUntil total tracked want wantPending`,
 	// (table: its values are the store's, but the one in edit)
 	"approvalView": `changes cut id kind lines linesKey listFP listState loadSeq loadedAt local err names now
-		outside people preview readAt results review sc showAgent table top`,
+		outside people preview readAt refs results review sc showAgent table top`,
 	// (backAt, imagesOpen, lastInput: recent_input, whyNot)
 	"asked":      "at fresh out seq",
 	"arrive":     "askAt backAt imagesOpen lastInput movedAt notice readSeq scopesRead settleUntil",

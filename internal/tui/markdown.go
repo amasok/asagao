@@ -65,11 +65,20 @@ func (m *Model) markdown(md string, width int) string {
 	zero := uint(0)
 	cfg.Document.Margin = &zero // the pane already has padding
 	cfg.Document.BlockPrefix, cfg.Document.BlockSuffix = "", ""
+	bar := cfg.BlockQuote.IndentToken
+	marked := bar != nil && strings.Contains(*bar, "│") && !strings.Contains(md, quoteMark)
+	if marked {
+		token := strings.ReplaceAll(*bar, "│", quoteMark)
+		cfg.BlockQuote.IndentToken = &token
+	}
 	out := md
 	if r, err := glamour.NewTermRenderer(glamour.WithStyles(cfg), glamour.WithWordWrap(width)); err == nil {
 		if s, err := r.Render(md); err == nil {
 			out = strings.Trim(s, "\n")
 		}
+	}
+	if marked {
+		out = quoteBars(out)
 	}
 	out = clickableLinksOnly(out)
 	if m.cache.md == nil || len(m.cache.md) > 300 {
@@ -77,6 +86,32 @@ func (m *Model) markdown(md string, width int) string {
 	}
 	m.cache.md[key] = out
 	return out
+}
+
+// quoteMark stands for the bar of a quote while Markdown is rendered (a private character
+// one cell wide), so that it is told from a │ of the text.
+const quoteMark = "\uf8fe"
+
+// quoteBars puts the bars of the quotes in rendered, without the line of only bars glamour
+// starts a quote with when a list is the first thing in it. (Those further in stay: they
+// are the quote's empty lines.)
+func quoteBars(rendered string) string {
+	if !strings.Contains(rendered, quoteMark) {
+		return rendered
+	}
+	var out []string
+	quoted := false // the line before is of the quote
+	for line := range strings.SplitSeq(rendered, "\n") {
+		if !strings.Contains(line, quoteMark) {
+			quoted = false
+		} else if text := strings.ReplaceAll(ansi.Strip(line), quoteMark, ""); !quoted && strings.TrimSpace(text) == "" {
+			continue
+		} else {
+			quoted = true
+		}
+		out = append(out, strings.ReplaceAll(line, quoteMark, "│"))
+	}
+	return strings.Join(out, "\n")
 }
 
 // osc8Re matches the start (or end, with no URI) of an OSC 8 hyperlink as glamour writes
