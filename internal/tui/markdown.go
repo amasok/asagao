@@ -12,7 +12,6 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/imageview"
 	"github.com/amasok/asagao/internal/richtext"
-	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // Descriptions and comments are rendered as Markdown (converted from Asana's rich text).
@@ -57,7 +56,6 @@ func (m *Model) markdown(md string, width int) string {
 	if s, ok := m.cache.md[key]; ok {
 		return s
 	}
-	md = termsafe.Refs(md)
 	cfg := glamourstyles.DarkStyleConfig
 	if !m.dark {
 		cfg = glamourstyles.LightStyleConfig

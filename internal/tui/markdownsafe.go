@@ -18,9 +18,9 @@ import (
 // before, but glamour decodes character references (&#27;) as it draws, which makes control
 // characters of text that had none. So:
 //
-//   - termsafe.Refs replaces the references to them in the Markdown;
-//   - decodeRefs decodes the others in the parsed Markdown and leaves glamour no & to decode,
-//     as it puts texts together that were apart (~~&*#27;*~~);
+//   - decodeRefs replaces the references to them in the parsed Markdown, decodes the others
+//     and leaves glamour no & to decode, as it puts texts together that were apart
+//     (~~&*#27;*~~). A block of code, which glamour draws as it is, keeps its references;
 //   - onlyDrawn lets through, of what was drawn, only the sequences glamour writes.
 
 // ampMarks stand for an & while Markdown is rendered (private characters one cell wide):
@@ -28,11 +28,29 @@ import (
 var ampMarks = []string{"\uf8fa", "\uf8f9", "\uf8f8", "\uf8f7"}
 
 // decodeRefs decodes the character references in the texts of doc, as glamour would, with
-// amp for each & left. The texts are added at the end of source, which is returned.
+// amp for each & left. In HTML, which glamour takes the tags out of before it decodes, those
+// to control characters are replaced and the others stay. The texts are added at the end of
+// source, which is returned.
 func decodeRefs(doc ast.Node, source []byte, amp string) []byte {
+	inHTML := func(was *text.Segments) *text.Segments {
+		start := len(source)
+		source = append(source, termsafe.Refs(string(was.Value(source)))...)
+		now := text.NewSegments()
+		now.Append(text.NewSegment(start, len(source)))
+		return now
+	}
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch n := n.(type) {
+		case *ast.HTMLBlock:
+			n.SetLines(inHTML(n.Lines()))
+		case *ast.RawHTML:
+			n.Segments = inHTML(n.Segments)
+		}
 		t, ok := n.(*ast.Text)
-		if !ok || !entering {
+		if !ok {
 			return ast.WalkContinue, nil
 		}
 		s := string(t.Segment.Value(source))
@@ -47,13 +65,20 @@ func decodeRefs(doc ast.Node, source []byte, amp string) []byte {
 	return source
 }
 
-// maxNesting is how deep the quotes and lists of md are drawn in one another at width. glamour
-// lays out what is in each again for every one around it, and deeper than the width has room
-// for, each character is a line: a text in many of them, or a long one in some, would stop
-// the screen.
-func maxNesting(md string, width int) int {
+// maxNesting is how deep the quotes and lists of md, parsed as doc, are drawn in one another
+// at width. glamour lays out what is in each again for every one around it, and deeper than
+// the width has room for, each character is a line: a text in many of them, or a long one in
+// some, would stop the screen.
+func maxNesting(md string, doc ast.Node, width int) int {
 	const most, drawn = 12, 10000 // (drawn: lines times depth, some 0.4 s)
-	lines := 1 + strings.Count(md, "\n") + len(md)/(3*max(10, width))
+	items := 0                    // (each a line of its own, also when they are on one: "- - - a")
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if entering && n.Kind() == ast.KindListItem {
+			items++
+		}
+		return ast.WalkContinue, nil
+	})
+	lines := 1 + max(strings.Count(md, "\n"), items) + len(md)/(3*max(10, width))
 	return max(2, min(most, (width-10)/2, drawn/lines))
 }
 

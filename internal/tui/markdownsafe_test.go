@@ -13,6 +13,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/yuin/goldmark/ast"
 
 	"github.com/amasok/asagao/internal/asana"
 	"github.com/amasok/asagao/internal/richtext"
@@ -97,6 +98,10 @@ func TestMarkdownReferencesDrawn(t *testing.T) {
 		"<div>a &amp; b</div>":       "a & b",
 		"あ&#27;い":                    "あ\ufffdい",
 		"&amp;#27; と &amp;lt;":       "&#27; と &lt;",
+		"```\n&#27;[31m &lt;\n```":   "&#27;[31m &lt;", // (code is drawn as it is)
+		"    &#x202e;":               "&#x202e;",
+		"<div>a&#27;b</div>":         "a\ufffdb",
+		"x <b>a&#27;b</b>":           "a\ufffdb",
 	} {
 		if got := ansi.Strip(m.markdown(md, 60)); !strings.Contains(got, want) {
 			t.Errorf("%q is drawn as %q, want %q", md, got, want)
@@ -222,6 +227,7 @@ func TestMarkdownDeepNesting(t *testing.T) {
 		"lists":            in("<ul><li>", "</li></ul>", 60, long),
 		"lines in lists":   in("<ul><li>", "</li></ul>", 60, lines),
 		"quotes and lists": strings.Repeat("> - ", 60) + long,
+		"lists on a line":  strings.Repeat(strings.Repeat("- ", 20)+strings.Repeat("あ", 20)+"\n", 250),
 	} {
 		for _, width := range []int{20, 60} {
 			// (drawn in 0.1 to 0.5 s; seconds before. The bound is for a slow machine with -race)
@@ -265,7 +271,14 @@ func TestMarkdownDeepNestingKeepsItems(t *testing.T) {
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("drawn as\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	if limit := maxNesting("", 60); limit != 12 {
+	if limit := maxNesting("", ast.NewDocument(), 60); limit != 12 {
 		t.Errorf("maxNesting = %d", limit)
+	}
+	items := ast.NewDocument() // (many on few lines are as many lines)
+	for range 5000 {
+		items.AppendChild(items, ast.NewListItem(0))
+	}
+	if limit := maxNesting("", items, 60); limit != 2 {
+		t.Errorf("maxNesting of 5000 items = %d", limit)
 	}
 }
