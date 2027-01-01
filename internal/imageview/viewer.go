@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -93,7 +94,8 @@ func draw(l i18n.Lang, out io.Writer, paths []string, i int, protocol string, b 
 	case err != nil:
 		caption = tCaptionErr.F(l, displayName(paths[i]), i18n.Message(l, err))
 	}
-	fmt.Fprintf(out, "\x1b[%d;1H\x1b[2K%s", b.Rows+2, caption)
+	// (a file's name and an error can have control characters, which out gets as they are)
+	fmt.Fprintf(out, "\x1b[%d;1H\x1b[2K%s", b.Rows+2, oneline.Fold(caption))
 }
 
 // displayName strips the "<gid>-" prefix added to cached attachment files.
