@@ -45,8 +45,8 @@ var (
 
 // auth.go: what a logout says of the local data
 var (
-	tLogoutChatsLeft = i18n.New("注意: エージェントとの会話を消せませんでした（%s）。`asagao chat list` で確かめ、`asagao chat delete <id>` か `asagao reset` で消してください",
-		"Note: the conversations with the agent could not be deleted (%s). See them with `asagao chat list`, and delete them with `asagao chat delete <id>` or `asagao reset`")
+	tLogoutChatsLeft = i18n.New("注意: エージェントとの会話と頼みごとを消せませんでした（%s）。`asagao reset` で消してください（会話だけなら `asagao chat list` で確かめ、`asagao chat delete <id>`）",
+		"Note: the conversations with the agent and the requests to it could not be deleted (%s). Delete them with `asagao reset` (the conversations alone: see them with `asagao chat list`, and delete them with `asagao chat delete <id>`)")
 	tLogoutStays = i18n.New("タスクのキャッシュ・添付・控え（backups/）は、このコンピューターに残っています。\n"+
 		"キャッシュと添付を消すには `asagao reset` を実行してください（未送信の変更の控えは backups/ に書きます）",
 		"The cached tasks, the attachments and the backups (backups/) stay on this computer.\n"+

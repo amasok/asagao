@@ -114,7 +114,7 @@ func emptyTablesTx(ctx context.Context, tx *sql.Tx) error {
 }
 
 // emptyTablesOfTx deletes the rows of the tables a reset empties that of names: all of them
-// for a reset, the conversations' for a logout (DeleteAgentChats).
+// for a reset, the agents' for a logout (DeleteAgentTalks).
 func emptyTablesOfTx(ctx context.Context, tx *sql.Tx, of func(tableEntry) bool) error {
 	for _, e := range tables {
 		if e.reset != resetEmpties || !of(e) {

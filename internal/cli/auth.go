@@ -341,7 +341,8 @@ func (a *app) authLogoutCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "logout",
 		Short: "Delete the saved token (OAuth / Personal Access Token; GitHub with --provider github)",
-		Long: "Delete the saved token (OAuth / Personal Access Token) and the conversations with the agent (asagao chat).\n" +
+		Long: "Delete the saved token (OAuth / Personal Access Token) and the conversations with the agent (asagao chat),\n" +
+			"with the requests to the agents watching (asagao agent list).\n" +
 			"The cached tasks, the attachments and the backups stay on this computer: asagao reset deletes the cached tasks and the\n" +
 			"attachments (the changes not sent yet are written to backups/ first).\n" +
 			"With --provider github, delete GitHub's token and its cache instead.",
@@ -372,10 +373,10 @@ func (a *app) authLogoutCmd() *cobra.Command {
 	return cmd
 }
 
-// afterLogout deletes the conversations with the agent, as a reset does (their answers sum
-// up the account's tasks), and says what stays on this computer. The token is deleted by
-// now: a store that cannot be opened or written does not fail the logout, only the
-// conversations left are told. With no local data, none is made.
+// afterLogout deletes the conversations with the agent and the requests to those watching, as
+// a reset does (they tell of the account's tasks), and says what stays on this computer. The
+// token is deleted by now: a store that cannot be opened or written does not fail the
+// logout, only what is left is told. With no local data, none is made.
 func (a *app) afterLogout(cmd *cobra.Command) {
 	if _, err := os.Stat(a.storePath()); errors.Is(err, fs.ErrNotExist) {
 		return

@@ -22,7 +22,7 @@ func chatTurn(chat, q string) readmodel.AgentChatTurnIn {
 }
 
 // A logout deletes every conversation and its turns, and the cache stays.
-func TestDeleteAgentChats(t *testing.T) {
+func TestDeleteAgentTalks(t *testing.T) {
 	ctx := context.Background()
 	s := openNew(t, filepath.Join(t.TempDir(), "store.db"))
 	must(t, s.UpsertTasks(ctx, []asana.Task{{GID: "t1", Name: "タスク"}}))
@@ -31,7 +31,7 @@ func TestDeleteAgentChats(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(t, s.DeleteAgentChats(ctx))
+	must(t, s.DeleteAgentTalks(ctx))
 	for _, table := range []string{"agent_chats", "agent_chat_turns"} {
 		var n int
 		must(t, s.db.QueryRowContext(ctx, "SELECT count(*) FROM "+table).Scan(&n))
@@ -42,7 +42,7 @@ func TestDeleteAgentChats(t *testing.T) {
 	if d, err := s.GetTask(ctx, "t1"); err != nil || d == nil {
 		t.Errorf("the cached task: %+v, %v", d, err)
 	}
-	must(t, s.DeleteAgentChats(ctx)) // (none: nothing to do)
+	must(t, s.DeleteAgentTalks(ctx)) // (none: nothing to do)
 }
 
 func TestAgentChatAddReadListDelete(t *testing.T) {

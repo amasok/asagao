@@ -22,8 +22,9 @@ type AgentChatStore interface {
 	AgentChats(ctx context.Context, f readmodel.AgentChatFilter) ([]readmodel.AgentChatSummary, error)
 	LatestAgentChat(ctx context.Context, scope, target string) (string, error)
 	DeleteAgentChat(ctx context.Context, id string) error
-	// DeleteAgentChats deletes every conversation, as a reset does.
-	DeleteAgentChats(ctx context.Context) error
+	// DeleteAgentTalks deletes every conversation and every request to a watching agent, as
+	// a reset does.
+	DeleteAgentTalks(ctx context.Context) error
 	// UpdateAgentChatApplied rewrites a turn's applied with fn, in one transaction begun
 	// with the write lock (agentchat_apply.go).
 	UpdateAgentChatApplied(ctx context.Context, id string, seq int,
@@ -100,8 +101,9 @@ func (c *AgentChats) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// DeleteAll deletes every conversation (a logout: the answers sum up the account's tasks).
-func (c *AgentChats) DeleteAll(ctx context.Context) error { return c.Store.DeleteAgentChats(ctx) }
+// DeleteAll deletes every conversation, and every request to a watching agent (a logout: both
+// tell of the account's tasks).
+func (c *AgentChats) DeleteAll(ctx context.Context) error { return c.Store.DeleteAgentTalks(ctx) }
 
 // Latest is the id of the newest conversation of scope about target ("" for none).
 func (c *AgentChats) Latest(ctx context.Context, scope AskScope, target string) (string, error) {

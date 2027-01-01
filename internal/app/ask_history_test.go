@@ -142,7 +142,7 @@ func (f *fakeChats) DeleteAgentChat(_ context.Context, id string) error {
 	return nil
 }
 
-func (f *fakeChats) DeleteAgentChats(context.Context) error { return nil }
+func (f *fakeChats) DeleteAgentTalks(context.Context) error { return nil }
 
 func TestAgentChatsToContinue(t *testing.T) {
 	ctx := context.Background()

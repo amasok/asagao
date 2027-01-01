@@ -99,7 +99,7 @@ func TestAuthLogoutWithBrokenStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, stderr, err := runCLISplit(t, "auth", "logout")
-	if err != nil || !strings.Contains(stderr, "エージェントとの会話を消せませんでした") || !strings.Contains(stderr, "asagao chat delete") {
+	if err != nil || !strings.Contains(stderr, "エージェントとの会話と頼みごとを消せませんでした") || !strings.Contains(stderr, "asagao chat delete") {
 		t.Fatalf("logout: %v\n%s", err, stderr)
 	}
 	if _, err := ts.Load(context.Background()); !errors.Is(err, tokenstore.ErrNotFound) {

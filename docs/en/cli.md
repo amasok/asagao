@@ -23,7 +23,7 @@ Arguments that name a task (`<gid>`, `--parent` and so on) or a project (`<proje
 | `auth login --pat` | Log in with a Personal Access Token (paste it, or give it on standard input) |
 | `auth login [--manual] [--no-browser]` | Log in with OAuth (when `auth.client_id` is not set, this logs in with a PAT) |
 | `auth status` | Whether you are logged in, and how (OAuth / Personal Access Token) |
-| `auth logout` | Remove the saved token (OAuth / PAT) and the [conversations with the agent](agents.md). The cached tasks, the attachments and the backups (`backups/`) stay (`reset` deletes the cache and the attachments) |
+| `auth logout` | Remove the saved token (OAuth / PAT) and the [conversations with the agent and the requests to it](agents.md). The cached tasks, the attachments and the backups (`backups/`) stay (`reset` deletes the cache and the attachments) |
 | `auth migrate --to <store>` | Move the token to another store |
 | `auth login --provider github` / `auth logout --provider github` | Log in with a GitHub token / remove the token and the GitHub cache (links made by hand are kept; [GitHub PRs](github.md)) |
 | `auth status` | When GitHub is in use, also shows a GitHub line (`@login`, the number of watched repositories). The `github` key in `--json` |
