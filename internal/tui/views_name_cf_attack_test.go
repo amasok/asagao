@@ -6,23 +6,31 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// Saving from the TUI under a name with an invisible format character (Unicode Cf) is
-// refused: nothing is written (#276).
+// A view saved from the TUI never has an invisible format character (Unicode Cf) in its
+// name: those without a width are left out of what is typed, and a name with another is
+// refused (#276).
 func TestViewSaveNameCfAttack(t *testing.T) {
-	st := viewsStore(t)
-	f := viewsFile(t)
-	h := viewsHarness(t, st, f)
-	for label, n := range map[string]string{
-		"zwsp": "a" + string(rune(0x200b)) + "b",
-		"zwj":  "ab" + string(rune(0x200d)),
-		"bom":  string(rune(0xfeff)) + "ab",
-		"shy":  "a" + string(rune(0x00ad)) + "b",
+	for _, tt := range []struct{ label, name, want string }{
+		{"zwsp", "a" + string(rune(0x200b)) + "b", "ab"},
+		{"zwj", "ab" + string(rune(0x200d)), "ab"},
+		{"bom", string(rune(0xfeff)) + "ab", "ab"},
+		{"shy", "a" + string(rune(0x00ad)) + "b", ""},
 	} {
-		h.saveViewAs(n)
-		if vs := loadedViews(t, f); len(vs) != 0 {
-			t.Errorf("%s: saved %+v (status %q)", label, vs, h.m.status)
-		}
-		h.key("esc", "q") // the name, then the window
+		t.Run(tt.label, func(t *testing.T) {
+			f := viewsFile(t)
+			h := viewsHarness(t, viewsStore(t), f)
+			h.saveViewAs(tt.name)
+			vs := loadedViews(t, f)
+			if tt.want == "" {
+				if len(vs) != 0 {
+					t.Errorf("saved %+v (status %q)", vs, h.m.status)
+				}
+				return
+			}
+			if len(vs) != 1 || vs[0].Name != tt.want {
+				t.Errorf("saved %+v, want the name %q (status %q)", vs, tt.want, h.m.status)
+			}
+		})
 	}
 }
 
