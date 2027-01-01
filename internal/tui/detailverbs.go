@@ -469,7 +469,7 @@ func (m *Model) renderVerbFields(x *detailDraw, d *readmodel.TaskDetail) {
 	}
 	body := ""
 	if md != "" {
-		body = strings.Trim(m.withImages(m.markdown(md, w), w, images), "\n")
+		body = strings.Trim(m.withImages(m.markdown(md, w, "asagao task show", d.GID), w, images), "\n")
 	}
 	switch {
 	case body == "" && x.active:
@@ -596,8 +596,9 @@ func (m *Model) talkEntries(w int) []talkEntry {
 		return append(m.githubTalk(d.GitHub, w), m.githubUnsentTalk(d.GID, w)...)
 	}
 	local, images := d.Place.IsDesk(), imageNumbers(d)
+	budget := newBlockBudget()
 	var out []talkEntry
-	for i, c := range d.Stories {
+	for i, c := range slices.Backward(d.Stories) { // (the newest first: they are drawn whole)
 		if c.Type != "comment" {
 			continue
 		}
@@ -613,12 +614,13 @@ func (m *Model) talkEntries(w int) []talkEntry {
 		if c.Pending {
 			e.head += "  " + m.st.today.Render(tDetailUnsent.In(l))
 		}
-		e.body = strings.Split(strings.Trim(m.withImages(m.markdown(body, max(10, w)), max(10, w), images), "\n"), "\n")
+		e.body = strings.Split(strings.Trim(m.withImages(budget.markdown(m, body, max(10, w), "asagao task show "+d.GID), max(10, w), images), "\n"), "\n")
 		if r := format.ReactionsLine(c.Reactions); r != "" {
 			e.body = append(e.body, m.st.dim.Render(ansi.Truncate(r, w, "…")))
 		}
 		out = append(out, e)
 	}
+	slices.Reverse(out)
 	if n := len(out); n > 0 && local && d.AwaitingReply { // (its last one is an agent's question)
 		out[n-1].head += "  " + m.chip(tChipReply.In(l), chipAsked)
 	}

@@ -16,6 +16,12 @@ var (
 	tHeadSearch     = i18n.New("検索: %s", "Search: %s")
 )
 
+// Under a text too long to be drawn whole (markdownlimit.go): the command shows all of it.
+var (
+	tMarkdownRest      = i18n.NewN("… あと %d 行", "… %d more line", "… %d more lines")
+	tMarkdownRestShown = i18n.New("（全部は %s で）", " (all of it: %s)")
+)
+
 // The list (filters, title, empty list).
 var (
 	tFilterOpen      = i18n.New("未完了", "Open")

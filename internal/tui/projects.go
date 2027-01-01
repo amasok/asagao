@@ -105,6 +105,7 @@ func (m *Model) renderStatuses(w, h int) string {
 	if len(m.statusView.updates) == 0 {
 		lines = append(lines, tStatusesNone.In(l))
 	}
+	budget := newBlockBudget() // (the newest first)
 	for i, u := range m.statusView.updates {
 		if i > 0 {
 			lines = append(lines, m.st.dim.Render(strings.Repeat("─", max(1, w-4))))
@@ -115,7 +116,7 @@ func (m *Model) renderStatuses(w, h int) string {
 			meta += "  " + m.st.today.Render(tStatusNotSent.In(l))
 		}
 		lines = append(lines, meta)
-		lines = append(lines, strings.Split(m.markdown(textMarkdown(u.HTMLText, u.Text), max(10, w-6)), "\n")...)
+		lines = append(lines, strings.Split(budget.markdown(m, textMarkdown(u.HTMLText, u.Text), max(10, w-6), "asagao project status "+m.currentProject()), "\n")...)
 	}
 	m.statusView.offset = clamp(m.statusView.offset, 0, max(0, len(lines)-overlayRows(h)))
 	return m.pane(tStatusesTitle.F(l, m.currentScope().name), lines[m.statusView.offset:], w, h, true)

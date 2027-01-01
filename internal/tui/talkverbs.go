@@ -241,7 +241,11 @@ func (m *Model) talkAnswer(tn *askTurn, w int) []string {
 		}
 		return out
 	}
-	out = strings.Split(strings.TrimRight(m.markdown(agentchat.WithoutBlock(tn.answer), w), "\n "), "\n")
+	var command []string
+	if id := m.askView.chatID; id != "" && tn.notKept == nil {
+		command = []string{"asagao chat show", id}
+	}
+	out = strings.Split(strings.TrimRight(m.markdown(agentchat.WithoutBlock(tn.answer), w, command...), "\n "), "\n")
 	if tn.truncated {
 		out = append(out, m.st.today.Render(tAskTruncated.F(l, agentask.MaxAnswer>>10)))
 	}
