@@ -24,8 +24,12 @@ func TestVisible(t *testing.T) {
 		{"wide space at the ends of a line", "\u3000a\u3000\nb\u00a0", "⟨U+3000⟩a⟨U+3000⟩\nb⟨U+00A0⟩"},
 		{"only a wide space", "\u3000", "⟨U+3000⟩"},
 	} {
-		if got := Visible(tc.in); got != tc.want {
-			t.Errorf("%s: Visible(%+q) = %+q, want %+q", tc.name, tc.in, got, tc.want)
+		if got := VisibleEnds(tc.in); got != tc.want {
+			t.Errorf("%s: VisibleEnds(%+q) = %+q, want %+q", tc.name, tc.in, got, tc.want)
 		}
+	}
+	// what an input holds: the indent of a paragraph is the text's own
+	if in := "\u3000一段落目。\n\u3000二段落目。\u00a0"; Visible(in) != in {
+		t.Errorf("Visible(%+q) = %+q", in, Visible(in))
 	}
 }

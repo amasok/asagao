@@ -1,12 +1,35 @@
 package webui
 
 import (
+	"context"
+	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/readmodel"
 )
+
+// Notes whose paragraphs are indented with wide spaces can be changed in the browser: the
+// input has them as they are, and the screen marks them.
+func TestIndentedNotesCanBeEdited(t *testing.T) {
+	e := newWebEnv(t)
+	e.start()
+	const notes = "\u3000一段落目。\n\u3000二段落目。"
+	e.queue(apvA, func(ctx context.Context) error {
+		return e.st.UpdateTaskLocal(ctx, "t1", map[string]any{"notes": notes}, e.clock.Now())
+	})
+	b := e.browser()
+	sc := e.screen(b, apvA)
+	if len(sc.Edit) != 1 || len(sc.Edit[0].Fields) != 1 || sc.Edit[0].Fields[0].Hidden || sc.Edit[0].Fields[0].Value != notes {
+		t.Fatalf("edit spec = %+v", sc.Edit)
+	}
+	req := previewRequest{Screen: sc.Screen, Changes: []app.WebChange{{Seq: 1, Field: "notes", Value: notes + "追加"}}}
+	if code, _, body := e.editPreview(b, req); code != http.StatusOK {
+		t.Errorf("preview = %d %s", code, body)
+	}
+}
 
 // The change of a field on the web's approval screen says the value sent, as the TUI's.
 func TestScreenFieldShowsTheValueSent(t *testing.T) {

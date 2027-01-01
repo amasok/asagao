@@ -388,7 +388,7 @@ func (s *Server) webScreenOf(ctx context.Context, sc readmodel.ApprovalScreen) (
 	}
 	out.Ops = len(rec.Ops)
 	for _, line := range approval.RationaleLines(rec.Rationale) {
-		out.Rationale = append(out.Rationale, format.Visible(line))
+		out.Rationale = append(out.Rationale, format.VisibleEnds(line))
 	}
 	if rec.EditedBy != "" {
 		out.Edited = tEditedBy.F(l, one(rec.EditedBy), one(rec.EditedAt))
@@ -438,7 +438,7 @@ type painter struct {
 
 // one is a value that must stay on one line (a name, a link, who wrote it): visible, its
 // line breaks as ⏎.
-func one(s string) string { return strings.ReplaceAll(format.Visible(s), "\n", "⏎") }
+func one(s string) string { return strings.ReplaceAll(format.VisibleEnds(s), "\n", "⏎") }
 
 // agent words the agent's values of the fields a person changed (keys of a payload): a
 // rich text as its text, a description's plain twin left out when its rich one is there.
@@ -499,7 +499,7 @@ func (p painter) shownPair(before, after richtext.Source) (b, a string) {
 		listed[i] = m.GID
 	}
 	b, a = richtext.ShownPair(p.refs.Named(), listed, before, after)
-	return format.Visible(b), format.Visible(a)
+	return format.VisibleEnds(b), format.VisibleEnds(a)
 }
 
 // sameNotes reports whether the rich description of op, as it is shown, says all of its
@@ -515,7 +515,7 @@ func (p painter) sameNotes(op outbox.Op) bool {
 func (p painter) links(html string, out *screenEntry) {
 	if !richtext.Kept(html) {
 		out.More = true
-		out.Items = append(out.Items, screenItem{Key: format.SentHTMLLabel(p.lang), Value: format.Visible(html)})
+		out.Items = append(out.Items, screenItem{Key: format.SentHTMLLabel(p.lang), Value: format.VisibleEnds(html)})
 	}
 	links, mentions := app.ApprovalLinks(html)
 	for _, ln := range links {
@@ -536,7 +536,7 @@ func (p painter) value(v any) string {
 		if v == "" {
 			return tNone.In(p.lang)
 		}
-		return format.Visible(v)
+		return format.VisibleEnds(v)
 	case bool:
 		if v {
 			return tYes.In(p.lang)
@@ -547,9 +547,9 @@ func (p painter) value(v any) string {
 	}
 	b, err := json.Marshal(v)
 	if err != nil {
-		return format.Visible(fmt.Sprint(v))
+		return format.VisibleEnds(fmt.Sprint(v))
 	}
-	return format.Visible(string(b))
+	return format.VisibleEnds(string(b))
 }
 
 func (p painter) personValue(v any) string {
@@ -575,7 +575,7 @@ func (p painter) richText(v any) string {
 	if s == "" {
 		return tNone.In(p.lang)
 	}
-	return format.Visible(richtext.ToEditableMarkdown(s))
+	return format.VisibleEnds(richtext.ToEditableMarkdown(s))
 }
 
 // form is how an entry of kind k is shown.
@@ -611,7 +611,7 @@ func (p painter) entry(e readmodel.ApprovalEntry) screenEntry {
 		if op.Kind == outbox.KindGitHubAddComment { // where it goes, all of its text (Issue #327)
 			op = outbox.ShownOp(op)
 			body, _ := op.Payload["body"].(string)
-			vb := format.Visible(body)
+			vb := format.VisibleEnds(body)
 			out.Body, out.Notifies = &vb, true
 			out.Items = p.items(op, []string{"body"})
 			break

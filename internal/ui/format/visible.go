@@ -13,11 +13,17 @@ import (
 // Visible is text that came from an agent or Asana as it can be shown and judged on an
 // approval's screen (the TUI's and asagao web's, Issue #246・#247): the characters that
 // change the direction of text, the invisible ones and the controls are shown as
-// ⟨U+202E⟩ (not dropped, not obeyed), a tab as spaces, invalid UTF-8 as U+FFFD. So are the
-// wide and the no-break space (U+3000, U+00A0) at the ends of a line, where nobody sees
-// them (between words they are in ordinary texts). What is left goes through termsafe all
-// the same.
-func Visible(s string) string {
+// ⟨U+202E⟩ (not dropped, not obeyed), a tab as spaces, invalid UTF-8 as U+FFFD. What is
+// left goes through termsafe all the same. A text it leaves as it is can be changed in an
+// input.
+func Visible(s string) string { return visible(s, false) }
+
+// VisibleEnds is Visible for a text that is only read: the wide and the no-break space
+// (U+3000, U+00A0) at the ends of a line, where nobody sees them, are shown as their code
+// too. (Between words, and as the indent of a paragraph in an input, they are ordinary.)
+func VisibleEnds(s string) string { return visible(s, true) }
+
+func visible(s string, ends bool) string {
 	var b strings.Builder
 	prev := rune(-1)
 	base := rune(-1)          // the last character that is not a variation selector shown as itself
@@ -37,7 +43,7 @@ func Visible(s string) string {
 			keep && r == 0x200d && isEmoji(base) && isEmoji(firstRune(s[i+size:])): // 👨‍👩‍👧: joined emoji
 			b.WriteRune(r)
 		case hiddenRune(r),
-			(r == 0x3000 || r == 0xa0) && (i < from || i >= to):
+			ends && (r == 0x3000 || r == 0xa0) && (i < from || i >= to):
 			fmt.Fprintf(&b, "⟨U+%04X⟩", r)
 		default:
 			b.WriteRune(r)
