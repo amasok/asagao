@@ -152,7 +152,7 @@ const imageAlt = "画像"
 
 func editableBody(htmlNotes, plain string, imagePath func(gid string) string) string {
 	if htmlNotes != "" {
-		return richtext.ToEditableMarkdownWith(htmlNotes, imagePath)
+		return richtext.ToEditableMarkdownWith(richtext.SafeHTML(htmlNotes), imagePath)
 	}
 	md := richtext.FromPlainEditable(rich.ReplaceInlineAssets(plain, func(gid string) string {
 		return "\n\n" + richtext.ImageToken(gid) + "\n\n"

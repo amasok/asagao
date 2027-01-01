@@ -2,7 +2,6 @@ package tui
 
 import (
 	"net/url"
-	"regexp"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -13,6 +12,7 @@ import (
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/imageview"
 	"github.com/amasok/asagao/internal/richtext"
+	"github.com/amasok/asagao/internal/termsafe"
 )
 
 // Descriptions and comments are rendered as Markdown (converted from Asana's rich text).
@@ -34,7 +34,7 @@ type renderCache struct {
 // textMarkdown returns Markdown for a description or comment, preferring the rich text.
 func textMarkdown(htmlText, plain string) string {
 	if htmlText != "" {
-		return richtext.ToMarkdown(htmlText)
+		return richtext.ToMarkdown(richtext.SafeHTML(htmlText))
 	}
 	plain = rich.ReplaceInlineAssets(plain, func(gid string) string {
 		return "\n\n" + richtext.ImageToken(gid) + "\n\n"
@@ -57,6 +57,7 @@ func (m *Model) markdown(md string, width int) string {
 	if s, ok := m.cache.md[key]; ok {
 		return s
 	}
+	md = termsafe.Refs(md)
 	cfg := glamourstyles.DarkStyleConfig
 	if !m.dark {
 		cfg = glamourstyles.LightStyleConfig
@@ -76,7 +77,7 @@ func (m *Model) markdown(md string, width int) string {
 	if bar != "" {
 		out = quoteBars(out, bar)
 	}
-	out = clickableLinksOnly(out)
+	out = onlyDrawn(out)
 	if m.cache.md == nil || len(m.cache.md) > 300 {
 		m.cache.md = map[mdKey]string{}
 	}
@@ -120,27 +121,6 @@ func quoteBars(rendered, quoteMark string) string {
 		out = append(out, bars(line))
 	}
 	return strings.Join(out, "\n")
-}
-
-// osc8Re matches the start (or end, with no URI) of an OSC 8 hyperlink as glamour writes
-// it: ESC ] 8 ; params ; URI, ended by BEL or ST.
-var osc8Re = regexp.MustCompile("\x1b\\]8;[^;\x07\x1b]*;([^\x07\x1b]*)(?:\x07|\x1b\\\\)")
-
-// clickableLinksOnly drops the OSC 8 hyperlinks of rendered Markdown whose URI is not
-// http, https or mailto. glamour makes every link of a description or comment clickable,
-// and a link to file:, vscode:, ssh: and the like would run an application with one
-// cmd+click (#113). The link's text and its URL are still shown, as plain text.
-func clickableLinksOnly(s string) string {
-	if !strings.Contains(s, "\x1b]8;") {
-		return s
-	}
-	return osc8Re.ReplaceAllStringFunc(s, func(seq string) string {
-		uri := osc8Re.FindStringSubmatch(seq)[1]
-		if uri == "" || clickableURI(uri) {
-			return seq // the end of a link, or a link that may stay
-		}
-		return ""
-	})
 }
 
 // clickableURI reports whether a link to uri may be clicked in the terminal.

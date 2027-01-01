@@ -312,7 +312,7 @@ func ParseAgentChatApplied(raw string) ([]readmodel.AgentChatApplied, error) {
 	if strings.TrimSpace(raw) == "" {
 		return list, nil
 	}
-	if err := json.Unmarshal([]byte(raw), &list); err != nil {
+	if err := termsafe.Unmarshal([]byte(raw), &list); err != nil {
 		return nil, fmt.Errorf("store: a turn's applied: %w", err)
 	}
 	return list, nil

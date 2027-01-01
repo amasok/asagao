@@ -26,6 +26,30 @@ func TestPrintApprovalSummary(t *testing.T) {
 	}
 }
 
+// The text names the places an entry goes to, which the JSON leaves out (PlaceNames).
+func TestPrintApprovalPlaceNames(t *testing.T) {
+	a := &app{lang: i18n.En}
+	var b bytes.Buffer
+	a.printApproval(termsafe.Writer(&b), readmodel.ApprovalDetail{Ops: []readmodel.ApprovalOpView{
+		{Seq: 1, Op: "create_task", Items: map[string]any{"project": "12", "workspace": "34", "section": "56"},
+			Names: map[string]string{"34": "WS"}, PlaceNames: map[string]string{"12": "Home", "34": "no"}}}})
+	for _, want := range []string{"project: Home (12)\n", "workspace: WS (34)\n", "section: 56\n"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("lacks %q:\n%s", want, b.String())
+		}
+	}
+}
+
+// askMarkdown and briefMarkdown hand on no control characters a rich text has as references.
+func TestMarkdownControlReferences(t *testing.T) {
+	const html = "<body>a&#27;[8m&#xe0041;b</body>"
+	for name, md := range map[string]string{"ask": askMarkdown(html, ""), "brief": briefMarkdown(html, "")} {
+		if !termsafe.Safe(md) || !strings.Contains(md, "b") {
+			t.Errorf("%s: %q", name, md)
+		}
+	}
+}
+
 // A text is printed as it is sent: where its links go, whom it mentions, and the HTML itself
 // when that says more.
 func TestPrintApprovalBodyAsSent(t *testing.T) {

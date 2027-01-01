@@ -370,12 +370,12 @@ func docOf(op outbox.Op) app.EditDoc {
 			doc[f] = strconv.FormatBool(b)
 		case "notes":
 			doc[f] = str("notes")
-			if h := str("html_notes"); h != "" {
+			if h := richtext.SafeHTML(str("html_notes")); h != "" {
 				doc[f] = richtext.ToEditableMarkdown(h)
 			}
 		case "text":
 			doc[f] = str("text")
-			if h := str("html_text"); h != "" {
+			if h := richtext.SafeHTML(str("html_text")); h != "" {
 				doc[f] = richtext.ToEditableMarkdown(h)
 				if op.Kind == outbox.KindUpdateProjectBrief { // (its tables and embeds kept as blocks)
 					doc[f] = richtext.BriefToEditableMarkdown(h, nil)

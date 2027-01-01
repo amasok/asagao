@@ -206,7 +206,7 @@ func (a *app) printBrief(cmd *cobra.Command, st *Local, gid string) error {
 // briefMarkdown is a brief's body as editable Markdown.
 func briefMarkdown(htmlText, text string) string {
 	if htmlText != "" {
-		return richtext.BriefToEditableMarkdown(htmlText, nil)
+		return richtext.BriefToEditableMarkdown(richtext.SafeHTML(htmlText), nil)
 	}
 	return richtext.FromPlainEditable(text)
 }
