@@ -894,13 +894,13 @@ func printGroupedTasks(w io.Writer, l i18n.Lang, groups []usecase.GroupedTasks, 
 		if i > 0 {
 			fmt.Fprintln(w)
 		}
-		fmt.Fprintf(w, "■ %s (%d)\n", g.Name, g.Count)
+		fmt.Fprintf(w, "■ %s (%d)\n", oneLine(g.Name), g.Count)
 		if g.Groups != nil {
 			if len(g.Groups) == 0 {
 				fmt.Fprintln(w, "  "+tGroupEmpty.In(l))
 			}
 			for _, c := range g.Groups {
-				fmt.Fprintf(w, "  ■ %s (%d)\n", c.Name, c.Count)
+				fmt.Fprintf(w, "  ■ %s (%d)\n", oneLine(c.Name), c.Count)
 				printTableIndented(w, "    ", taskRows(l, c.Tasks))
 			}
 			continue
@@ -979,14 +979,14 @@ func actorLabel(l i18n.Lang, by string) string {
 }
 
 func printTaskDetail(w io.Writer, l i18n.Lang, d *readmodel.TaskDetail) {
-	title := checkbox(d.Completed) + " " + d.Name
+	title := checkbox(d.Completed) + " " + oneLine(d.Name)
 	if d.Place.IsDesk() {
 		title = localMark + " " + title
 	}
 	fmt.Fprintf(w, "%s\n\n", title)
 	row := func(label, v string) {
 		if v != "" {
-			fmt.Fprintf(w, "  %s  %s\n", runewidth.FillRight(label, 12), v)
+			fmt.Fprintf(w, "  %s  %s\n", runewidth.FillRight(oneLine(label), 12), oneLine(v))
 		}
 	}
 	tr := func(label i18n.Text, v string) { row(label.In(l), v) } // a row of ours (row: a field's, named by its data)
@@ -1095,7 +1095,7 @@ func printTaskDetail(w io.Writer, l i18n.Lang, d *readmodel.TaskDetail) {
 	if len(d.Subtasks) > 0 {
 		fmt.Fprintf(w, "\n%s\n", tShowSubtasks.F(l, len(d.Subtasks)))
 		for _, s := range d.Subtasks {
-			fmt.Fprintf(w, "  %s %s  %s\n", checkbox(s.Completed), s.Name, formatDue(l, s))
+			fmt.Fprintf(w, "  %s %s  %s\n", checkbox(s.Completed), oneLine(s.Name), formatDue(l, s))
 		}
 	}
 	var comments []readmodel.StoryView
@@ -1119,7 +1119,7 @@ func printTaskDetail(w io.Writer, l i18n.Lang, d *readmodel.TaskDetail) {
 			if c.Pending {
 				pending = "  " + tShowUnsent.In(l)
 			}
-			fmt.Fprintf(w, "  %s  %s  [%s]%s\n%s\n", who, when, c.GID, pending, indent(indent(c.Text)))
+			fmt.Fprintf(w, "  %s  %s  [%s]%s\n%s\n", oneLine(who), when, c.GID, pending, indent(indent(c.Text)))
 			if r := format.ReactionsLine(c.Reactions); r != "" {
 				fmt.Fprintf(w, "      %s\n", r)
 			}
@@ -1128,7 +1128,7 @@ func printTaskDetail(w io.Writer, l i18n.Lang, d *readmodel.TaskDetail) {
 	if len(d.Attachments) > 0 {
 		fmt.Fprintf(w, "\n%s\n", tShowAttachments.F(l, len(d.Attachments)))
 		for _, at := range d.Attachments {
-			fmt.Fprintf(w, "  %s  [%s]\n", at.Name, at.GID)
+			fmt.Fprintf(w, "  %s  [%s]\n", oneLine(at.Name), at.GID)
 		}
 	}
 	if d.DetailsFetchedAt == "" && !d.Place.IsDesk() {
@@ -1140,7 +1140,8 @@ func printTaskDetail(w io.Writer, l i18n.Lang, d *readmodel.TaskDetail) {
 // which text/tabwriter does not do.
 func printTable(w io.Writer, rows [][]string) { printTableIndented(w, "", rows) }
 
-// printTableIndented is printTable with each line after prefix.
+// printTableIndented is printTable with each line after prefix. A row is one line, whatever
+// its cells have (oneLine).
 func printTableIndented(w io.Writer, prefix string, rows [][]string) {
 	var widths []int
 	for _, r := range rows {
@@ -1148,13 +1149,14 @@ func printTableIndented(w io.Writer, prefix string, rows [][]string) {
 			if i >= len(widths) {
 				widths = append(widths, 0)
 			}
-			widths[i] = max(widths[i], runewidth.StringWidth(c))
+			widths[i] = max(widths[i], runewidth.StringWidth(oneLine(c)))
 		}
 	}
 	for _, r := range rows {
 		var b strings.Builder
 		b.WriteString(prefix)
 		for i, c := range r {
+			c = oneLine(c)
 			if i == len(r)-1 {
 				b.WriteString(c)
 				break

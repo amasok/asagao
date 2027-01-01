@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	usecase "github.com/amasok/asagao/internal/app"
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -120,8 +121,6 @@ func asanaChangeLine(l i18n.Lang, it usecase.AsanaChangeItem, loc *time.Location
 	return activityCells{oneLine(when), fmt.Sprintf("#%d", it.Seq), tAsanaChangesActor.F(l), oneLine(what), oneLine(it.TaskGID)}
 }
 
-// oneLine is s with its line breaks as spaces: a cell of a line never makes another line
-// (termsafe keeps \n).
-func oneLine(s string) string {
-	return strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(s)
-}
+// oneLine is a name (or a line made with names) as the text output has it, its line breaks as
+// spaces and its spacing kept: it never makes another line (termsafe keeps \n).
+func oneLine(s string) string { return oneline.Fold(s) }

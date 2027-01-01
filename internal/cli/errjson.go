@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -141,14 +142,26 @@ func (e *hintError) Hint(l i18n.Lang) string { return e.hint.F(l, e.hintArgs...)
 func (e *hintError) Unwrap() error { return e.err }
 
 // yesError is the error of a command that needs --yes: what it would do (what with args),
-// and the hint how to go ahead, joined in the text as "。" or "; ".
+// and the hint how to go ahead, joined in the text as "。" or "; ". The names among args are
+// put on one line.
 func yesError(what, hint i18n.Text, args ...any) error {
-	return &hintError{err: i18n.Errorf(what, args...), sep: sepYes, hint: hint}
+	return &hintError{err: i18n.Errorf(what, oneLineArgs(args)...), sep: sepYes, hint: hint}
+}
+
+// oneLineArgs is args with each text on one line (oneLine).
+func oneLineArgs(args []any) []any {
+	out := slices.Clone(args)
+	for i, a := range out {
+		if s, ok := a.(string); ok {
+			out[i] = oneLine(s)
+		}
+	}
+	return out
 }
 
 // yesErrorN is yesError whose what is counted (i18n.ErrorfN).
 func yesErrorN(what i18n.Text, n int, hint i18n.Text, args ...any) error {
-	return &hintError{err: i18n.ErrorfN(what, n, args...), sep: sepYes, hint: hint}
+	return &hintError{err: i18n.ErrorfN(what, n, oneLineArgs(args)...), sep: sepYes, hint: hint}
 }
 
 // rootArgs refuses any argument of the root as the groups do (unknownSubcommand): cobra's

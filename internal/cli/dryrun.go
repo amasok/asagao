@@ -325,10 +325,10 @@ func (a *app) printDryRun(cmd *cobra.Command, r dryRunResult) error {
 	}
 	fmt.Fprintln(out, tDryRunHead.In(a.lang))
 	for _, p := range r.Planned {
-		fmt.Fprintln(out, "  - "+p.Description)
+		fmt.Fprintln(out, "  - "+oneLine(p.Description))
 	}
 	for _, c := range r.Cancelled {
-		fmt.Fprintln(out, tDryRunCancel.F(a.lang, c.ID, c.Description))
+		fmt.Fprintln(out, tDryRunCancel.F(a.lang, c.ID, oneLine(c.Description)))
 	}
 	var warn []usecase.WarnWord // the words of [local] send_warn_words in what is sent (Issue #328)
 	switch {

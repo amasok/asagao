@@ -149,9 +149,9 @@ func printFieldPlan(w io.Writer, l i18n.Lang, changes []fieldChangeJSON, confirm
 		if c.Separator == usecase.AppendSeparatorNewline {
 			verb += tSeparatorNewlineShown.In(l)
 		}
-		fmt.Fprintf(w, "  %s (%s) %s\n", c.Field, format.FieldTypeName(l, c.Type), verb)
-		fmt.Fprintln(w, tPlanBefore.F(l, format.FieldValueShown(l, c.Before, 0)))
-		after := format.FieldValueShown(l, c.After, 0)
+		fmt.Fprintf(w, "  %s (%s) %s\n", oneLine(c.Field), format.FieldTypeName(l, c.Type), verb)
+		fmt.Fprintln(w, tPlanBefore.F(l, oneLine(format.FieldValueShown(l, c.Before, 0))))
+		after := oneLine(format.FieldValueShown(l, c.After, 0))
 		switch {
 		case c.Unchanged:
 			after += tPlanUnchanged.In(l)

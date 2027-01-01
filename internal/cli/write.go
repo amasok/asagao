@@ -907,12 +907,12 @@ func (a *app) outboxCmd() *cobra.Command {
 				return nil
 			}
 			for _, op := range ops {
-				fmt.Fprintf(cmd.OutOrStdout(), "#%d  [%s]  %s\n", op.ID, format.OpLabel(a.lang, op), format.DescribeOp(a.lang, op))
+				fmt.Fprintf(cmd.OutOrStdout(), "#%d  [%s]  %s\n", op.ID, format.OpLabel(a.lang, op), oneLine(format.DescribeOp(a.lang, op)))
 				for _, c := range format.ConflictLines(a.lang, op) {
-					fmt.Fprintf(cmd.OutOrStdout(), "      %s\n", c)
+					fmt.Fprintf(cmd.OutOrStdout(), "      %s\n", oneLine(c))
 				}
 				if heading, text := format.OpNote(a.lang, op); text != "" {
-					fmt.Fprintf(cmd.OutOrStdout(), "      %s: %s\n", heading, text)
+					fmt.Fprintf(cmd.OutOrStdout(), "      %s: %s\n", heading, oneLine(text))
 				}
 			}
 			return nil
