@@ -124,7 +124,7 @@ func templateHarness(t *testing.T, online bool) (*harness, *templateFake, *store
 }
 
 func TestTemplatesFromTheMenu(t *testing.T) {
-	h, f, st, _ := templateHarness(t, true)
+	h, f, st, now := templateHarness(t, true)
 	for _, id := range []string{"task_from_template", "project_from_template", "duplicate_project"} {
 		if !h.offers(id) {
 			t.Fatalf("%s is not offered", id)
@@ -152,7 +152,7 @@ func TestTemplatesFromTheMenu(t *testing.T) {
 	}
 	h.typeText(" 2")
 	h.key("enter")
-	if last := f.lastPost(); !strings.Contains(last, "instantiateProject") || !strings.Contains(last, `"name":"新居テンプレ 2"`) || !strings.Contains(last, `"gid":"d1","value":"2026-`) {
+	if last := f.lastPost(); !strings.Contains(last, "instantiateProject") || !strings.Contains(last, `"name":"新居テンプレ 2"`) || !strings.Contains(last, `"gid":"d1","value":"`+now.Format("2006-01-02")+`"`) {
 		t.Fatalf("post %s", last)
 	}
 	if !strings.Contains(h.m.status, "プロジェクトを作りました") {
