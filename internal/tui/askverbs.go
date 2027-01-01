@@ -339,7 +339,7 @@ func (m *Model) askGives() string {
 func (m *Model) countGives(t askTarget) string {
 	l, q := m.lang, m.deps.App.Query()
 	material := func() []string {
-		res, err := q.AskText(m.ctx, l, app.AskInput{Task: t.task, Project: t.project, Scope: t.scope, Question: "?", For: app.AskForCommand})
+		res, err := q.AskText(m.ctx, l, app.AskInput{Task: t.task, Project: t.project, Scope: t.scope, Question: "?", For: app.AskForCommand, Now: m.deps.Now()})
 		if err != nil {
 			return nil
 		}
