@@ -621,6 +621,7 @@ func (p painter) entry(e readmodel.ApprovalEntry) screenEntry {
 			break
 		}
 		out.Items = p.items(op, nil)
+		p.links(str(op.Payload, "html_notes"), &out)
 	}
 	return out
 }

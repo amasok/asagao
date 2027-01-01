@@ -48,7 +48,7 @@ func TestWebDescriptionOnce(t *testing.T) {
 
 func TestWebHTMLNotKeptIsShown(t *testing.T) {
 	for kind, key := range map[outbox.Kind]string{outbox.KindUpdateTask: "html_notes", outbox.KindCreateTask: "html_notes",
-		outbox.KindAddComment: "html_text", outbox.KindUpdateProjectBrief: "html_text"} {
+		outbox.KindAddComment: "html_text", outbox.KindUpdateProjectBrief: "html_text", outbox.KindMoveTask: "html_notes"} {
 		got := readablePainter().entry(readmodel.ApprovalEntry{Op: outbox.Op{Kind: kind, TaskGID: "t1",
 			Payload: map[string]any{key: "<frameset>全部消す</frameset>", "delete": "yes"}}})
 		if s := fmt.Sprintf("%+v %+v", got.Items, got.Fields); !got.More || !strings.Contains(s, "全部消す") || !strings.Contains(s, "yes") {
