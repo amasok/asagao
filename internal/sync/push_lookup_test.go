@@ -137,6 +137,63 @@ func TestLostDuplicateIsNotItsSource(t *testing.T) {
 	}
 }
 
+// A colleague's task of the name asked for, made meanwhile, is not taken for the copy whose
+// answer was lost: the user's own is, if there is one. If there is none, the colleague's may
+// be the copy all the same (whom Asana says made a copy is not known): the user is asked,
+// once Asana had the time to show the user's own, and the copy is not made again.
+func TestLostDuplicateIsNotAColleagues(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		mine, theirs    int
+		want            string // the gid the copy became ("" : none, left to the user)
+		failed, pending int    // at once, before the copy can be told missing
+	}{
+		{"both", 1, 1, "mine0", 0, 0},
+		{"mine and several of theirs", 1, 2, "mine0", 0, 0},
+		{"two of mine", 2, 1, "", 1, 0},
+		{"only theirs", 0, 1, "", 0, 1},
+		{"only theirs, several", 0, 2, "", 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			w := newOutcomeWorld(t)
+			local, err := w.st.DuplicateTaskLocal(ctx, "t1", "コピー", w.base)
+			w.must(err)
+			w.unsure(*opByKind(t, w.st, outbox.KindDuplicateTask))
+			add := func(n int, prefix, by string) {
+				for i := range n {
+					w.ws.tasks[fmt.Sprint(prefix, i)] = &serverTask{Name: "コピー", Project: "p1", Section: "s1", Created: w.ws.serverTime(), By: by}
+				}
+			}
+			add(tc.mine, "mine", "me")
+			add(tc.theirs, "theirs", "someone")
+			_, err = w.s.Push(ctx)
+			w.must(err)
+			if p, _, f := pendingCount(t, w.st); p != tc.pending || f != tc.failed {
+				t.Errorf("at once: %d pending, %d failed; want %d, %d", p, f, tc.pending, tc.failed)
+			}
+			w.at = w.base.Add(settled)
+			_, err = w.s.Push(ctx)
+			w.must(err)
+			if n := w.ws.countCalls("POST /tasks/t1/duplicate"); n != 0 {
+				t.Errorf("copied again %d times", n)
+			}
+			real, err := w.st.RealGID(ctx, local)
+			w.must(err)
+			if tc.want != "" {
+				if real != tc.want {
+					t.Errorf("the copy became %s, want %s", real, tc.want)
+				}
+				assertOutboxEmpty(t, w.st)
+				return
+			}
+			if p, _, f := pendingCount(t, w.st); real != local || p != 0 || f != 1 {
+				t.Errorf("the copy became %s, %d pending, %d failed; want it left to the user", real, p, f)
+			}
+		})
+	}
+}
+
 // Where a duplicate would be cannot be listed (its source is in no project, under no task
 // and nobody's): whether it was made is the user's to say, and it is not made again.
 func TestLostDuplicateNowhereToLook(t *testing.T) {

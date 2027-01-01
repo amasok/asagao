@@ -214,11 +214,12 @@ func sends[P any](f func(s *Pusher, ctx context.Context, op outbox.Op, p P) erro
 	}
 }
 
-// finder is what find functions need besides the entry: since when to look, and who the
-// user is.
+// finder is what find functions need besides the entry: since when to look, who the user
+// is, and whether Asana had the time to show the result.
 type finder struct {
-	since time.Time // results created before are not the entry's
-	me    string    // the user's gid; "" before the first sync: not filtered
+	since   time.Time // results created before are not the entry's
+	me      string    // the user's gid; "" before the first sync: not filtered
+	settled bool      // settleTime passed since the last send: a result not shown is not there
 }
 
 // byMe reports whether something Asana says r created was created by the user (or Asana

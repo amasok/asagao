@@ -117,7 +117,7 @@ func TestUnknownKindIsNotSent(t *testing.T) {
 	if out != sent || !errors.As(err, &u) || !errors.Is(err, outbox.ErrUnknownKind) {
 		t.Fatalf("sendOp = %v, %v", out, err)
 	}
-	out, m, err := s.Pusher().find(context.Background(), op, s.clock())
+	out, m, err := s.Pusher().find(context.Background(), op, s.clock(), true)
 	if out != sent || m != notFound || err != nil {
 		t.Fatalf("find = %v, %v, %v", out, m, err)
 	}

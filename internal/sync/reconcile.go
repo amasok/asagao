@@ -72,8 +72,9 @@ func (s *Pusher) reconcile(ctx context.Context, op outbox.Op) (outcome, match, e
 			return sent, notFound, err
 		}
 	}
-	out, m, err := s.find(ctx, op, sentAt.Add(s.API.ClockOffset()-clockSkew))
-	if err != nil || m != notFound || s.clock().Sub(lastSent) >= settleTime(op.Kind) {
+	settled := s.clock().Sub(lastSent) >= settleTime(op.Kind)
+	out, m, err := s.find(ctx, op, sentAt.Add(s.API.ClockOffset()-clockSkew), settled)
+	if err != nil || m != notFound || settled {
 		return out, m, err
 	}
 	// Not found so soon after sending: wait, unless what was found made it harmless to
@@ -86,7 +87,7 @@ func (s *Pusher) reconcile(ctx context.Context, op outbox.Op) (outcome, match, e
 
 // find looks in Asana for the result of op (see reconcile) with the find function of
 // its kind; an entry without one has nothing to look for.
-func (s *Pusher) find(ctx context.Context, op outbox.Op, since time.Time) (outcome, match, error) {
+func (s *Pusher) find(ctx context.Context, op outbox.Op, since time.Time, settled bool) (outcome, match, error) {
 	h := handlers[op.Kind]
 	if h.find == nil {
 		return sent, notFound, nil
@@ -95,7 +96,7 @@ func (s *Pusher) find(ctx context.Context, op outbox.Op, since time.Time) (outco
 	if err != nil {
 		return sent, notFound, err
 	}
-	return h.find(s, ctx, op, finder{since: since, me: me})
+	return h.find(s, ctx, op, finder{since: since, me: me, settled: settled})
 }
 
 // sameTaskFields is outbox.SameTaskFields on the task as Asana returns it. With

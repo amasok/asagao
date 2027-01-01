@@ -223,12 +223,16 @@ Asana にもうあるタスクだけを変える操作 (更新・カスタムフ
 - **THEN** 自動確認中のまま残し、次の push で確かめ直す (TestPushCreateVerifyOfflineRetriesOnNextPush)
 
 ### Requirement: 照合で同じとみなす条件
-`create_task` は、親・プロジェクト・担当者の順に探す場所を決め、名前・作った人 (分からなければ問わない)・期日・担当・説明が同じで、ほかの操作がまだ使っていないものを同じとみなす (MUST)。`duplicate_task` は、元のタスクのある場所で、同じ名前で元のタスクでないもの。コメントは、自分のコメントで、文字と数字が同じもの (絵文字だけなら完全に同じもの)。`add_tag` は、ワークスペースに同じ名前のタグがあれば、誰が作ったかを問わずそれを使う。
-根拠: reconcile.go:91-264; TestPushSameNameCreatesAreNotMerged, TestPushCreateIgnoresSameNameWithOtherFields, TestPushRichComment5xxButCreated, TestPushEmojiCommentMatchesExactly, TestPushNewTag5xx
+`create_task` は、親・プロジェクト・担当者の順に探す場所を決め、名前・作った人 (分からなければ問わない)・期日・担当・説明が同じで、ほかの操作がまだ使っていないものを同じとみなす (MUST)。`duplicate_task` は、元のタスクのある場所で、同じ名前で元のタスクでなく、作った人が自分 (分からなければ問わない) のもの。コメントは、自分のコメントで、文字と数字が同じもの (絵文字だけなら完全に同じもの)。`add_tag` は、ワークスペースに同じ名前のタグがあれば、誰が作ったかを問わずそれを使う。
+根拠: reconcile.go:91-264; TestPushSameNameCreatesAreNotMerged, TestPushCreateIgnoresSameNameWithOtherFields, TestPushRichComment5xxButCreated, TestPushEmojiCommentMatchesExactly, TestPushNewTag5xx, TestLostDuplicateIsNotAColleagues
 
 #### Scenario: 同じ名前で期日の違うタスク
 - **WHEN** 照合で、同じ名前だが期日の違うタスクが見つかる
 - **THEN** 同じとみなさない
+
+#### Scenario: 複製と同じ名前のタスクを、ほかの人だけが作っている
+- **WHEN** `duplicate_task` の照合で、自分の作ったものがなく、ほかの人が作った同じ名前のタスクがある (複製を Asana がだれの作成とするかは確かめられていない)
+- **THEN** 反映を待つ 5 分のあいだは自動確認中のまま残し、過ぎても同じなら、そのタスクに決めず、送り直さず、`failed` にして利用者に任せる (TestLostDuplicateIsNotAColleagues)
 
 ### Requirement: 利用者による解決
 TUI・CLI・MCP の解決は `app.Outbox.Resolve` を通す (MUST)。`keep_local` と `keep_remote` は `conflict` だけ、`retry` は `failed` だけ、`discard` はどの状態でもできる。`sending` の操作は断る。`retry` は試した回数を 0 に戻し、Asana を確かめずに `pending` にする。捨てた操作はローカルで元に戻し (作成ならローカルのタスクとサブタスクを消す)、取り直す対象のタスクを返す。
