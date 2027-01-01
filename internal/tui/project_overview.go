@@ -89,13 +89,13 @@ func (d projectDoc) asRead() projectDoc {
 // Text is the editor's file of d, its explanation in l.
 func (d projectDoc) Text(l i18n.Lang) string {
 	d = d.asRead()
-	return "---\n" + tProjectHelp.In(l) + "\nowner: " + d.Owner + "\nstart_on: " + d.StartOn + "\ndue_on: " + d.DueOn +
-		"\ncolor: " + d.Color + "\n---\n\n" + d.Body + "\n"
+	return EditorText(l, frontHead(tProjectHelp.In(l)), "owner: "+d.Owner+"\nstart_on: "+d.StartOn+"\ndue_on: "+d.DueOn+
+		"\ncolor: "+d.Color+"\n---\n\n"+d.Body)
 }
 
 func parseProjectDoc(s string) (projectDoc, error) {
 	var d projectDoc
-	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
+	lines := strings.Split(ReadEditorText(frontHead(""), strings.ReplaceAll(s, "\r\n", "\n")), "\n")
 	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
 		return d, i18n.Errorf(tEditNoStart)
 	}

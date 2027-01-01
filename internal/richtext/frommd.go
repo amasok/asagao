@@ -908,8 +908,10 @@ func decodeText(src []byte) string {
 	})
 }
 
-// cachedAttachment matches files downloaded by asagao (".../attachments/<gid>-name").
-var cachedAttachment = regexp.MustCompile(`(?:^|/)attachments/(\d+)-[^/]*$`)
+// cachedAttachment matches files downloaded by asagao ("/.../attachments/<gid>-name"): an
+// absolute path on this computer, as EditableImageDest writes it. A URL of another site
+// ("https://…", "//host/…") with such a path is a link, not the attachment.
+var cachedAttachment = regexp.MustCompile(`^(?:[A-Za-z]:)?/(?:[^/].*/)?attachments/(\d+)-[^/]*$`)
 
 // ImageGID returns the attachment gid an editable image link refers to.
 func ImageGID(dest string) (string, bool) {

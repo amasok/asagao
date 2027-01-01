@@ -173,6 +173,29 @@ func TestAskWatchNobody(t *testing.T) {
 	}
 }
 
+// A logout elsewhere takes the request waited for: its screen closes and says so, and the
+// same watcher can be asked again.
+func TestAskWatchLogoutElsewhere(t *testing.T) {
+	t.Parallel()
+	e := newWatch(t, i18n.Ja, settings.KeymapVerbs, 120, true)
+	e.watches(1, "claude-code", "app", 3*time.Minute)
+	e.key("@", "m")
+	e.ask("enter")
+	if !e.m.askView.waitsForRequest() {
+		t.Fatalf("not waiting:\n%s", e.screen())
+	}
+	e.must(e.st.DeleteAgentTalks(context.Background()))
+	e.after(time.Second, 1)
+	if e.m.showing(overlayAsk) || e.m.status == "" {
+		t.Fatalf("still waits, or not told (%q):\n%s", e.m.status, e.screen())
+	}
+	e.key("@", "m")
+	e.ask("enter")
+	if len(e.requests()) != 1 || !e.m.askView.waitsForRequest() {
+		t.Errorf("not asked again:\n%s", e.screen())
+	}
+}
+
 // Without [agent], @ opens the window only while someone watches.
 func TestAskWatchWithoutAgent(t *testing.T) {
 	t.Parallel()

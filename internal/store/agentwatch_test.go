@@ -663,25 +663,35 @@ func TestAnswerIsOneTransaction(t *testing.T) {
 	}
 }
 
-// A reset takes the requests (they name the old account's tasks) and leaves the watchers;
-// an answer to one of them leaves nothing.
+// A reset and a logout take the requests (they name the old account's tasks) and leave the
+// watchers; an answer to one of them leaves nothing.
 func TestAgentWatchReset(t *testing.T) {
-	e := newWatchEnv(t)
-	e.put(mcpWatcher(1))
-	r := e.ask(1, "")
-	e.take(r)
-	_, err := e.s.Reset(e.ctx, false, e.now)
-	must(t, err)
-	if n := chatCount(t, e.s, "agent_requests"); n != 0 {
-		t.Errorf("%d requests", n)
-	}
-	if _, ok := e.watcher(1); !ok {
-		t.Error("the watcher went")
-	}
-	_, err = e.s.AnswerAgentRequest(e.ctx, r.ID, r.Watcher, "a", e.now)
-	e.refused(err, agentwatch.NotFound)
-	if n := e.turns(); n != 0 {
-		t.Errorf("%d turns", n)
+	for name, empty := range map[string]func(*watchEnv) error{
+		"reset":  func(e *watchEnv) error { _, err := e.s.Reset(e.ctx, false, e.now); return err },
+		"logout": func(e *watchEnv) error { return e.s.DeleteAgentTalks(e.ctx) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newWatchEnv(t)
+			e.put(mcpWatcher(1))
+			r, waiting := e.ask(1, ""), e.ask(1, "")
+			e.take(r)
+			must(t, empty(e))
+			if n := chatCount(t, e.s, "agent_requests"); n != 0 {
+				t.Errorf("%d requests", n)
+			}
+			if _, ok := e.watcher(1); !ok {
+				t.Error("the watcher went")
+			}
+			_, err := e.s.AnswerAgentRequest(e.ctx, r.ID, r.Watcher, "a", e.now)
+			e.refused(err, agentwatch.NotFound)
+			e.refused(e.s.ReturnAgentRequest(e.ctx, r.ID, r.Watcher, "why", e.now), agentwatch.NotFound)
+			_, err = e.s.TakeAgentRequest(e.ctx, waiting.ID, waiting.Watcher, false, e.now)
+			e.refused(err, agentwatch.NotFound)
+			if n := e.turns(); n != 0 {
+				t.Errorf("%d turns", n)
+			}
+			e.take(e.ask(1, "")) // (the watcher is asked again as before)
+		})
 	}
 }
 

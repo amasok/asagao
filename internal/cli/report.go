@@ -123,9 +123,9 @@ func printDiscard(w io.Writer, lang i18n.Lang, d readmodel.Discard) {
 	if t, err := time.Parse(time.RFC3339, d.DiscardedAt); err == nil {
 		when = "  (" + t.Local().Format("2006-01-02 15:04") + ")"
 	}
-	fmt.Fprintln(w, "  - "+format.DiscardLine(lang, d)+when)
+	fmt.Fprintln(w, "  - "+oneLine(format.DiscardLine(lang, d))+when)
 	for _, dt := range format.DiscardDetails(lang, d, richtext.ToEditableMarkdown) {
-		fmt.Fprintf(w, "      %s:\n", dt.Label)
+		fmt.Fprintf(w, "      %s:\n", oneLine(dt.Label))
 		for _, l := range strings.Split(strings.TrimRight(dt.Text, "\n"), "\n") {
 			fmt.Fprintln(w, "        "+l)
 		}

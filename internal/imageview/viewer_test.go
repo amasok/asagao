@@ -94,4 +94,13 @@ func TestDraw(t *testing.T) {
 	if !strings.Contains(out.String(), "\x1b[3;1H") {
 		t.Fatalf("tiny terminal: the image keeps one row and the caption goes below it: %q", out.String())
 	}
+
+	// a name cannot drive the terminal, nor take a second line
+	out.Reset()
+	draw(i18n.Ja, &out, []string{filepath.Join(dir, "a\x1b]52;c;aGk=\x07\nb\u202e.png")}, 0, ProtocolITerm, box, nil)
+	s = out.String()
+	caption := s[strings.LastIndex(s, "\x1b[2K")+len("\x1b[2K"):]
+	if strings.ContainsAny(caption, "\x1b\x07\n\u202e") || !strings.Contains(caption, "b.png") {
+		t.Fatalf("caption = %q", caption)
+	}
 }

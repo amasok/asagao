@@ -662,7 +662,11 @@ func (m *Model) writeInEditor() tea.Cmd {
 		if m.localWrite() {
 			head = tAnchorTemplate.In(m.lang) + "\n\n"
 		}
-		w.text = head + w.text + "\n"
+		if w.text == "" { // (nothing to keep off the edges)
+			w.text = head
+		} else {
+			w.text = EditorText(m.lang, head, w.text)
+		}
 		return func() tea.Msg {
 			var err error
 			w.path, err = writeTemp("asagao-comment-*.md", w.text)

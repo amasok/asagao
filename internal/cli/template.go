@@ -60,7 +60,7 @@ func (a *app) templateTasksCmd() *cobra.Command {
 				fmt.Fprintln(out, tTmplNoTask.In(a.lang))
 			}
 			for _, t := range list {
-				fmt.Fprintf(out, "%s  (%s)\n", t.Name, t.GID)
+				fmt.Fprintf(out, "%s  (%s)\n", oneLine(t.Name), t.GID)
 			}
 			return nil
 		},
@@ -106,12 +106,12 @@ func (a *app) templateProjectsCmd() *cobra.Command {
 				if t.Team != nil && t.Team.Name != "" {
 					line += tTmplTeam.F(a.lang, t.Team.Name)
 				}
-				fmt.Fprintln(out, line)
+				fmt.Fprintln(out, oneLine(line))
 				for _, d := range t.RequestedDates {
-					fmt.Fprintln(out, tTmplDate.F(a.lang, d.Name, d.GID))
+					fmt.Fprintln(out, tTmplDate.F(a.lang, oneLine(d.Name), d.GID))
 				}
 				for _, r := range t.RequestedRoles {
-					fmt.Fprintln(out, tTmplRole.F(a.lang, r.Name, r.GID))
+					fmt.Fprintln(out, tTmplRole.F(a.lang, oneLine(r.Name), r.GID))
 				}
 			}
 			return nil
@@ -298,7 +298,7 @@ func (a *app) reportMade(cmd *cobra.Command, task bool, made *readmodel.Made, er
 	if task {
 		madeText = tTmplMadeTask
 	}
-	fmt.Fprintln(out, madeText.F(a.lang, made.Name, made.GID))
+	fmt.Fprintln(out, madeText.F(a.lang, oneLine(made.Name), made.GID))
 	if made.Pending && task {
 		fmt.Fprintln(out, tTmplSubtasksLater.In(a.lang))
 	} else if made.Pending {

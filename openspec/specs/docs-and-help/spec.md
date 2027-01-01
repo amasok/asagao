@@ -7,7 +7,7 @@ How asagao's help and documents are written and kept true: the CLI help, the fir
 ## Requirements
 
 ### Requirement: CLI のヘルプと最初の同期までの出力は英語
-CLI のすべてのコマンドの `--help` の出力 (`Use` の引数の名前・`Short`・`Long`・`Example`・フラグの説明) は英語で書く (MUST)。`auth login` (PAT と OAuth)・`auth status`・`auth logout`・`sync` が stdout と stderr に出す行 (同期の進み具合と失敗を含む) と、ログインしていないときやトークンが無効なときの案内も英語にする。言語を `LANG` などで切り替えることはしない。
+CLI のすべてのコマンドの `--help` の出力 (`Use` の引数の名前・`Short`・`Long`・`Example`・フラグの説明) は英語で書く (MUST)。`auth login` (PAT と OAuth)・`auth status`・`auth logout`・`sync` が stdout と stderr に出す行 (同期の進み具合と失敗を含む) と、ログインしていないときやトークンが無効なときの案内も英語にする。言語を `LANG` などで切り替えることはしない。例外は `auth logout` の、このコンピューターに残るものと会話を消せなかったことの知らせで、表示の言語 (日本語・英語) で出す。
 根拠: Issue #171
 
 #### Scenario: ヘルプを見る

@@ -501,6 +501,26 @@ func TestWaitGoneWithRequest(t *testing.T) {
 	}
 }
 
+// A logout takes the requests while an agent waits: the wait goes on, and the next request
+// comes as ever.
+func TestWaitAcrossLogout(t *testing.T) {
+	e := newWaitEnv(t)
+	tui, _ := e.asking()
+	e.each = func(n int) {
+		switch n {
+		case 2:
+			e.must(tui.Create(e.ctx, askTask("before")))
+			e.must(e.uc.AgentChats(e.clock).DeleteAll(e.ctx))
+		case 4:
+			e.must(tui.Create(e.ctx, askTask("after")))
+		}
+	}
+	res := e.wait(app.WaitInput{Watcher: testWatcher, Wait: time.Hour})
+	if res.Status != app.WaitActivity || len(res.Requests) != 1 || e.slept != 4 {
+		t.Errorf("after %d: %+v", e.slept, res)
+	}
+}
+
 func TestWaitCancelled(t *testing.T) {
 	e := newWaitEnv(t)
 	ctx, cancel := context.WithCancel(e.ctx)
