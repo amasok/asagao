@@ -407,6 +407,9 @@ func (s *Server) webScreenOf(ctx context.Context, sc readmodel.ApprovalScreen) (
 			if body, ok := after["body"].(string); ok && e.Op.Kind == outbox.KindGitHubAddComment { // without its marker
 				after = map[string]any{"body": outbox.GitHubEditableBody(body, outbox.FieldStr(e.Op, "marker"))}
 			}
+			if s, _, ok := app.ApprovalFieldPair(e.Op, after, p.names); ok && after["value"] != nil { // (its name is in it)
+				after = map[string]any{"value": s}
+			}
 			se.Edited, se.Agent = true, p.agent(after)
 		}
 		out.Entries = append(out.Entries, se)
@@ -590,7 +593,7 @@ func form(k outbox.Kind) string {
 func (p painter) entry(e readmodel.ApprovalEntry) screenEntry {
 	op := e.Op
 	k := string(op.Kind)
-	out := screenEntry{Kind: one(k), What: one(format.DescribeChange(p.lang, op)), Target: one(op.TaskName) + " (" + one(op.TaskGID) + ")",
+	out := screenEntry{Kind: one(k), What: one(format.DescribeChange(p.lang, app.ApprovalShownOp(op, p.names))), Target: one(op.TaskName) + " (" + one(op.TaskGID) + ")",
 		Form: form(op.Kind)}
 	out.Deletes = strings.HasPrefix(k, "delete_") || strings.HasPrefix(k, "remove_")
 	out.Notifies = op.Kind == outbox.KindAddFollower || op.Kind == outbox.KindUpdateStory
@@ -635,17 +638,8 @@ func (p painter) fields(e readmodel.ApprovalEntry) []screenField {
 	op := e.Op
 	if op.Kind == outbox.KindSetCustomField {
 		c, _ := outbox.BestEffortPayload[outbox.SetCustomField](op)
-		before, _ := e.Before["display"].(string)
-		if before == "" {
-			before = p.value(e.Before["value"])
-		} else {
-			before = format.Visible(before)
-		}
-		after := format.Visible(c.Display)
-		if c.Display == "" {
-			after = p.value(c.Value)
-		}
-		return []screenField{{Label: one(c.FieldName), Before: before, After: after}}
+		before, after, _ := app.ApprovalFieldPair(op, e.Before, p.names)
+		return []screenField{{Label: one(c.FieldName), Before: p.value(before), After: p.value(after)}}
 	}
 	keys := make([]string, 0, len(op.Payload))
 	for k := range op.Payload {
@@ -763,6 +757,10 @@ func (p painter) changedSinceQueued(e readmodel.ApprovalEntry) []string {
 			label = c.FieldName
 		}
 		was, now := p.payloadValue(k, e.Op.Base[k]), p.payloadValue(k, before)
+		if s, _, ok := app.ApprovalFieldPair(e.Op, e.Op.Base, p.names); ok && k == "value" {
+			n, _, _ := app.ApprovalFieldPair(e.Op, e.Before, p.names)
+			was, now = p.value(s), p.value(n)
+		}
 		if k == "html_notes" {
 			was, now = p.richText(e.Op.Base[k]), p.richText(before)
 		}

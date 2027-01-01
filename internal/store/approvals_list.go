@@ -78,6 +78,9 @@ func (s *Store) ApprovalListNames(ctx context.Context, g readmodel.ApprovalListG
 	if out.Tasks, err = s.namesOf(ctx, "SELECT gid, name FROM tasks WHERE gid IN (SELECT value FROM json_each(?))", g.Tasks); err != nil {
 		return out, err
 	}
+	if out.People, err = s.namesOf(ctx, "SELECT gid, name FROM users WHERE gid IN (SELECT value FROM json_each(?))", g.People); err != nil {
+		return out, err
+	}
 	if len(g.Fields) == 0 {
 		return out, nil
 	}

@@ -833,7 +833,11 @@ func (m *Model) agentLines(v *approvalView, e readmodel.ApprovalEntry, inner int
 			continue
 		}
 		if !longField(f) {
-			out = append(out, m.st.dim.Render("  "+tApvAgentValue.F(l, one(label), one(m.emptyValue(m.diffValue(agent[k]))))))
+			text := m.diffValue(agent[k])
+			if s, _, ok := app.ApprovalFieldPair(e.Op, agent, v.people); ok && f == "value" {
+				text = s
+			}
+			out = append(out, m.st.dim.Render("  "+tApvAgentValue.F(l, one(label), one(m.emptyValue(text)))))
 			continue
 		}
 		out = append(out, m.st.dim.Render("  "+tApvAgentText.F(l, one(label))))

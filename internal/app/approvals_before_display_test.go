@@ -94,8 +94,8 @@ func TestApprovalBeforeDisplayReadAgain(t *testing.T) {
 	if res, err := e.apv.Approve(e.ctx, []app.Shown{app.ShownOf(sc)}); err != nil || len(res.Approved) != 1 {
 		t.Fatalf("approve = %+v %v", res, err)
 	}
-	if list, show := befores(t, e); list != name || show != name {
-		t.Errorf("before: list %q, show %q, want %q", list, show, name)
+	if list, show := befores(t, e); list != name+" (o3)" || show != name+" (o3)" {
+		t.Errorf("before: list %q, show %q, want %q and its gid", list, show, name)
 	}
 	e.push()
 	if s, r := e.state(); s != approval.StateDone || f.sent() != 1 {

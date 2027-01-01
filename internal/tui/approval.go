@@ -1284,17 +1284,7 @@ func (m *Model) fieldChanges(v *approvalView, e readmodel.ApprovalEntry) []field
 	op := e.Op
 	if op.Kind == outbox.KindSetCustomField {
 		p, _ := outbox.BestEffortPayload[outbox.SetCustomField](op)
-		before, _ := e.Before["display"].(string)
-		if before == "" {
-			before = v.optionNames(op, e.Before["value"])
-		}
-		if before == "" {
-			before = m.diffValue(e.Before["value"])
-		}
-		after := p.Display
-		if after == "" {
-			after = m.diffValue(p.Value)
-		}
+		before, after, _ := app.ApprovalFieldPair(op, e.Before, v.people)
 		return []fieldChange{{label: one(p.FieldName), before: visible(before), after: visible(after)}}
 	}
 	keys := make([]string, 0, len(op.Payload))
@@ -1359,20 +1349,6 @@ func (v *approvalView) shownPair(before, after richtext.Source) (b, a string) {
 	return richtext.ShownPair(v.refs.Named(), listed, before, after)
 }
 
-// optionNames are the names the cache has of the options in value val of op ("" when it does
-// not know them all, or the field is not one of options).
-func (v *approvalView) optionNames(op outbox.Op, val any) string {
-	var names []string
-	for _, g := range app.OptionGIDs(op, val) {
-		n := v.people[g]
-		if n == "" {
-			return ""
-		}
-		names = append(names, n)
-	}
-	return visible(strings.Join(names, ", "))
-}
-
 // dayValue is a date of a field as a difference shows it: "" for none.
 func (m *Model) dayValue(v any) string {
 	s, ok := v.(string)
@@ -1431,6 +1407,10 @@ func (m *Model) changedSinceQueued(v *approvalView, e readmodel.ApprovalEntry) [
 			label = p.FieldName
 		}
 		was, now := m.payloadValue(v, k, e.Op.Base[k]), m.payloadValue(v, k, before)
+		if s, _, ok := app.ApprovalFieldPair(e.Op, e.Op.Base, v.people); ok && k == "value" {
+			n, _, _ := app.ApprovalFieldPair(e.Op, e.Before, v.people)
+			was, now = cmp.Or(visible(s), tApvNone.In(m.lang)), cmp.Or(visible(n), tApvNone.In(m.lang))
+		}
 		if k == "html_notes" {
 			md := func(vals map[string]any) string { // (whom it mentions by gid: no line names them)
 				return cmp.Or(visible(richtext.ToEditableMarkdown(sourceOf(vals, "notes").HTML)), tApvNone.In(m.lang))
@@ -1554,7 +1534,7 @@ func (m *Model) linkLines(v *approvalView, html string, quiet bool, inner int) [
 // payload (an attachment: where it was taken from, its size and SHA-256).
 func (m *Model) genericLines(v *approvalView, op outbox.Op, inner int) []string {
 	l := m.lang
-	out := []string{one(format.DescribeChange(l, op)), m.st.dim.Render(tApvKind.F(l, one(string(op.Kind))))}
+	out := []string{one(format.DescribeChange(l, app.ApprovalShownOp(op, v.people))), m.st.dim.Render(tApvKind.F(l, one(string(op.Kind))))}
 	if op.Kind == outbox.KindGitHubAddComment { // where it goes, who sees it, all of its text (Issue #327)
 		out = append(out, m.st.today.Render(app.GitHubCommentNotify(l, "")))
 		op = outbox.ShownOp(op)

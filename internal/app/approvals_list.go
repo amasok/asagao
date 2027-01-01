@@ -1,11 +1,11 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/domain/outbox"
@@ -50,7 +50,7 @@ func (a *Approvals) listItems(ctx context.Context, items []readmodel.ApprovalIte
 			listGIDs(op, &g)
 		}
 	}
-	for _, l := range []*[]string{&g.Fields, &g.Sections, &g.Tasks} {
+	for _, l := range []*[]string{&g.Fields, &g.Sections, &g.Tasks, &g.People} {
 		slices.Sort(*l)
 		*l = slices.Compact(*l)
 	}
@@ -90,8 +90,22 @@ func listGIDs(op outbox.Op, g *readmodel.ApprovalListGIDs) {
 	switch op.Kind {
 	case outbox.KindCreateTask:
 		p, _ := outbox.BestEffortPayload[outbox.CreateTask](op)
-		for f := range p.CustomFields {
+		for f, v := range p.CustomFields {
 			add(&g.Fields, f)
+			if l, ok := v.([]any); ok { // (people, or options: the payload has no type)
+				for _, x := range l {
+					s, _ := x.(string)
+					add(&g.People, s)
+				}
+			}
+		}
+	case outbox.KindSetCustomField:
+		p, _ := outbox.BestEffortPayload[outbox.SetCustomField](op)
+		gids := append(OptionGIDs(op, p.Value), OptionGIDs(op, approvalBefore(op)["value"])...)
+		if p.Type == readmodel.CFPeople {
+			g.People = append(g.People, gids...)
+		} else if len(gids) > 0 {
+			add(&g.Fields, p.Field) // (its options)
 		}
 	case outbox.KindMoveTask:
 		s, _ := approvalBefore(op)["section"].(string)
@@ -146,18 +160,25 @@ func listFields(op outbox.Op, names readmodel.ApprovalListNames) []readmodel.App
 		return out
 	case outbox.KindSetCustomField:
 		p, _ := outbox.BestEffortPayload[outbox.SetCustomField](op)
-		b := was("value")
-		if s, _ := before["display"].(string); s != "" {
-			b = was("display")
+		known := names.Options
+		if p.Type == readmodel.CFPeople {
+			known = names.People
 		}
-		return []readmodel.ApprovalChangeField{listField(orGID(p.FieldName, p.Field), b, shownValue(p.Display, p.Value), p.Append)}
+		shownBefore, shownAfter, _ := ApprovalFieldPair(op, before, known)
+		b := was("value")
+		if s, _ := before["display"].(string); b != nil || s != "" {
+			s := textOrNil(shownBefore)
+			b = &s
+		}
+		return []readmodel.ApprovalChangeField{listField(orGID(p.FieldName, p.Field), b, textOrNil(shownAfter), p.Append)}
 	case outbox.KindGitHubSetField:
 		p, _ := outbox.BestEffortPayload[outbox.GitHubSetField](op)
 		b := was("value") // an option's id: not given, but for none
 		if b != nil && *b != nil {
 			b = nil
 		}
-		return one(orGID(p.FieldName, p.Field), b, shownValue(p.Display, p.Value))
+		_, shownAfter, _ := ApprovalFieldPair(op, nil, nil)
+		return one(orGID(p.FieldName, p.Field), b, textOrNil(shownAfter))
 	case outbox.KindAddComment:
 		p, _ := outbox.BestEffortPayload[outbox.AddComment](op)
 		return one("text", none(), p.Text)
@@ -246,41 +267,32 @@ func listCreateFields(op outbox.Op, names readmodel.ApprovalListNames) []readmod
 	}
 	custom, _ := fields["custom_fields"].(map[string]any)
 	for _, g := range slices.Sorted(maps.Keys(custom)) {
-		out = append(out, listField(orGID(names.Fields[g], g), new(any), createValue(custom[g], names.Options), nil))
+		out = append(out, listField(orGID(names.Fields[g], g), new(any), createValue(custom[g], names), nil))
 	}
 	return out
 }
 
 // createValue is custom field value v of a create (in Asana's form) as a list gives it: an
-// option by its name, several joined, a date as it is written.
-func createValue(v any, options map[string]string) any {
-	switch x := v.(type) {
-	case string:
-		return orGID(options[x], x)
-	case []any:
-		var parts []string
-		for _, e := range x {
-			s, ok := e.(string)
-			if !ok {
-				return v
-			}
-			parts = append(parts, orGID(options[s], s))
-		}
-		return strings.Join(parts, ", ")
-	case map[string]any:
-		if d, ok := x["date"].(string); ok && len(x) == 1 {
-			return d
-		}
+// option or a person by its name and its gid, as every screen of an approval
+// (fieldValueText), several joined, a date as it is written, a number as it is.
+func createValue(v any, names readmodel.ApprovalListNames) any {
+	if _, ok := v.(float64); ok {
+		return v
 	}
-	return v
+	return fieldValueText(v, func(g string) string {
+		if n := cmp.Or(names.Options[g], names.People[g]); n != "" {
+			return n + " (" + g + ")"
+		}
+		return g
+	})
 }
 
-// shownValue is a field's value as it is shown (display), else as it is; nil for none.
-func shownValue(display string, v any) any {
-	if v != nil && display != "" {
-		return display
+// textOrNil is a field's value as it is shown; nil for none.
+func textOrNil(s string) any {
+	if s == "" {
+		return nil
 	}
-	return v
+	return s
 }
 
 // named is before v, a gid, by its name when there is one.
