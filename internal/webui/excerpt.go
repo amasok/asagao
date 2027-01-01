@@ -144,6 +144,8 @@ func headsOf(l i18n.Lang, sc webScreen) []string {
 				parts = append(parts, e.Title)
 			}
 			parts = append(parts, *e.Body)
+		case e.sent != "":
+			parts = append(parts, e.sent)
 		case len(e.Fields) > 0:
 			for _, f := range e.Fields {
 				parts = append(parts, f.Label+": "+f.After)

@@ -334,6 +334,9 @@ type screenEntry struct {
 	// page folds a long one).
 	Edited bool         `json:"edited,omitempty"`
 	Agent  []screenItem `json:"agent,omitempty"`
+	// sent is a GitHub field and the value it is sent, for headsOf (its Items are the whole
+	// payload, in which the value may be past what headsOf shows).
+	sent string
 }
 
 type screenField struct {
@@ -626,6 +629,9 @@ func (p painter) entry(e readmodel.ApprovalEntry) screenEntry {
 				out.Items = append(out.Items, screenItem{Key: one(it.Name), Value: one(it.Value)})
 			}
 			break
+		}
+		if _, now, ok := app.ApprovalFieldPair(op, nil, p.names); ok {
+			out.sent = one(str(op.Payload, "field_name")) + ": " + p.value(now)
 		}
 		out.Items = p.items(op, nil)
 		p.links(str(op.Payload, "html_notes"), &out)

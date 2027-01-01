@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -410,7 +411,7 @@ func (s *Server) postEditPreview(w http.ResponseWriter, r *http.Request, sess *s
 		v.previews = slices.Clone(v.previews[len(v.previews)-maxPreviews:])
 	}
 	s.mu.Unlock()
-	writeJSON(w, http.StatusOK, previewResponse{Preview: p.id, Lines: s.previewLines(res), Note: tPreviewFPNote.In(s.lang)})
+	writeJSON(w, http.StatusOK, previewResponse{Preview: p.id, Lines: s.previewLines(r.Context(), res), Note: tPreviewFPNote.In(s.lang)})
 }
 
 // hiddenChanged is the first change (its field and entry) of a field whose value holds what
@@ -436,8 +437,15 @@ func hiddenChanged(ops []outbox.Op, changes []app.WebChange) (string, int) {
 
 // previewLines word what a preview changes: each field before and after (a long one where
 // it differs, excerpts), the entries added, those taken out and why the others go with them.
-func (s *Server) previewLines(res readmodel.EditBatchResult) []string {
+// The value of a field is the one sent, as the approval's screen has it.
+func (s *Server) previewLines(ctx context.Context, res readmodel.EditBatchResult) []string {
 	l := s.lang
+	var all readmodel.ApprovalScreen // (for the names of both)
+	for _, op := range slices.Concat(res.Before, res.After) {
+		all.Entries = append(all.Entries, readmodel.ApprovalEntry{Op: op})
+	}
+	names := s.opt.Approvals.Names(ctx, all)
+	describe := func(op outbox.Op) string { return one(format.DescribeChange(l, app.ApprovalShownOp(op, names))) }
 	before := map[int]outbox.Op{}
 	for _, op := range res.Before {
 		before[op.ApprovalSeq] = op
@@ -445,6 +453,16 @@ func (s *Server) previewLines(res readmodel.EditBatchResult) []string {
 	after := map[int]bool{}
 	var out []string
 	value := func(op outbox.Op, doc map[string]string, f string) string {
+		if _, now, ok := app.ApprovalFieldPair(op, nil, names); ok && f == "value" {
+			return one(now)
+		}
+		if g, ok := strings.CutPrefix(f, approval.CustomFieldPrefix); ok { // (of a create)
+			fields, _ := op.Payload["custom_fields"].(map[string]any)
+			items := app.ApprovalCreateItems(l, op, names) // (the fields last, in the order of their gids)
+			if i, ok := slices.BinarySearch(slices.Sorted(maps.Keys(fields)), g); ok && len(items) >= len(fields) {
+				return one(items[len(items)-len(fields)+i].Value)
+			}
+		}
 		v := doc[f]
 		if n := nameOf(op, f); n != "" && v != "" {
 			v = n + " (" + v + ")"
@@ -455,7 +473,7 @@ func (s *Server) previewLines(res readmodel.EditBatchResult) []string {
 		after[op.ApprovalSeq] = true
 		was, ok := before[op.ApprovalSeq]
 		if !ok {
-			out = append(out, tPreviewAdded.F(l, op.ApprovalSeq, one(format.DescribeChange(l, op))))
+			out = append(out, tPreviewAdded.F(l, op.ApprovalSeq, describe(op)))
 			continue
 		}
 		bdoc, adoc := entryDoc(was), entryDoc(op)
@@ -486,7 +504,7 @@ func (s *Server) previewLines(res readmodel.EditBatchResult) []string {
 	}
 	for _, op := range res.Before {
 		if !after[op.ApprovalSeq] {
-			out = append(out, tPreviewOut.F(l, op.ApprovalSeq, one(format.DescribeChange(l, op))))
+			out = append(out, tPreviewOut.F(l, op.ApprovalSeq, describe(op)))
 		}
 	}
 	if len(res.Range.Grouped) > 0 {
