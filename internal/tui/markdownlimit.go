@@ -164,11 +164,11 @@ func (t *tableLimit) Transform(p *ast.Paragraph, r text.Reader, pc parser.Contex
 
 // cutBlocks takes out of doc what is past the first limit blocks (0: no limit), and returns
 // how many blocks stay and how many lines of the text went.
-func cutBlocks(doc ast.Node, limit int) (blocks, rest int) {
+func cutBlocks(doc ast.Node, source []byte, limit int) (blocks, rest int) {
 	left := limit
 	// (glamour lays out what is in a quote or a list again for each one around it)
-	var walk func(n ast.Node, depth int)
-	walk = func(n ast.Node, depth int) {
+	var walk func(n ast.Node, depth int, inItem bool)
+	walk = func(n ast.Node, depth int, inItem bool) {
 		if k := n.Kind(); k == ast.KindBlockquote || k == ast.KindList {
 			depth++
 		}
@@ -197,8 +197,19 @@ func cutBlocks(doc ast.Node, limit int) (blocks, rest int) {
 				left -= have * times
 			case extast.KindTableHeader, extast.KindTableRow: // (a row is drawn whole)
 			default:
-				if had := ch.HasChildren(); had {
-					walk(ch, depth)
+				if c := ch.FirstChild(); c != nil && c.Type() == ast.TypeInline {
+					// (elsewhere the lines of a paragraph are joined, and take no time)
+					if k := n.Kind(); inItem || k == ast.KindListItem || k == extast.KindDefinitionDescription {
+						have := lineEnds(ch, source)
+						if keep := max(1, left/times); limit > 0 && have > keep {
+							rest += have + 1 - keep
+							cutInline(ch, source, keep)
+							have = keep
+						}
+						left -= have * times
+					}
+				} else if c != nil {
+					walk(ch, depth, inItem || n.Kind() == ast.KindListItem)
 					if !ch.HasChildren() { // (no marker of an item whose text went)
 						n.RemoveChild(n, ch)
 					}
@@ -207,12 +218,47 @@ func cutBlocks(doc ast.Node, limit int) (blocks, rest int) {
 			ch = next
 		}
 	}
-	walk(doc, 0)
+	walk(doc, 0, false)
 	blocks = limit - left
 	if limit > 0 { // (the last one may have gone over it)
 		blocks = min(blocks, limit)
 	}
 	return blocks, rest
+}
+
+// endsLine reports whether a line of the text ends in or after t.
+func endsLine(t *ast.Text, source []byte) bool {
+	return t.SoftLineBreak() || t.HardLineBreak() || bytes.IndexByte(t.Segment.Value(source), '\n') >= 0
+}
+
+// lineEnds is how many of its lines end in the inline nodes of n.
+func lineEnds(n ast.Node, source []byte) (ends int) {
+	_ = ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) {
+		if t, ok := c.(*ast.Text); ok && entering && endsLine(t, source) {
+			ends++
+		}
+		return ast.WalkContinue, nil
+	})
+	return ends
+}
+
+// cutInline takes out of the inline nodes of n what is after its first lines.
+func cutInline(n ast.Node, source []byte, lines int) {
+	var walk func(n ast.Node)
+	walk = func(n ast.Node) {
+		for ch := n.FirstChild(); ch != nil; {
+			next := ch.NextSibling()
+			if lines <= 0 {
+				n.RemoveChild(n, ch)
+			} else if t, ok := ch.(*ast.Text); ok && endsLine(t, source) {
+				lines--
+			} else {
+				walk(ch)
+			}
+			ch = next
+		}
+	}
+	walk(n)
 }
 
 // firstSegments are the first n of lines.

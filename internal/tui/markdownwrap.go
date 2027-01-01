@@ -67,7 +67,7 @@ func renderMarkdown(md string, style glamouransi.StyleConfig, width, limit int) 
 	source := []byte(boundMarkers(md))
 	doc := gm.Parser().Parse(text.NewReader(source))
 	source = flattenNesting(doc, source, maxNesting(md, doc, width))
-	blocks, rest = cutBlocks(doc, limit)
+	blocks, rest = cutBlocks(doc, source, limit)
 	amp, back := unusedIn(md, ampMarks), "&"
 	if amp == "" { // (a text with every one of them: its & are not shown)
 		amp, back = "\ufffd", "\ufffd"

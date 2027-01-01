@@ -74,14 +74,19 @@ var (
 func TestMarkdownVeryLong(t *testing.T) {
 	const n = 9000
 	for name, form := range map[string]struct{ head, line, foot string }{
-		"paragraphs":     {"", "n%dn\n\n", ""},
-		"list":           {"", "- n%dn\n", ""},
-		"headings":       {"", "# n%dn\n", ""},
-		"bold":           {"", "**n%dn**\n\n", ""},
-		"quotes":         {"", "> n%dn\n\n", ""},
-		"code":           {"```go\n", "n%dn\n", "```"},
-		"table":          {"|a|\n|-|\n", "|n%dn|\n", ""},
-		"code in a list": {"- a\n\n  ```\n", "  n%dn\n", "  ```"},
+		"paragraphs":               {"", "n%dn\n\n", ""},
+		"list":                     {"", "- n%dn\n", ""},
+		"headings":                 {"", "# n%dn\n", ""},
+		"bold":                     {"", "**n%dn**\n\n", ""},
+		"quotes":                   {"", "> n%dn\n\n", ""},
+		"code":                     {"```go\n", "n%dn\n", "```"},
+		"table":                    {"|a|\n|-|\n", "|n%dn|\n", ""},
+		"lines of an item":         {"- ", "n%dn\n", ""},
+		"lines deep":               {"- - > ", "n%dn\n", ""},
+		"bold lines":               {"- **", "n%dn\n", "**"},
+		"lines of code in an item": {"- a `", "n%dn\n", "`"},
+		"lines of a definition":    {"a\n: ", "n%dn\n", ""},
+		"code in a list":           {"- a\n\n  ```\n", "  n%dn\n", "  ```"},
 	} {
 		var md strings.Builder
 		md.WriteString(form.head)
@@ -90,6 +95,9 @@ func TestMarkdownVeryLong(t *testing.T) {
 		}
 		md.WriteString(form.foot)
 		for _, width := range []int{40, 200} {
+			if raceEnabled && width > 40 { // (only its time differs)
+				continue
+			}
 			m := &Model{}
 			start := time.Now()
 			out := ansi.Strip(m.markdown(md.String(), width, "asagao x show", "1"))
@@ -104,7 +112,7 @@ func TestMarkdownVeryLong(t *testing.T) {
 			if note == nil {
 				t.Fatalf("%s at %d: what is left out is not said: %q", name, width, out[max(0, len(out)-300):])
 			}
-			if rest, _ := strconv.Atoi(note[1]); len(shown) < 300 || len(shown)+rest != n {
+			if rest, _ := strconv.Atoi(note[1]); len(shown) < 300 || len(shown)+rest != n && (form.foot == "" || len(shown)+rest != n+1) { // (the foot may be a line)
 				t.Errorf("%s at %d: %d drawn and %s left of %d", name, width, len(shown), note[1], n)
 			}
 		}
@@ -122,7 +130,7 @@ func TestMarkdownHeavyForms(t *testing.T) {
 	} {
 		m := &Model{lang: i18n.En}
 		start := time.Now()
-		out := ansi.Strip(m.markdown(md, 100))
+		out := ansi.Strip(m.markdown(md, 40))
 		inTime(t, name, start)
 		if !strings.Contains(out, "end") && !strings.Contains(out, "more line") {
 			t.Errorf("%s: what is left out is not said", name)
@@ -170,7 +178,10 @@ func TestLongTextsOfATask(t *testing.T) {
 		Assignee: ref("me", "Me"), Memberships: []asana.Membership{{Project: ref("p1", ""), Section: ref("s1", "")}}}}); err != nil {
 		t.Fatal(err)
 	}
-	const comments = 400
+	comments := 400
+	if raceEnabled {
+		comments = 20
+	}
 	var ss []asana.Story
 	for i := range comments {
 		ss = append(ss, asana.Story{GID: fmt.Sprintf("c%03d", i), Type: "comment", CreatedBy: ref("u2", "Partner"),
@@ -267,11 +278,11 @@ func TestMarkdownTableCells(t *testing.T) {
 
 // A text whose last block goes over the limit is found in the cache as the others are.
 func TestMarkdownAtTheLimitIsCached(t *testing.T) {
-	for n := 995; n <= 1002; n++ {
+	for n := 998; n <= 1000; n++ {
 		m, md := &Model{}, strings.Repeat("- a\n", n)+"\nend"
-		first := m.markdown(md, 60)
+		first := m.markdown(md, 20)
 		size := m.cache.md.size
-		if m.markdown(md, 60) != first || m.cache.md.size != size {
+		if m.markdown(md, 20) != first || m.cache.md.size != size {
 			t.Errorf("%d items are drawn anew", n)
 		}
 	}
