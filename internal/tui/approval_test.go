@@ -312,7 +312,7 @@ func TestApprovalScreenTaskNameNotSpoofed(t *testing.T) {
 		return st.UpdateTaskLocal(ctx, "t1", map[string]any{"name": "安全なタスク"}, testNow)
 	})
 	agentCall(t, st, tuiApvID, func(ctx context.Context) error {
-		_, err := st.AddRichCommentLocal(ctx, "t1", "見て\u200b", "<body>見て​"+`<a href="https://x.example/">リンク`+"\n"+`欄 前 後</a></body>`,
+		_, err := st.AddRichCommentLocal(ctx, "t1", "見て\u200f", "<body>見て\u200f"+`<a href="https://x.example/">リンク`+"\n"+`欄 前 後</a></body>`,
 			store.UserRef{GID: "me", Name: "Me"}, testNow)
 		return err
 	})
@@ -321,7 +321,7 @@ func TestApprovalScreenTaskNameNotSpoofed(t *testing.T) {
 	h.m.apv.cursor = h.m.approvalIndex(tuiApvID)
 	h.key("enter")
 	s := h.screen()
-	for _, want := range []string{"タスク  ソファを買う (t1)", "安全なタスク", "⟨U+200B⟩", "リンク⏎欄 前 後 → https://x.example/"} {
+	for _, want := range []string{"タスク  ソファを買う (t1)", "安全なタスク", "⟨U+200F⟩", "リンク⏎欄 前 後 → https://x.example/"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("lacks %q:\n%s", want, s)
 		}
