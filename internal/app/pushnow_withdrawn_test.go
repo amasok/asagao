@@ -31,7 +31,7 @@ func TestPushNowDropWithdrawnIsNotDeleted(t *testing.T) {
 	// nor did a move under a task Asana did not take
 	old := p.res.Discarded
 	p.res.Discarded = []readmodel.Discard{{TaskGID: "t1", Kind: outbox.KindSetParent,
-		Reason: "its new parent was not taken", Payload: map[string]any{"parent": "local:1"}}}
+		Reason: readmodel.DiscardReasonParentNotMade(i18n.En, "親"), Payload: map[string]any{"parent": "local:1"}}}
 	rep = newPushNow(&pushStore{}).Run(context.Background(), connectTo(p), PushTarget{TaskGIDs: []string{"t1"}})
 	if rep.Dropped || !rep.Withdrawn || rep.Sent {
 		t.Fatalf("withdrawn move: %+v", rep)

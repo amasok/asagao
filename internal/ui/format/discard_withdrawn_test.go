@@ -29,7 +29,8 @@ func TestDiscardWithdrawnHeadingAndReason(t *testing.T) {
 		{Kind: outbox.KindUpdateProject, Reason: "r", Payload: map[string]any{"start_on": "2026-12-01"}},
 		{Kind: outbox.KindUpdateTask, Reason: "r", Payload: map[string]any{"resource_subtype": "custom", "custom_type": "1", "custom_type_status_option": "2"}},
 		// a move under a task Asana did not take
-		{Kind: outbox.KindSetParent, Reason: "r", Payload: map[string]any{"parent": "local:1"}},
+		{Kind: outbox.KindSetParent, Reason: readmodel.DiscardReasonParentNotMade(i18n.Ja, "P"), Payload: map[string]any{"parent": "local:1"}},
+		{Kind: outbox.KindSetParent, Reason: readmodel.DiscardReasonParentNotMade(i18n.En, "P"), Payload: map[string]any{"parent": "local:1"}},
 	} {
 		if !w.Withdrawn() || DiscardGroup(w) != 3 {
 			t.Errorf("%+v not told as withdrawn", w)
@@ -63,6 +64,8 @@ func TestDiscardWithdrawnExcludes(t *testing.T) {
 		{Kind: outbox.KindUpdateTask, Reason: "deleted", Payload: map[string]any{"name": "x"}},
 		{Kind: outbox.KindUpdateTask, Reason: "x", Payload: map[string]any{"start_on": "2026-12-01", "name": "x"}},
 		{Kind: outbox.KindUpdateTask, Reason: "x", Payload: map[string]any{"start_on": "2026-12-01", "resource_subtype": "milestone"}},
+		// a move under a task that is gone from Asana
+		{Kind: outbox.KindSetParent, Reason: "the parent was not found in Asana", Payload: map[string]any{"parent": "1"}},
 		{Kind: outbox.KindCreateTask, Reason: "x", Payload: map[string]any{"start_on": "2026-12-01"}},
 	} {
 		if d.Withdrawn() || DiscardGroup(d) == 3 {

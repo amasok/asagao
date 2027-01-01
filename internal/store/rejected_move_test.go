@@ -48,7 +48,7 @@ func TestRejectedSendTellsTheMovesUnderIt(t *testing.T) {
 	must(t, err)
 	for _, gid := range []string{"t2", "t1a"} {
 		moved := func(d Discard) bool {
-			return d.Kind == OpSetParent && d.TaskGID == gid && d.Withdrawn() && d.Reason == tMoveWithdrawn.F(i18n.Default(), "手元の親")
+			return d.Kind == OpSetParent && d.TaskGID == gid && d.Withdrawn() && d.Reason == readmodel.DiscardReasonParentNotMade(i18n.Default(), "手元の親")
 		}
 		if !slices.ContainsFunc(ds, moved) || !slices.ContainsFunc(recorded, moved) {
 			t.Errorf("dropped %+v, recorded %+v; want the move of %s", ds, recorded, gid)

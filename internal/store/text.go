@@ -80,7 +80,6 @@ var (
 	tSubtaskUnderOwn  = i18n.New("タスクを自分のサブタスクの下には移せません", "a task cannot be moved under its own subtask")
 	tAnchorNotSibling = i18n.New("位置の目印 %s は、新しい親のほかのサブタスクを指定してください", "the position anchor %s must be another subtask of the new parent")
 	tDeleteWithdrawn  = i18n.New("外へ移したサブタスク「%s」がこのタスクの下に戻り、一緒に消えるため、削除を送りません。サブタスクごと消すなら、もう一度削除 (承認待ちなら承認) してください", "the subtask \"%s\", moved out of it, is under this task again and would be deleted with it, so the delete is not sent; delete it again (approve it again, for an approval) to delete the subtask too")
-	tMoveWithdrawn    = i18n.New("移した先の「%s」を Asana が受け付けなかったため、元の場所に戻しました", "Asana did not take \"%s\", which it was moved under, so it went back to where it was")
 	tTaskDeleting     = i18n.New("タスク %s は削除を送る予定です (取り消すには outbox の削除を取り消してください)", "task %s is to be deleted (to undo, cancel the delete in the outbox)")
 	tAnchorNoSection  = i18n.New("位置の目印 %s は、このプロジェクトのセクションに入っていません", "the position anchor %s is not in a section of this project")
 

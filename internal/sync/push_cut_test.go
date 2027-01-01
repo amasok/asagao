@@ -122,6 +122,39 @@ func TestBatchAlwaysCutLeavesTheOthers(t *testing.T) {
 	}
 }
 
+// What is queued later for the task whose change is left does not overtake it in a batch.
+func TestBatchDoesNotOvertakeTheOneLeft(t *testing.T) {
+	ctx := context.Background()
+	w := cutWorld(t)
+	w.rename(ctx, "t1", "T1")
+	ops, err := w.st.PendingOps(ctx)
+	w.must(err)
+	if ok, err := w.st.BeginSend(ctx, ops[0].ID, w.base); err != nil || !ok {
+		t.Fatalf("BeginSend = %v %v", ok, err)
+	}
+	_, err = w.st.AddCommentLocal(ctx, "t2", "hi", store.UserRef{GID: "me"}, w.base) // (ends the batch)
+	w.must(err)
+	w.rename(ctx, "t4", "T4")
+	w.rename(ctx, "t2", "T2")
+	// edited while its first change is being sent: an entry of its own
+	w.must(w.st.UpdateTaskLocal(ctx, "t1", map[string]any{"due_on": "2026-12-01"}, w.base))
+	w.rename(ctx, "t3", "T3")
+	w.must(w.st.ReleaseOp(ctx, ops[0].ID))
+	named := func(request, body string) bool { return ofT1(request, body) && strings.Contains(body, "T1") }
+	w.cut(named)
+	if _, err := w.s.Push(ctx); !isNetworkError(err) {
+		t.Fatalf("first push: %v", err)
+	}
+	if got := strings.Count(w.left(), "update_task t1"); got != 2 {
+		t.Fatalf("%d changes of t1 wait, want 2: %s", got, w.left())
+	}
+	_, err = w.s.Push(ctx)
+	w.must(err)
+	if got, want := w.left(), "update_task t1 pending, update_task t1 pending"; got != want {
+		t.Errorf("left: %s\nwant: %s", got, want)
+	}
+}
+
 // A create that may have arrived and cannot be looked for waits with what is in it, is not
 // sent twice, and does not keep the rest.
 func TestLookAlwaysCutLeavesTheOthers(t *testing.T) {

@@ -62,6 +62,9 @@ var (
 	// The reason of a change dropped because what it changes was deleted in Asana (stored:
 	// both languages are read back, Discard.DeletedInAsana).
 	tDeletedInAsana = i18n.New("Asana で削除されています (%s)", "deleted in Asana (%s)")
+	// tParentNotMade is stored too: its words before the %s must not change either.
+	tParentNotMade = i18n.New("移した先のタスクを Asana に作れなかったため、元の場所に戻しました (移した先: %s)",
+		"the task it was moved under could not be made in Asana, so it went back to where it was (moved under: %s)")
 
 	tAttachments  = i18n.New("添付ファイルを取得できませんでした: %w", "could not fetch the attachments: %w")
 	tTemplatePlan = i18n.New("このワークスペースのプランでは、%sを API で使えません (Asana が 402 を返しました)",

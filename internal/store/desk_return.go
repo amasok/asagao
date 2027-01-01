@@ -696,7 +696,7 @@ func (s *Store) DiscardRejectedSend(ctx context.Context, id int64, cause string,
 				if err != nil {
 					return err
 				}
-				m, err := s.recordDiscard(ctx, tx, move, tMoveWithdrawn.F(i18n.Default(), to), now)
+				m, err := s.recordDiscard(ctx, tx, move, readmodel.DiscardReasonParentNotMade(i18n.Default(), to), now)
 				out = append(out, m)
 				return err
 			}); err != nil {
