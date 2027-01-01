@@ -318,7 +318,7 @@ command = ["my-explain", "open", "{gid}"]
 
 | Variable | What it does |
 |------|------|
-| `ASANA_TOKEN` | A Personal Access Token. When set, it is used before the saved token (for CI and headless use; for everyday use, saving it with `auth login --pat` is easier) |
+| `ASANA_TOKEN` | A Personal Access Token. When set, it is used before the saved token (for CI and headless use; for everyday use, saving it with `auth login --pat` is easier). The editor asagao opens (`$EDITOR` and so on) gets it too, with the other environment variables |
 | `ASANA_CLIENT_ID` | Overrides `auth.client_id` |
 | `ASANA_CLIENT_SECRET` | Used at login instead of asking for the Client secret (for example, together with `op run`) |
 | `ASAGAO_ACTOR` | Decides who wrote [local-only tasks](local.md) from the CLI. `agent` (or `ai`) means AI (`cli:agent`); `cli` (or `human`, `user`) means a person (but inside Claude Code or Gemini CLI it stays AI). When left out, it is AI inside Claude Code (`CLAUDECODE`) or Gemini CLI (`GEMINI_CLI`), and a person otherwise ([The writer](agents.md#the-writer-asagao_actor)) |
