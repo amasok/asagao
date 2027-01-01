@@ -44,6 +44,29 @@ func TestTwinTellsWhatDiffers(t *testing.T) {
 	}
 }
 
+// An empty code span, which Markdown cannot say, is left out (it stopped the conversion),
+// and the text is not said to be all of the HTML.
+func TestEmptyCodeSpan(t *testing.T) {
+	t.Parallel()
+	for _, s := range []string{"<body>a<code></code>b</body>", `<body>a<code><img src="x"/></code>b</body>`} {
+		if got := ToEditableMarkdown(s); got != "ab" {
+			t.Errorf("%s: %q", s, got)
+		}
+		if Kept(s) {
+			t.Errorf("%s is said to be kept", s)
+		}
+	}
+}
+
+// Quotes in one another make Markdown far longer than the HTML: the HTML is shown then.
+func TestShownPairBoundsTheMarkdown(t *testing.T) {
+	t.Parallel()
+	s := "<body>" + strings.Repeat("<blockquote>", 300) + strings.Repeat("a\n", 20000) + strings.Repeat("</blockquote>", 300) + "</body>"
+	if _, got := ShownPair(nil, nil, Source{}, Source{HTML: s}); got != s {
+		t.Errorf("%d characters, want the HTML's %d", len(got), len(s))
+	}
+}
+
 func TestShownPairNamesMentions(t *testing.T) {
 	t.Parallel()
 	people := map[string]string{"1": "田中", "2": "佐藤 花子", "3": "鈴木", "4": "鈴木", "5": "山", "6": "山田"}
@@ -58,6 +81,7 @@ func TestShownPairNamesMentions(t *testing.T) {
 		"not in the cache":       {after: html("[@田中](asana:user:9) さん"), listed: all, want: "[@9](asana:user:9) さん"},
 		"two of the name":        {after: html("[@x](asana:user:3) さん"), listed: all, want: "[@3](asana:user:3) さん"},
 		"another's name's start": {after: html("[@x](asana:user:5)田"), listed: all, want: "[@5](asana:user:5)田"},
+		"the text goes on":       {after: html("[@x](asana:user:1)太郎 と [@y](asana:user:2)、"), listed: all, want: "@田中 (1)太郎 と @佐藤 花子、"},
 		"said without mention":   {after: html("@田中 [@x](asana:user:1)"), listed: all, want: "@田中 [@1](asana:user:1)"},
 		"said before":            {before: Source{Plain: "@田中 さん"}, after: html("[@x](asana:user:1) さん"), listed: all, want: "[@1](asana:user:1) さん"},
 		"not listed":             {after: html("[@x](asana:user:1)"), want: "[@1](asana:user:1)"},

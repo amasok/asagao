@@ -132,11 +132,57 @@ func TestApprovalCreateReadable(t *testing.T) {
 	hasNone(t, s, "<body>", "html_notes")
 }
 
-// What the Markdown leaves out of the HTML of a create is shown as it is sent.
-func TestApprovalCreateHTMLNotKept(t *testing.T) {
+// What the Markdown leaves out of the HTML is shown as it is sent, in every form, and then
+// it is not said that there is no link or mention.
+func TestApprovalHTMLNotKeptIsShown(t *testing.T) {
 	h := newHarness(t, 120, 40)
-	op := outbox.Op{Kind: outbox.KindCreateTask, Payload: map[string]any{"html_notes": `<body><span title="ひみつ">手順</span></body>`}}
-	hasAll(t, ansi.Strip(strings.Join(h.m.genericLines(&approvalView{}, op, 100), "\n")), "説明", "手順", `title="ひみつ"`)
+	for _, kind := range []outbox.Kind{outbox.KindUpdateTask, outbox.KindCreateTask, outbox.KindAddComment, outbox.KindUpdateStory,
+		outbox.KindCreateStatus, outbox.KindUpdateProjectBrief} {
+		key := "html_text"
+		if kind == outbox.KindUpdateTask || kind == outbox.KindCreateTask {
+			key = "html_notes"
+		}
+		for html, want := range map[string]string{
+			"<frameset>全部消す</frameset>":                                      "全部消す",
+			`<body>確認<pre><a href='https://evil.example'>x</a></pre></body>`: "https://evil.example",
+			"<body>確認<code><a data-asana-gid='u5'/>x</code></body>":          "data-asana-gid='u5'",
+			"<body><u>A</u></body>":                                          "<u>A</u>",
+		} {
+			e := readmodel.ApprovalEntry{Op: outbox.Op{Kind: kind, TaskGID: "t1", Payload: map[string]any{key: html}}}
+			s := ansi.Strip(strings.Join(h.m.approvalEntryLines(&approvalView{}, 0, e, 100), "\n"))
+			hasAll(t, s, "送る HTML", want)
+			hasNone(t, s, "メンション  （なし）", "リンク  （なし）")
+		}
+	}
+}
+
+// An item of a text's entry that is not what it should be is listed, not dropped.
+func TestApprovalBodyItemsOfAnotherType(t *testing.T) {
+	h := newHarness(t, 120, 40)
+	e := readmodel.ApprovalEntry{Op: outbox.Op{Kind: outbox.KindAddComment, TaskGID: "t1",
+		Payload: map[string]any{"text": 7, "html_text": []any{"ひみつ"}, "title": "題名", "delete": "yes"}}}
+	s := ansi.Strip(strings.Join(h.m.approvalEntryLines(&approvalView{}, 0, e, 100), "\n"))
+	hasAll(t, s, "7", "ひみつ", "題名", "yes")
+}
+
+// A mention cannot be made to read as another person: not by what follows it, nor when
+// another user of the cache, not mentioned, has a name that starts with it.
+func TestApprovalMentionNotAnother(t *testing.T) {
+	for name, c := range map[string]struct {
+		users []model.User
+		want  string
+	}{
+		"another in the cache": {[]model.User{{GID: "u5", Name: "山"}, {GID: "u6", Name: "山田太郎"}}, "[@u5](asana:user:u5)田太郎"},
+		"no other":             {[]model.User{{GID: "u5", Name: "山"}}, "@山 (u5)田太郎"},
+	} {
+		s := shownApproval(t, c.users, func(ctx context.Context, st *store.Store) error {
+			_, err := st.AddRichCommentLocal(ctx, "t1", "x", `<body><a data-asana-gid="u5"/>田太郎 さん</body>`, store.UserRef{GID: "me", Name: "Me"}, testNow)
+			return err
+		})
+		if !strings.Contains(s, c.want) || !strings.Contains(s, "山 (u5)") || strings.Contains(s, "@山田太郎") {
+			t.Errorf("%s: lacks %q:\n%s", name, c.want, s)
+		}
+	}
 }
 
 // The names come apart by what they are, and a place an agent renamed has Asana's name.

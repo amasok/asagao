@@ -117,7 +117,7 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 		return d, err
 	}
 	d.ScopeName = names[rec.Scope]
-	_, placeNames, err := a.Store.ApprovalRefNames(ctx, nil, places)
+	refs, err := a.Store.ApprovalRefNames(ctx, nil, places)
 	if err != nil {
 		return d, err
 	}
@@ -133,7 +133,7 @@ func (a *Approvals) Show(ctx context.Context, id string) (readmodel.ApprovalDeta
 			}
 		}
 		_, named := approvalOpView(op, src.TaskNames, results)
-		put(approvalPlaces(op), placeNames) // (the projects and sections; a person's name wins)
+		put(approvalPlaces(op), refs.Places) // (the projects and sections; a person's name wins)
 		put(named, names)
 	}
 	if rec.ApprovedBy != "" {

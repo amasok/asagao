@@ -219,6 +219,13 @@ func oneDescription(op readmodel.ApprovalOpView) readmodel.ApprovalOpView {
 	return op
 }
 
+// bodyText is the text b as Markdown, of the rich text when it has one (what is sent): where
+// its links go and the gids of whom it mentions are in it.
+func bodyText(b readmodel.ApprovalBody) string {
+	_, s := richtext.ShownPair(nil, nil, richtext.Source{}, richtext.Source{HTML: b.HTMLText, Plain: b.Text})
+	return s
+}
+
 // twinNotes are the rich and the plain description, and whether they say the same.
 func twinNotes(names map[string]string, rich, plain any) (html, text string, ok bool) {
 	html, okHTML := rich.(string)
@@ -290,13 +297,16 @@ func (a *app) printApproval(w io.Writer, d readmodel.ApprovalDetail) {
 			fmt.Fprintf(w, "   (AI) %s: %s\n", apvOne(k), apvValue(op.AgentAfter[k]))
 		}
 		if op.BodyBefore != nil {
-			fmt.Fprintln(w, "   before: "+apvOne(op.BodyBefore.Text))
+			fmt.Fprintln(w, "   before: "+apvOne(bodyText(*op.BodyBefore)))
 		}
 		if op.Body != nil {
 			if op.Body.Title != "" {
 				fmt.Fprintln(w, "   title: "+apvOne(op.Body.Title))
 			}
-			fmt.Fprintln(w, "   text: "+apvOne(op.Body.Text))
+			fmt.Fprintln(w, "   text: "+apvOne(bodyText(*op.Body)))
+			if !richtext.Kept(op.Body.HTMLText) { // (the line above does not say all of it)
+				fmt.Fprintln(w, "   html_text: "+apvOne(op.Body.HTMLText))
+			}
 		}
 		for _, k := range sortedKeys(op.Items) {
 			fmt.Fprintf(w, "   %s: %s\n", apvOne(k), named(op.Items[k]))

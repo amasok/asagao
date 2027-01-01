@@ -29,7 +29,7 @@ type ApprovalDecisionStore interface {
 	ApprovalWaitsFor(ctx context.Context, id string) error
 	GetApproval(ctx context.Context, id string) (readmodel.ApprovalSource, error)
 	ApprovalNames(ctx context.Context, gids []string) (map[string]string, error)
-	ApprovalRefNames(ctx context.Context, people, places []string) (users, named map[string]string, err error)
+	ApprovalRefNames(ctx context.Context, people, places []string) (readmodel.ApprovalRefNames, error)
 	SealStaleApprovals(ctx context.Context, now time.Time) error
 	TryLockPush() (unlock func(), err error)
 	TryLockGitHub() (unlock func(), err error)

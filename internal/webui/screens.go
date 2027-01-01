@@ -322,7 +322,10 @@ type screenEntry struct {
 	Links    []screenLink  `json:"links,omitempty"`
 	Mentions []string      `json:"mentions,omitempty"`
 	Items    []screenItem  `json:"items,omitempty"`
-	Attached string        `json:"attached,omitempty"`
+	// More: the text does not say all of the HTML sent, which is among Items (the page does
+	// not say that there are no links or mentions).
+	More     bool   `json:"more,omitempty"`
+	Attached string `json:"attached,omitempty"`
 	// Edited: a person changed it; Agent are the agent's values of what was changed (the
 	// page folds a long one).
 	Edited bool         `json:"edited,omitempty"`
@@ -488,7 +491,7 @@ func (p painter) shownPair(before, after richtext.Source) (b, a string) {
 	for i, m := range mentions {
 		listed[i] = m.GID
 	}
-	b, a = richtext.ShownPair(p.refs.People, listed, before, after)
+	b, a = richtext.ShownPair(p.refs.Named(), listed, before, after)
 	return format.Visible(b), format.Visible(a)
 }
 
@@ -500,8 +503,13 @@ func (p painter) sameNotes(op outbox.Op) bool {
 	return okHTML && okPlain && richtext.TaskNotes.Twin(p.refs.People, html, plain)
 }
 
-// links puts in out the links of the rich text html and whom it mentions.
+// links puts in out the links of the rich text html and whom it mentions, and html as it is
+// when its Markdown, shown as the text, does not say all of it.
 func (p painter) links(html string, out *screenEntry) {
+	if !richtext.Kept(html) {
+		out.More = true
+		out.Items = append(out.Items, screenItem{Key: format.SentHTMLLabel(p.lang), Value: format.Visible(html)})
+	}
 	links, mentions := app.ApprovalLinks(html)
 	for _, ln := range links {
 		out.Links = append(out.Links, screenLink{Text: one(ln.Text), Href: one(ln.Href), Unsafe: ln.UnsafeScheme})
@@ -689,7 +697,7 @@ func (p painter) body(e readmodel.ApprovalEntry, out *screenEntry) {
 		out.Before = &before
 	}
 	p.links(str(op.Payload, "html_text"), out)
-	out.Items = p.items(op, []string{"text", "html_text", "title", "delete"})
+	out.Items = append(out.Items, p.items(op, app.ApprovalBodyKeys(op))...)
 }
 
 // items are the items of an entry's payload, but skip and asagao's own that is never sent
@@ -707,13 +715,12 @@ func (p painter) items(op outbox.Op, skip []string) []screenItem {
 	out := []screenItem{}
 	for _, k := range keys {
 		label, v := p.label(k), p.payloadValue(k, op.Payload[k])
-		if html := str(op.Payload, k); k == "html_notes" && html != "" {
-			_, v = p.shownPair(richtext.Source{}, richtext.Source{HTML: html})
+		if k == "html_notes" {
+			if html := str(op.Payload, k); html != "" {
+				_, v = p.shownPair(richtext.Source{}, richtext.Source{HTML: html})
+			}
 			if plain && !same {
 				label = format.RichNotesLabel(p.lang)
-			}
-			if !richtext.TaskNotes.Kept(html) { // (the Markdown leaves something out: what is sent, as it is)
-				out = append(out, screenItem{Key: k, Value: p.value(html)})
 			}
 		}
 		out = append(out, screenItem{Key: one(label), Value: v})

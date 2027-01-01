@@ -1,9 +1,11 @@
 package richtext
 
 import (
-	"math"
+	"maps"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // What a screen that is read to decide something (an approval's) shows of a rich text: its
@@ -44,13 +46,16 @@ func (t Target) Twin(people map[string]string, htmlText, plain string) bool {
 }
 
 // Kept reports whether the Markdown htmlText is shown as says all of it: written again for
-// the target, it makes htmlText to the letter.
-func (t Target) Kept(htmlText string) bool {
+// one of the targets, it makes htmlText to the letter.
+func Kept(htmlText string) bool {
+	if htmlText == "" {
+		return true
+	}
 	if len(htmlText) > maxTwin {
 		return false
 	}
 	md, ok := ToEditableMarkdownMax(htmlText, 2*maxTwin)
-	return ok && t.FromMarkdown(md) == htmlText
+	return ok && slices.ContainsFunc([]Target{TaskNotes, Comment, StatusUpdate}, func(t Target) bool { return t.FromMarkdown(md) == htmlText })
 }
 
 // Source is a text as Asana or an entry has it: rich, or only plain (HTML "").
@@ -61,8 +66,37 @@ func (s Source) markdown(as func(gid string) string) string {
 	if s.HTML == "" {
 		return s.Plain
 	}
-	md, _ := convertNaming(s.HTML, true, nil, math.MaxInt, as)
+	md, ok := convertNaming(s.HTML, true, nil, 2*maxTwin, as)
+	if !ok { // (Markdown far longer than it: the HTML as it is)
+		return s.HTML
+	}
 	return md
+}
+
+// named is s as Markdown, whom it mentions by their names of names: with the gid too
+// where the text goes on at once, so that it is not read as the rest of a longer name.
+func (s Source) named(names map[string]string) string {
+	if strings.Contains(s.HTML, "\x00") {
+		return s.markdown(nil)
+	}
+	md := s.markdown(func(g string) string {
+		if names[g] == "" {
+			return ""
+		}
+		return "\x00" + g + "\x00"
+	})
+	if s.HTML == "" {
+		return md
+	}
+	parts := strings.Split(md, "\x00") // (text, gid, text, gid, …, text)
+	for i := 1; i+1 < len(parts); i += 2 {
+		g := parts[i]
+		parts[i] = names[g]
+		if r, _ := utf8.DecodeRuneInString(parts[i+1]); parts[i+1] != "" && !unicode.IsSpace(r) && !unicode.IsPunct(r) {
+			parts[i] += " (" + g + ")"
+		}
+	}
+	return strings.Join(parts, "")
 }
 
 // ShownPair is a text before and after a change as Markdown to be read, not to be written
@@ -73,14 +107,9 @@ func (s Source) markdown(as func(gid string) string) string {
 // names with their gid beside the text, are shown by name.
 func ShownPair(people map[string]string, listed []string, before, after Source) (b, a string) {
 	names := mentionNames(people, before, after)
-	b = before.markdown(func(g string) string { return names[g] })
-	a = after.markdown(func(g string) string {
-		if !slices.Contains(listed, g) {
-			return ""
-		}
-		return names[g]
-	})
-	return b, a
+	b = before.named(names)
+	maps.DeleteFunc(names, func(g, _ string) bool { return !slices.Contains(listed, g) })
+	return b, after.named(names)
 }
 
 // mentionNames are the names of people that mean one person in texts, as "@name", by gid.

@@ -46,6 +46,17 @@ func TestWebDescriptionOnce(t *testing.T) {
 	}
 }
 
+func TestWebHTMLNotKeptIsShown(t *testing.T) {
+	for kind, key := range map[outbox.Kind]string{outbox.KindUpdateTask: "html_notes", outbox.KindCreateTask: "html_notes",
+		outbox.KindAddComment: "html_text", outbox.KindUpdateProjectBrief: "html_text"} {
+		got := readablePainter().entry(readmodel.ApprovalEntry{Op: outbox.Op{Kind: kind, TaskGID: "t1",
+			Payload: map[string]any{key: "<frameset>全部消す</frameset>", "delete": "yes"}}})
+		if s := fmt.Sprintf("%+v %+v", got.Items, got.Fields); !got.More || !strings.Contains(s, "全部消す") || !strings.Contains(s, "yes") {
+			t.Errorf("%s: more %v, %s", kind, got.More, s)
+		}
+	}
+}
+
 func TestWebCommentReadable(t *testing.T) {
 	got := readablePainter().entry(readmodel.ApprovalEntry{Op: outbox.Op{Kind: outbox.KindAddComment, TaskGID: "t1", Payload: map[string]any{
 		"story_gid": "local:abc", "text": "x", "html_text": `<body><a data-asana-gid="u2"/> 見て</body>`}}})

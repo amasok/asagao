@@ -193,6 +193,26 @@ type ApprovalBody struct {
 	HTMLText string `json:"html_text,omitempty"`
 }
 
+// ApprovalRefNames are the cached names of what an approval's entries name by gid, apart by
+// what they are: a person is never named as a project that happens to have the gid.
+type ApprovalRefNames struct {
+	People map[string]string // the cache's users only
+	Places map[string]string // the projects, sections and tasks (the names Asana has)
+	// Alike are those of People whose name another cached user has, or starts with.
+	Alike map[string]bool
+}
+
+// Named are the people whose name alone means them.
+func (r ApprovalRefNames) Named() map[string]string {
+	out := map[string]string{}
+	for g, n := range r.People {
+		if !r.Alike[g] {
+			out[g] = n
+		}
+	}
+	return out
+}
+
 // ApprovalRecorded is what was recorded when the approval was approved. SignatureChecked
 // is always false: the store can be written, so the read path does not check signatures
 // and what it gives is no proof of an approval.

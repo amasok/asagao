@@ -10,6 +10,25 @@ import (
 	"github.com/amasok/asagao/internal/termsafe"
 )
 
+// A text is printed as it is sent: where its links go, whom it mentions, and the HTML itself
+// when that says more.
+func TestPrintApprovalBodyAsSent(t *testing.T) {
+	a := &app{lang: i18n.En}
+	for html, want := range map[string]string{
+		`<body><a href="https://evil.example">tax</a> <a data-asana-gid="1"/></body>`: "text: [tax](https://evil.example) [@1](asana:user:1)\n",
+		`<body>delete all</body>`:                     "text: delete all\n",
+		`<body>x<code><a data-asana-gid='5'/></code>`: "html_text: <body>x<code><a data-asana-gid='5'/></code>\n",
+		"": "text: harmless\n",
+	} {
+		var b bytes.Buffer
+		a.printApproval(termsafe.Writer(&b), readmodel.ApprovalDetail{Ops: []readmodel.ApprovalOpView{
+			{Seq: 1, Op: "add_comment", Body: &readmodel.ApprovalBody{Text: "harmless", HTMLText: html}}}})
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("%q lacks %q:\n%s", html, want, b.String())
+		}
+	}
+}
+
 // `approval show` prints a description once only when its rich and plain forms say the same.
 func TestPrintApprovalDescriptionOnce(t *testing.T) {
 	a := &app{lang: i18n.En}

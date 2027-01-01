@@ -11,11 +11,25 @@ import (
 	"github.com/amasok/asagao/internal/readmodel"
 )
 
-// ApprovalRefs are the cached names of what the entries of an approval name by gid, apart
-// by what they are: a person is never named as a project that happens to have the gid.
-type ApprovalRefs struct {
-	People map[string]string // whom the texts mention (the cache's users only)
-	Places map[string]string // the projects, sections and tasks (the names Asana has)
+// ApprovalRefs are the cached names of whom the texts of an approval mention and of the
+// projects, sections and tasks its entries name.
+type ApprovalRefs = readmodel.ApprovalRefNames
+
+// ApprovalBodyKeys are the items of the payload of op, an entry that is a text (a comment,
+// a status update, a brief), that its screen shows as the text, its title or its deletion:
+// any other, or one that is not what it should be, is listed among the items.
+func ApprovalBodyKeys(op outbox.Op) []string {
+	titled := op.Kind == outbox.KindCreateStatus || op.Kind == outbox.KindUpdateProjectBrief
+	var out []string
+	for _, k := range []string{"text", "html_text", "title"} {
+		if _, ok := op.Payload[k].(string); ok && (k != "title" || titled) {
+			out = append(out, k)
+		}
+	}
+	if d, _ := op.Payload["delete"].(bool); d && op.Kind == outbox.KindUpdateProjectBrief {
+		out = append(out, "delete")
+	}
+	return out
 }
 
 // approvalPlaceKeys are the items of a payload that name a project, a section or a task.
@@ -54,9 +68,8 @@ func (a *Approvals) Refs(ctx context.Context, sc readmodel.ApprovalScreen) Appro
 		}
 		places = append(places, approvalPlaces(e.Op)...)
 	}
-	var out ApprovalRefs
-	var err error
-	if out.People, out.Places, err = a.Store.ApprovalRefNames(ctx, people, places); err != nil {
+	out, err := a.Store.ApprovalRefNames(ctx, people, places)
+	if err != nil {
 		return ApprovalRefs{}
 	}
 	for _, e := range sc.Entries { // (the tasks it makes itself: the cache's names leave them out)

@@ -771,6 +771,9 @@ func (c *converter) token(s string, open, mark bool) {
 
 // codeSpan writes s as an inline code span (see codeSpan), recording its fences.
 func (c *converter) codeSpan(s string) {
+	if s == "" { // (Markdown has no empty one)
+		return
+	}
 	span := codeSpan(s)
 	fence := span[:strings.IndexFunc(span, func(r rune) bool { return r != '`' })]
 	c.token(fence, true, false)

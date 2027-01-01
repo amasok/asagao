@@ -26,6 +26,10 @@ func PayloadLabel(l i18n.Lang, k string) string {
 // something else: the rich one is what is sent.
 func RichNotesLabel(l i18n.Lang) string { return tPayloadRichNotes.In(l) }
 
+// SentHTMLLabel is the label of the HTML of a text shown as it is sent, under the text: the
+// text does not say all of it.
+func SentHTMLLabel(l i18n.Lang) string { return tPayloadSentHTML.In(l) }
+
 // payloadOrder is the order the items of a payload are listed in; those not here follow.
 var payloadOrder = []string{"name", "title", "parent", "project", "section", "due_on", "due_at", "start_on", "assignee", "completed", "notes", "html_notes"}
 
@@ -42,6 +46,11 @@ func ComparePayloadKeys(a, b string) int {
 
 var (
 	tPayloadRichNotes  = i18n.New("説明 (書式付き。送るのはこちら)", "Description (rich text; this one is sent)")
+	tPayloadSentHTML   = i18n.New("⚠ 送る HTML (上の文に出ないものを含みます)", "⚠ The HTML sent (it has more than the text above shows)")
+	tPayloadSection2   = i18n.New("セクションの名前", "section name")
+	tPayloadParent2    = i18n.New("親タスクの名前", "parent task name")
+	tPayloadProject2   = i18n.New("プロジェクトの名前", "project name")
+	tPayloadDep2       = i18n.New("前提のタスクの名前", "prerequisite name")
 	tPayloadRichText   = i18n.New("本文 (書式付き)", "body (rich text)")
 	tPayloadTitle      = i18n.New("題", "title")
 	tPayloadBody       = i18n.New("本文", "body")
@@ -67,6 +76,7 @@ var (
 		"insert_before": tPayloadBefore, "insert_after": tPayloadAfter,
 		"duration_minutes": tPayloadMinutes, "entered_on": tPayloadEnteredOn,
 		"project": tPayloadProject, "section": tPayloadSection, "parent": tPayloadParent, "dependency": tPayloadDependency,
+		"section_name": tPayloadSection2, "parent_name": tPayloadParent2, "project_name": tPayloadProject2, "dependency_name": tPayloadDep2,
 		"workspace": tPayloadWorkspace, "story": tPayloadStory, "story_gid": tPayloadStory,
 	}
 )

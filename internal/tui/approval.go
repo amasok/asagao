@@ -1235,7 +1235,7 @@ func (m *Model) approvalEntryLines(v *approvalView, i int, e readmodel.ApprovalE
 	case formFields:
 		out = append(out, m.viewChangeLines(v, m.changesOf(v, i, e), inner)...)
 		html, _ := op.Payload["html_notes"].(string)
-		out = append(out, m.linkLines(v, html, true)...)
+		out = append(out, m.linkLines(v, html, true, inner)...)
 	case formBody:
 		out = append(out, m.bodyLines(v, i, e, inner)...)
 	default:
@@ -1337,7 +1337,7 @@ func (v *approvalView) shownPair(before, after richtext.Source) (b, a string) {
 	for i, mt := range mentions {
 		listed[i] = mt.GID
 	}
-	return richtext.ShownPair(v.refs.People, listed, before, after)
+	return richtext.ShownPair(v.refs.Named(), listed, before, after)
 }
 
 // optionNames are the names the cache has of the options in value val of op ("" when it does
@@ -1468,8 +1468,8 @@ func (m *Model) bodyLines(v *approvalView, i int, e readmodel.ApprovalEntry, inn
 	} else {
 		out = append(out, box(func(s ...string) string { return strings.Join(s, "") }, visible(body), inner)...)
 	}
-	out = append(out, m.itemLines(v, op, []string{"text", "html_text", "title", "delete"})...)
-	return append(out, m.linkLines(v, str("html_text"), false)...)
+	out = append(out, m.itemLines(v, op, app.ApprovalBodyKeys(op))...)
+	return append(out, m.linkLines(v, str("html_text"), false, inner)...)
 }
 
 // itemLines are the items of op's payload but those of skip (shown another way), and
@@ -1490,10 +1490,16 @@ func (m *Model) itemLines(v *approvalView, op outbox.Op, skip []string) []string
 
 // linkLines are the links of the rich text html (each one's text and where it goes, ⚠
 // elsewhere than http, https and mailto) and whom it mentions, by name and gid. quiet:
-// nothing is said of none.
-func (m *Model) linkLines(v *approvalView, html string, quiet bool) []string {
+// nothing is said of none. Before them, html as it is when its Markdown, shown above, does
+// not say all of it (then that there is no link is not said either).
+func (m *Model) linkLines(v *approvalView, html string, quiet bool, inner int) []string {
 	l := m.lang
 	var out []string
+	if !richtext.Kept(html) {
+		quiet = true
+		out = append(out, m.st.errorText.Render(format.SentHTMLLabel(l)))
+		out = append(out, box(func(s ...string) string { return strings.Join(s, "") }, visible(html), inner)...)
+	}
 	links, mentions := app.ApprovalLinks(html)
 	if len(links) == 0 && !quiet {
 		out = append(out, m.st.dim.Render(tApvLinks.In(l))+"  "+tApvNone.In(l))
@@ -1587,11 +1593,8 @@ func (m *Model) genericLines(v *approvalView, op outbox.Op, inner int) []string 
 	if isRich {
 		_, md := v.shownPair(richtext.Source{}, richtext.Source{HTML: html})
 		text(label, md)
-		if !richtext.TaskNotes.Kept(html) { // (the Markdown leaves something out: what is sent, as it is)
-			text("html_notes", html)
-		}
 	}
-	return append(out, m.linkLines(v, html, true)...)
+	return append(out, m.linkLines(v, html, true, inner)...)
 }
 
 // box is text (already visible) in full in a box inner wide, its lines wrapped; style

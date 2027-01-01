@@ -294,10 +294,10 @@
       if (e.body !== undefined) sec.appendChild(el("pre", e.body, "box"));
       if (e.form === "body" || (e.links || []).length || (e.mentions || []).length) {
         const ul = el("ul");
-        if (!(e.links || []).length) ul.appendChild(el("li", W.links + ": " + W.none));
+        if (!(e.links || []).length && !e.more) ul.appendChild(el("li", W.links + ": " + W.none));
         for (const l of e.links || []) ul.appendChild(el("li", (l.unsafe ? W.unsafe + " " : "") + l.text + " → " + l.href, l.unsafe ? "ng" : ""));
         sec.appendChild(ul);
-        sec.appendChild(el("p", W.mentions + ": " + ((e.mentions || []).join(", ") || W.none)));
+        if ((e.mentions || []).length || !e.more) sec.appendChild(el("p", W.mentions + ": " + ((e.mentions || []).join(", ") || W.none)));
       }
       if (e.attached) sec.appendChild(el("p", e.attached));
       if ((e.items || []).length) {

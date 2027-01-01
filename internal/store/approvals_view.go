@@ -290,39 +290,46 @@ func (s *Store) ApprovalNames(ctx context.Context, gids []string) (map[string]st
 // ApprovalRefNames returns the cached names of the users people (no workspace nor custom
 // field that has such a gid) and, apart, those Asana has of the projects, sections and
 // tasks places (asanaNamesOf: not one a change awaiting approval gives). What is not cached
-// is left out; the names are cleaned with termsafe.
-func (s *Store) ApprovalRefNames(ctx context.Context, people, places []string) (users, named map[string]string, err error) {
-	users, named = map[string]string{}, map[string]string{}
+// is left out; the names are cleaned with termsafe. Alike are those of people whose name
+// another cached user has, or has one that starts with it.
+func (s *Store) ApprovalRefNames(ctx context.Context, people, places []string) (readmodel.ApprovalRefNames, error) {
+	out := readmodel.ApprovalRefNames{People: map[string]string{}, Places: map[string]string{}, Alike: map[string]bool{}}
 	js, err := json.Marshal(append([]string{}, people...))
 	if err != nil {
-		return nil, nil, err
+		return out, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT gid, name FROM users WHERE name <> '' AND gid IN (SELECT value FROM json_each(?))`, string(js))
+	rows, err := s.db.QueryContext(ctx, `SELECT u.gid, u.name,
+			EXISTS(SELECT 1 FROM users o WHERE o.gid <> u.gid AND substr(trim(o.name), 1, length(trim(u.name))) = trim(u.name))
+		FROM users u WHERE trim(u.name) <> '' AND u.gid IN (SELECT value FROM json_each(?))`, string(js))
 	if err != nil {
-		return nil, nil, err
+		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var g, n string
-		if err := rows.Scan(&g, &n); err != nil {
-			return nil, nil, err
+		var alike bool
+		if err := rows.Scan(&g, &n, &alike); err != nil {
+			return out, err
 		}
-		users[g] = termsafe.String(n)
+		out.People[g] = termsafe.String(n)
+		if alike {
+			out.Alike[g] = true
+		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, nil, err
+		return out, err
 	}
 	rows.Close()
 	found, err := asanaNamesOf(ctx, s.db, places)
 	if err != nil {
-		return nil, nil, err
+		return out, err
 	}
 	for g, n := range found {
 		if n.name != "" {
-			named[g] = n.name
+			out.Places[g] = n.name
 		}
 	}
-	return users, named, nil
+	return out, nil
 }
 
 // GetApproval returns what the store keeps of approval id for the read path (ErrNotFound

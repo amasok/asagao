@@ -99,7 +99,7 @@ var webuiAppNames = []string{
 	// a local-only task's own assignee and links on its create (#296, design-tui.md 7.6)
 	"ApprovalLocalItems",
 	// how the items of an entry are named, as the TUI's screen names them (read only)
-	"ApprovalRefs", "ApprovalPlaceKey", "ApprovalOwnItem",
+	"ApprovalRefs", "ApprovalPlaceKey", "ApprovalOwnItem", "ApprovalBodyKeys",
 	// a person's change with a passkey (Issue #294 段 5, design-web-edit.md)
 	"WebDraft", "WebChange", "RowInput", "EditDoc", "EditChallengeInput", "WebEditProof", "WebOptionsQuery",
 	"MaxWebOptionQuery",
