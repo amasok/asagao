@@ -105,16 +105,16 @@ func (s *Pusher) pushUpdateBrief(ctx context.Context, op outbox.Op, b outbox.Upd
 		// there (or, before the brief was ever fetched, one that was there). Sent before and
 		// maybe made (op.Verify), the title is enough: Asana may write the text of tables
 		// and lists otherwise than here.
-		if server.Title == title && (sameBriefText(server.Text, text) || op.Verify) {
+		if sameName(server.Title, title) && (sameBriefText(server.Text, text) || op.Verify) {
 			return sent, sentNotSaved(s.Store.CompleteBriefOp(ctx, op.ID, op.TaskGID, server))
 		}
 		conflict = true
 	case del:
-		conflict = server.Title != baseTitle || !sameBriefText(server.Text, baseText)
+		conflict = !sameName(server.Title, baseTitle) || !sameBriefText(server.Text, baseText)
 	default:
 		// a part changed there since the base, to something else than this change (a body
 		// that only looks the same is sent anyway: its formatting may differ)
-		conflict = hasTitle && server.Title != baseTitle && server.Title != title ||
+		conflict = hasTitle && !sameName(server.Title, baseTitle) && !sameName(server.Title, title) ||
 			hasBody && !sameBriefText(server.Text, baseText) && !sameBriefText(server.Text, text)
 	}
 	if conflict {

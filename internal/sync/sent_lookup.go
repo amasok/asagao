@@ -64,7 +64,7 @@ func (s *Pusher) FindSentTask(ctx context.Context, q readmodel.SentTaskQuery) (r
 	}
 	var found []model.Task
 	for _, t := range tasks {
-		if !used[t.GID] && t.Name == q.Name && f.recent(t.CreatedAt) && f.byMe(t.CreatedBy) {
+		if !used[t.GID] && sameName(t.Name, q.Name) && f.recent(t.CreatedAt) && f.byMe(t.CreatedBy) {
 			found = append(found, t)
 		}
 	}
