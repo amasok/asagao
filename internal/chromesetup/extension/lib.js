@@ -374,3 +374,9 @@ export function checkAnswer(data) {
     taken: data.taken === true,
   };
 }
+
+// isBlank tells whether nothing of a name would be seen: it is empty, or only of spaces,
+// control characters and characters that are not drawn.
+export function isBlank(name) {
+  return /^[\s\p{Z}\p{Cc}\p{Default_Ignorable_Code_Point}\u2800\ufff9-\ufffb]*$/u.test(name ?? "");
+}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ago, approveCommand, badge, checkPage, checkQueue, checkTurn, isHidden, listed, pageURL, pullURL, screenOf, showCommand, showsTask, tally, taskURL, turnList } from "../extension/lib.js";
+import { ago, approveCommand, badge, checkPage, checkQueue, checkTurn, isBlank, isHidden, listed, pageURL, pullURL, screenOf, showCommand, showsTask, tally, taskURL, turnList } from "../extension/lib.js";
 import { sample } from "./fakes.mjs";
 
 const page = (name) => checkPage(sample(name));
@@ -154,4 +154,11 @@ test("which page is of a task", () => {
   for (const [url, gid] of [["https://app.asana.com/1/1/project/12/list", "12"], ["https://app.asana.com/0/12/list", "12"], ["https://app.asana.com/0/0/123/f", "12"], [null, "12"], ["https://app.asana.com/1/1/inbox/12/item/7/story/5", "12"], ["https://app.asana.com/1/1/inbox/7/item/9/story/12", "12"], ["https://app.asana.com/1/1/task", undefined]]) {
     assert.equal(showsTask(url, gid), false, String(url));
   }
+});
+
+test("a name of which nothing is seen is blank", () => {
+  for (const s of ["", undefined, " \n\u3000", "\u200b", "\u2060\ufeff", "\u202e\u2066", "\u3164", "\u2800", "\ufe0f", "\u{e0041}", "\u00ad\u200d"]) {
+    assert.equal(isBlank(s), true, JSON.stringify(s));
+  }
+  for (const s of ["a", "\u200bあ", "0", "👨‍👩‍👧", "-", "\ufffd"]) assert.equal(isBlank(s), false, s);
 });

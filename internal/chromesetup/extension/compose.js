@@ -3,7 +3,7 @@
 // the panel has the box, not the frame inside Asana's page. Nothing here goes to Asana.
 
 import { readHidden } from "./hidden.js";
-import { checkMine } from "./lib.js";
+import { checkMine, isBlank } from "./lib.js";
 
 export const MAX = 2000; // characters of one comment (desk.ChromeCommentMax)
 export const NEAR = 1800; // above that many, how many are left is said
@@ -243,7 +243,7 @@ export function makeComposer(ui, { t, kept, send, changed = () => {}, mac = fals
     ui.open.hidden = opened;
     ui.box.hidden = !opened;
     if (!task) return;
-    const name = t("composeTo", task.name || t("noName"));
+    const name = t("composeTo", isBlank(task.name) ? t("noName") : task.name);
     if (ui.target.textContent !== name) ui.target.textContent = name;
     const text = clean(ui.text.value);
     const n = length(text);

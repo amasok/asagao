@@ -128,6 +128,16 @@ test("what is left out is said", async () => {
   for (const s of ["TUI で見られます) 200", "TUI で見られます) 100"]) assert.ok(p.main.includes(s), s);
 });
 
+test("a name of which nothing is seen is said to be none", async () => {
+  const host = newHost();
+  const { task } = sample("page-task");
+  const unseen = "\u200b\u2060 \u3164";
+  host.say.page = () => ({ kind: "task", task: { ...task, name: unseen, subtasks: [{ ...task.subtasks[0], name: unseen }] } });
+  const p = await open({ host });
+  assert.equal(p.document.querySelectorAll("h2")[0].textContent, "(名前なし)");
+  assert.equal(p.main.split("(名前なし)").length - 1, 3); // the heading, the subtask, and the box to write in
+});
+
 test("texts others wrote stay texts", async () => {
   const bad = ["<img src=x onerror=alert(1)>", "javascript:alert(1)", "\u202eabc", "あ".repeat(4000), "<script>x</script>"];
   for (const s of bad) {
