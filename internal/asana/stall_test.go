@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/amasok/asagao/internal/asana/model"
 	"github.com/amasok/asagao/internal/netlimit"
 )
 
@@ -22,6 +23,34 @@ func (s *stalling) RoundTrip(*http.Request) (*http.Response, error) {
 type stopped struct{}
 
 func (stopped) Read([]byte) (int, error) { return 0, &netlimit.StallError{Limit: netlimit.Stall} }
+
+// cutShort answers status, and the connection goes in the middle of the body.
+type cutShort struct{ status int }
+
+func (c cutShort) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: c.status, Header: http.Header{}, Body: io.NopCloser(cutBody{})}, nil
+}
+
+type cutBody struct{}
+
+func (cutBody) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+
+// An answer cut short is a connection that went; but an error's status was told already, and
+// says what became of the request.
+func TestAnswerCutShort(t *testing.T) {
+	do := func(status int) error {
+		_, err := NewClient(&http.Client{Transport: cutShort{status}}).Me(context.Background())
+		return err
+	}
+	var ue *url.Error
+	if err := do(http.StatusOK); !errors.As(err, &ue) || !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("200: %#v", err)
+	}
+	var apiErr *model.Error
+	if err := do(http.StatusForbidden); !errors.As(err, &apiErr) || apiErr.Status != http.StatusForbidden {
+		t.Errorf("403: %#v", err)
+	}
+}
 
 // An answer that stops coming is told as one that does not begin (a *url.Error that timed
 // out: "cannot reach Asana"), and the request is not sent again by the client.

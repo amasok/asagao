@@ -255,24 +255,23 @@ func redirected(method, u string, status int) error {
 const MaxResponse = 128 << 20
 
 // readBody reads the body of resp. One longer than the limit is model.ErrTooLarge and
-// nothing of it is used; that of a redirect or an error (>= 300) is left out, as its
-// status says enough. One that stopped coming (a timeout), or whose connection went before
-// its end, is a *url.Error, as when no answer begins (http.Client.Do): Asana could not be
-// reached, which says nothing of what was asked.
+// nothing of it is used; that of a redirect or an error (>= 300) that is too long or cannot
+// be read is left out, as its status says enough. Another that stopped coming (a timeout),
+// or whose connection went before its end, is a *url.Error, as when no answer begins
+// (http.Client.Do): Asana could not be reached, which says nothing of what was asked.
 func (c *Client) readBody(method, u string, resp *http.Response) ([]byte, error) {
 	limit := c.maxResponse
 	if limit == 0 {
 		limit = MaxResponse
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-	if err != nil {
-		return nil, &url.Error{Op: method, URL: u, Err: err}
-	}
-	if int64(len(b)) <= limit {
+	switch {
+	case err == nil && int64(len(b)) <= limit:
 		return b, nil
-	}
-	if resp.StatusCode >= 300 {
+	case resp.StatusCode >= 300:
 		return nil, nil
+	case err != nil:
+		return nil, &url.Error{Op: method, URL: u, Err: err}
 	}
 	return nil, model.ErrTooLarge
 }
