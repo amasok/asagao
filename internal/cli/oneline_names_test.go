@@ -41,7 +41,7 @@ func TestNamesStayOnOneLine(t *testing.T) {
 			printFieldPlan(w, l, []fieldChangeJSON{{Field: name, Type: "text", Before: name, After: name}}, "")
 		},
 		"yes": func(w io.Writer) {
-			_, _ = io.WriteString(w, i18n.Message(l, yesError(i18n.New("「%s」を消します", "delete %q"), i18n.New("はい", "yes"), name)))
+			_, _ = io.WriteString(w, i18n.Message(l, yesError(tSectionAsk, hYesFirst, name)))
 		},
 	} {
 		var b bytes.Buffer
