@@ -54,14 +54,15 @@ func TestBatchConfirmTokensPinned(t *testing.T) {
 	}
 	all := everyWrite()
 	res := dry(t, all, "リリースの準備")
-	if want := "b5b0e94dde57ae11764c"; res.Confirm != want {
+	if want := "4c633868f6053d67ef98"; res.Confirm != want {
 		t.Errorf("confirm = %q, want %q", res.Confirm, want)
 	}
 	want := []string{
 		`{"n":1,"op":"create_task","ref":"m1","group":"release","gid":"$m1","seqs":[],"fields":["custom_fields","due_on","name","notes","project","section"]}`,
 		`{"n":2,"op":"set_parent","gid":"t2","seqs":[],"fields":["parent"]}`,
 		`{"n":3,"op":"move_task","gid":"t1","seqs":[],"fields":["insert_before","project","section"]}`,
-		`{"n":4,"op":"update_task","gid":"t1","seqs":[],"fields":["append_custom_fields","append_separator","custom_fields","name"]}`,
+		`{"n":4,"op":"update_task","gid":"t1","seqs":[],"fields":["append_custom_fields","append_separator","custom_fields","name"],` +
+			`"changes":[{"name":"PR","before":"` + prURL1 + `","after":"` + prURL1 + ` ` + prURL2 + `","append":["` + prURL2 + `"]},{"name":"作業ステータス","before":"進行中 (o1)","after":"レビュー中 (o2)"}]}`,
 		`{"n":5,"op":"add_comment","gid":"t1","seqs":[],"fields":["text"]}`,
 		`{"n":6,"op":"add_comment","gid":"$m1","seqs":[],"fields":["text"]}`,
 	}
@@ -84,8 +85,8 @@ func TestBatchConfirmTokensPinned(t *testing.T) {
 		{"create_task", "", plain},
 		{"set_parent", "", w("set_parent", "", map[string]any{"gid": "t2", "parent": "t1"})},
 		{"move_task", "", all[2]},
-		{"update_task that appends", "662d85913ce618e0c76e", appendPR(prURL2)},
-		{"update_task that sets", "87e3beefa73551116392", setField("作業ステータス", "レビュー中")},
+		{"update_task that appends", "5d5284e354107bfd8c45", appendPR(prURL2)},
+		{"update_task that sets", "7aa118fb7918390193c1", setField("作業ステータス", "レビュー中")},
 		{"update_task", "", w("update_task", "", map[string]any{"gid": "t1", "name": "別の名前"})},
 		{"add_comment", "b2c2ae9020b0acad58c7", all[4]},
 	} {

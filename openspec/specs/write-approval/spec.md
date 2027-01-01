@@ -391,8 +391,12 @@ MCP の `--allow-write` で起動したとき、`write_batch` は名前で許し
 - **THEN** B の行は減らず、B は新しい指紋で承認できる
 
 ### Requirement: まとめが受けない引数と、承認が要らないとき
-`write_batch`・`batch run` は、名前で探す値、`desk:`・GitHub の対象、件ごとの `dry_run`・`confirm`・`local_only` を断らなければならない (MUST)。承認が要らないときは確かめのあと順に書き、断られたらそこで止めて、書いた件・断られた件・書かなかった件と、作ったタスクの `ref` と gid の対応を答え、理由のコメントは残さない。
-根拠: Issue #294 (design-batch.md 2.3・3 章)
+`write_batch`・`batch run` は、名前で探す値、`desk:`・GitHub の対象、件ごとの `dry_run`・`confirm`・`local_only` を断らなければならない (MUST)。承認が要らないときは確かめのあと順に書き、断られたらそこで止めて、書いた件・断られた件・書かなかった件と、作ったタスクの `ref` と gid の対応を答え、理由のコメントは残さない。`dry_run` は `update_task` のカスタムフィールドの前 (同じまとめの前の件が書いたあとの値) と後を、切って件ごとの `changes` に出し、確認札はその値にも結び付ける。
+根拠: Issue #294 (design-batch.md 2.3・3 章); internal/app/batch_ops.go の batchUpdate.confirmPart
+
+#### Scenario: dry_run のあとに値が変わる
+- **WHEN** 札が必須で、カスタムフィールドを変えるまとめを `dry_run` したあと、その欄の値が別の値になってから、同じ札で渡す
+- **THEN** 札が違うと断り、何も書かない
 
 #### Scenario: ローカルの対象
 - **WHEN** `update_task` の `gid` に `desk:` の gid を書いたまとめを渡す
@@ -693,6 +697,18 @@ TUI の承認待ちの段は、レーンの絞り (`全部`・`レーンなし`�
 #### Scenario: 確認の札
 - **WHEN** 札が必須で、追記のまとめを `dry_run` したあと、`append_separator` だけを変えて同じ札で渡す
 - **THEN** 札が違うと断り、何も書かない
+
+### Requirement: 承認にはフィールドの送る値を出す
+カスタムフィールドと GitHub のフィールドの変更は、TUI と web の承認の画面・`get_approval`・`approval show`・承認の一覧のどれでも、同じ関数で作った、送る値の文字列を前と後に出さなければならない (MUST)。数は丸めず、選択肢と人は名前と gid で出し、表示用の値が送る値と違えば両方を出す。GitHub のフィールドの前の値は、今までどおり読めた範囲で出す。
+根拠: internal/app/approvals_fields.go の ApprovalFieldPair; TestApprovalFieldPair
+
+#### Scenario: 小数を出さない欄
+- **WHEN** 小数 0 桁の欄に 0.49 を入れる承認を開く
+- **THEN** 後は `0.49 (≈ 0)` と出る
+
+#### Scenario: 同じ名前の 2 人
+- **WHEN** 人の欄を、同じ名前の別の人に変える承認を開く
+- **THEN** 前と後は名前に gid が付き、違う人だと分かる
 
 ### Requirement: 承認の一覧に対象と変更の短い一覧を出す
 承認の一覧の各件は、今送ることになっている行について、対象の gid を重なりを除いて全部 `target_gids` に、行ごとの操作の種類・対象・欄の名前・前と後の値を `changes` に載せなければならない (MUST)。文字列は 1 行にして 80 文字まで、`changes` は 1 つの承認につき 20 行までで切り、切った項目の名前を `cut` に、載せていない行の数を `changes_omitted` に出す。追記の行は、足す文字列を前と後とは別の `append` に 1 つ 200 文字まで載せる。人が書き換えた行は書き換えたあとの値を出し、外した行は出さない。種類ごとに決めた項目だけを出し、手元のファイルの場所は出さない。`null` は空だけに使い、前の値が分からなければ `before` を省く。このために足す問い合わせの数は、承認の数で増やさない。`changes` は指紋・署名・承認の可否に使わない。

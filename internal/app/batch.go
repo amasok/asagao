@@ -95,7 +95,9 @@ type BatchInput struct {
 // task it wrote (the gid a create made; "$ref" in a dry run), the entries of the approval
 // it queued (Seqs, [] when none, or the entry it folded into: FoldedInto), whether it was
 // written (Done, only when the writes do not wait for approval) or why not (Error), and in
-// a dry run the fields it changes.
+// a dry run the arguments it gives (Fields) and the custom fields it changes, from what and
+// to what (Changes: as the writes before it in the batch leave them, each text cut as
+// list_approvals cuts it).
 type BatchWriteResult struct {
 	N          int      `json:"n"`
 	Op         string   `json:"op"`
@@ -107,6 +109,8 @@ type BatchWriteResult struct {
 	Done       *bool    `json:"done,omitempty"`
 	Error      string   `json:"error,omitempty"`
 	Fields     []string `json:"fields,omitempty"`
+
+	Changes []readmodel.ApprovalChangeField `json:"changes,omitempty"`
 }
 
 // BatchResult is what a batch did: each write's result, the approval its writes wait for
@@ -246,10 +250,11 @@ type batchStep struct {
 }
 
 // vfield is what the checks know of a custom field of a task the writes before write: it
-// is set, or appended to and is then value.
+// is set or appended to, and is then value (display: as text).
 type vfield struct {
 	appended bool
-	value    string
+	value    any
+	display  string
 }
 
 // vtask is what the checks know of a task, as the writes before would leave it.
@@ -291,7 +296,11 @@ func (b *Batch) Run(ctx context.Context, in BatchInput) (BatchResult, error) {
 	if in.DryRun {
 		res.DryRun, res.Confirm = true, token
 		for _, s := range steps {
-			res.Writes = append(res.Writes, BatchWriteResult{N: s.n, Op: s.w.Op, Ref: s.w.Ref, Group: s.w.Group, GID: s.op.target(), Seqs: []int{}, Fields: s.fields})
+			w := BatchWriteResult{N: s.n, Op: s.w.Op, Ref: s.w.Ref, Group: s.w.Group, GID: s.op.target(), Seqs: []int{}, Fields: s.fields}
+			if u, ok := s.op.(batchUpdate); ok {
+				w.Changes = u.shownChanges()
+			}
+			res.Writes = append(res.Writes, w)
 		}
 		return res, nil
 	}
