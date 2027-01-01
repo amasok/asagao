@@ -442,6 +442,34 @@ func TestDeskClaimProjectSendAtOnce(t *testing.T) {
 	}
 }
 
+// A creation that failed after another call took the project over lets go of its own claim
+// only: letting go of the other's, still creating, would have the project made once more.
+func TestDeskProjectSendFailedKeepsANewerClaim(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	p, err := s.DeskCreateProject(ctx, desk.NewProject{Name: "上げる"}, desk.ByTUI, testNow)
+	must(t, err)
+	first, err := s.DeskClaimProjectSend(ctx, p, desk.ByTUI, testNow)
+	must(t, err)
+	later := testNow.Add(time.Hour)
+	won, err := s.DeskRetryProjectSend(ctx, p, first.Since, desk.ByTUI, later)
+	must(t, err)
+	if !first.Claimed || !won {
+		t.Fatalf("claim %+v, retry %t", first, won)
+	}
+	must(t, s.DeskProjectSendFailed(ctx, p, first.Since, false, desk.ByTUI, later))
+	c, err := s.DeskClaimProjectSend(ctx, p, desk.ByTUI, later)
+	must(t, err)
+	if c.Claimed || !c.InProgress {
+		t.Errorf("claimed again while it is being created: %+v", c)
+	}
+	// its own failure lets it go
+	must(t, s.DeskProjectSendFailed(ctx, p, later, false, desk.ByTUI, later))
+	if c, err = s.DeskClaimProjectSend(ctx, p, desk.ByTUI, later); err != nil || !c.Claimed {
+		t.Errorf("not claimed after it failed: %+v, %v", c, err)
+	}
+}
+
 // restoreJSON runs lines the way desk-deleted.jsonl is read: JSON into DeskRows.
 func restoreJSON(t *testing.T, s *Store, line string) (readmodel.DeskRestored, error) {
 	t.Helper()
