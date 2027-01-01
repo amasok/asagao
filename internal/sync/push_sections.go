@@ -92,7 +92,7 @@ func (s *Pusher) pushCreateSection(ctx context.Context, op outbox.Op, p outbox.C
 	if p.Existing == nil {
 		existing := []string{}
 		for _, sec := range secs {
-			if sec.Name == p.Name {
+			if sameName(sec.Name, p.Name) {
 				existing = append(existing, sec.GID)
 			}
 		}
@@ -143,7 +143,7 @@ func (s *Pusher) findCreatedSection(ctx context.Context, op outbox.Op, p outbox.
 		return sent, notFound, err
 	}
 	sec, m := pick(secs, func(sec model.Section) bool {
-		return sec.Name == p.Name && !slices.Contains(existing, sec.GID) && !used[sec.GID]
+		return sameName(sec.Name, p.Name) && !slices.Contains(existing, sec.GID) && !used[sec.GID]
 	})
 	if m != matched {
 		return sent, m, nil

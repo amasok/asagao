@@ -89,7 +89,7 @@ func ShownOp(op Op) Op {
 // approved is what is sent.
 func commentText(text string) (string, error) {
 	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
-	if !utf8.ValidString(text) || strings.ContainsFunc(text, func(r rune) bool {
+	if !utf8.ValidString(text) || !oneline.Clear(text, func(r rune) bool {
 		return r != '\n' && r != '\t' && (unicode.IsControl(r) || oneline.Dropped(r) || r == 0x2028 || r == 0x2029)
 	}) {
 		return "", ErrGitHubCommentControl

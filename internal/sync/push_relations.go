@@ -155,7 +155,7 @@ func findAddedTag(s *Pusher, ctx context.Context, _ outbox.Op, p outbox.AddTag, 
 	if err != nil {
 		return sent, notFound, err
 	}
-	g, m := pick(tags, func(g model.Tag) bool { return g.Name == p.TagName })
+	g, m := pick(tags, func(g model.Tag) bool { return sameName(g.Name, p.TagName) })
 	switch m {
 	case ambiguous:
 		return sent, ambiguous, nil

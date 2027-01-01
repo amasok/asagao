@@ -5,6 +5,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/i18n"
 )
 
@@ -35,10 +36,17 @@ func CleanAppend(s string) (string, error) {
 	if !utf8.ValidString(s) {
 		return "", i18n.Errorf(tAppendNotUTF8)
 	}
-	for _, r := range s { // before trimming: a trailing newline is refused too
-		if badAppendRune(r) {
-			return "", i18n.Errorf(tAppendBadRune, r)
+	var bad error
+	// before trimming: a trailing newline is refused too (and a variation selector that the
+	// store's reads would drop)
+	oneline.Walk(s, badAppendRune, false, func(_, _ int, r rune, keep bool) bool {
+		if !keep {
+			bad = i18n.Errorf(tAppendBadRune, r)
 		}
+		return keep
+	})
+	if bad != nil {
+		return "", bad
 	}
 	s = strings.TrimSpace(s)
 	if s == "" {

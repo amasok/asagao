@@ -44,7 +44,7 @@ func decodeRefs(doc ast.Node, source []byte, amp string) []byte {
 		return now
 	}
 	decoded := func(s string) text.Segment {
-		return add(strings.ReplaceAll(termsafe.Replace(html.UnescapeString(s)), "&", amp))
+		return add(strings.ReplaceAll(termsafe.ReplacePart(html.UnescapeString(s)), "&", amp))
 	}
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {

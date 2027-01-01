@@ -847,3 +847,8 @@ func apiFields(payload map[string]any) map[string]any {
 func same(a, b any) bool {
 	return termsafe.String(fmt.Sprint(a)) == termsafe.String(fmt.Sprint(b))
 }
+
+// sameName reports whether server, the name Asana has, is the one sent, as the store hands
+// it out: a create may have sent a character this version drops (see same), and one not
+// found again would be made twice.
+func sameName(server, sent string) bool { return same(server, sent) }

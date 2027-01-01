@@ -172,14 +172,9 @@ func CheckGitHubTitle(s string) error {
 // The spaces inside are kept (oneline.Fold, not oneline.String): it is the text sent.
 func GitHubTitle(name string) string { return strings.TrimSpace(oneline.Fold(name)) }
 
-// cleanNotes drops the control characters of notes (oneline.Dropped) but line breaks and tabs.
+// cleanNotes drops the control characters of notes (oneline.Filter) but line breaks and tabs.
 func cleanNotes(s string) string {
-	return strings.Map(func(r rune) rune {
-		if r != '\n' && r != '\r' && r != '\t' && oneline.Dropped(r) {
-			return -1
-		}
-		return r
-	}, s)
+	return oneline.Filter(s, func(r rune) bool { return r != '\n' && r != '\r' && r != '\t' && oneline.Dropped(r) })
 }
 
 // GitHubNotes are a desk task's notes as GitHubBody has them.

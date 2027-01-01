@@ -187,7 +187,7 @@ func CheckGitHubText(s string) error {
 	}
 	// What GitHub's values are read back as drops these (oneline.Fold, Issue #209): a value
 	// holding one would never read back the same, and look like a conflict.
-	if strings.ContainsFunc(s, oneline.Dropped) {
+	if !oneline.Clear(s, oneline.Dropped) {
 		return ErrGitHubText
 	}
 	return nil

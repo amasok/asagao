@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/asagao/internal/dates"
+	"github.com/amasok/asagao/internal/domain/oneline"
 	"github.com/amasok/asagao/internal/i18n"
 	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/termsafe"
@@ -179,6 +180,18 @@ func (s Searches) Remove(name string) error {
 // checked, the day they mean is the one the search runs on.
 var spellingDay = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 
+// safeInFile is termsafe.Safe of a text of the user's own file (a saved search, a view),
+// but for the characters without a width: one saved with them is still read, so that the
+// file stays usable and the search or the view can be removed.
+func safeInFile(s string) bool {
+	return termsafe.Safe(strings.Map(func(r rune) rune {
+		if oneline.Hidden(r) || oneline.Placed(r) {
+			return -1
+		}
+		return r
+	}, s))
+}
+
 // ValidateSearch checks what can be checked without the cache: the name, the completion,
 // the dates' spelling (relative dates are read again when the search runs), a section
 // without a project, and the numbers; and of the tags, the custom fields and the assignees
@@ -190,7 +203,7 @@ func ValidateSearch(x readmodel.SavedSearch) error {
 	switch {
 	case x.Name == "" || strings.TrimSpace(x.Name) != x.Name:
 		return bad("name", errors.New("must not be empty or start or end with a space"))
-	case !utf8.ValidString(x.Name) || !termsafe.Safe(x.Name) || strings.ContainsAny(x.Name, "\t\n\r"):
+	case !utf8.ValidString(x.Name) || !safeInFile(x.Name) || strings.ContainsAny(x.Name, "\t\n\r"):
 		return bad("name", errors.New("must not contain control characters"))
 	case utf8.RuneCountInString(x.Name) > MaxSearchNameLen:
 		return bad("name", fmt.Errorf("must be at most %d characters", MaxSearchNameLen))
@@ -215,7 +228,7 @@ func ValidateSearch(x readmodel.SavedSearch) error {
 		if len(f.v) > readmodel.MaxFilterValueLen { // Issue #256
 			return bad(f.key, readmodel.ErrValueTooLong)
 		}
-		if !utf8.ValidString(f.v) || !termsafe.Safe(f.v) || strings.ContainsAny(f.v, "\t\n\r") {
+		if !utf8.ValidString(f.v) || !safeInFile(f.v) || strings.ContainsAny(f.v, "\t\n\r") {
 			return bad(f.key, errors.New("must not contain control characters"))
 		}
 	}

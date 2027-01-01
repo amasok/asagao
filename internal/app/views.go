@@ -411,7 +411,8 @@ func validateView(v readmodel.SavedView, kept bool) error {
 		return &ViewError{Project: v.Project, Name: v.Name, Field: field, Err: err}
 	}
 	unsafe := func(s string) bool {
-		return !utf8.ValidString(s) || !termsafe.Safe(s) || strings.ContainsAny(s, "\t\n\r")
+		// (the invisible characters are viewTextUnsafe's to say)
+		return !utf8.ValidString(s) || !safeInFile(s) || strings.ContainsAny(s, "\t\n\r")
 	}
 	switch {
 	case v.Name == "" || strings.TrimSpace(v.Name) != v.Name:

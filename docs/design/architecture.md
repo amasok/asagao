@@ -23,7 +23,7 @@ Issue #69 の段階 a〜d と、仕上げの e1 が終わったときの形。�
   adapter   │  store (SQLite)  asana (HTTP)  auth  tokenstore   │
             │  richtext (goldmark)  config (TOML)  imageview  browser│
             └──────────────────────────────────────────┘
-  どこからでも: termsafe・xdg・privfile・netlimit・childenv (標準ライブラリだけ)、asana/model と readmodel (型だけ)、ui/format (表示の整形)、audit (書き込みの記録)
+  どこからでも: termsafe (標準ライブラリと domain/oneline だけ)・xdg・privfile・netlimit・childenv (標準ライブラリだけ)、asana/model と readmodel (型だけ)、ui/format (表示の整形)、audit (書き込みの記録)
 ```
 
 依存してよい向きは、上から下、adapter から domain と asana/model だけ。

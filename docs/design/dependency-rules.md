@@ -21,7 +21,7 @@
 `TestDependencyDirection` は、`go list -deps -json ./...` をモジュールのルートで `GOOS` = linux・darwin・windows の 3 回 (並行して) 実行し、import を合わせてから、次を確かめる。
 
 1. **層** (`layers`): モジュールのパッケージに、層が決まっていないものがない。新しいパッケージを作ったら、表に足す。`internal/domain/...` のように `/...` で終わるものは、その下をまとめて指す。
-2. **import** (`architecture.md` の決まり 1〜7): パッケージ同士の import、外部モジュールの直接の import (`external` にない場所で使っていないか)、ドメインが `os`・`net`・`net/http`・`database/sql`・`syscall`・`crypto/rand`・`math/rand` (とその下) を import していないか。`allowed` にない違反があると落ちる。共有の型 (`asana/model`・`readmodel`) はドメイン・ほかの共有の型・termsafe だけを、termsafe は標準ライブラリだけを import する (`architecture.md` の層の図の「どこからでも」)。
+2. **import** (`architecture.md` の決まり 1〜7): パッケージ同士の import、外部モジュールの直接の import (`external` にない場所で使っていないか)、ドメインが `os`・`net`・`net/http`・`database/sql`・`syscall`・`crypto/rand`・`math/rand` (とその下) を import していないか。`allowed` にない違反があると落ちる。共有の型 (`asana/model`・`readmodel`) はドメイン・ほかの共有の型・termsafe だけを、termsafe は標準ライブラリと `domain/oneline` (見えない文字の決まり) だけを import する (`architecture.md` の層の図の「どこからでも」)。
 3. **使っていない外部の許可**: `external` の行のうち、そのパッケージがもうそのモジュールを import していないもの。外したら、その行を消し、`architecture.md` の「使ってよい外部ライブラリ」も直す。
 4. **古い許可**: `allowed` の行のうち、もう起きていないもの。直したら、その行を消し、`architecture.md` の表も直す。
 5. **間接の依存** (ADR 0004 の 1): ドメイン・アプリ・共有の型・termsafe のパッケージから import をたどり、外部のモジュールに着いたら、いちばん短い import の鎖を出して落ちる。`allowed` にある import は通らない。移行の間は、sync が store・auth・config を通して sqlite・oauth2・go-toml などに届いていたが、それはその import の許可として数え、許可を消す段階で一緒になくした。許可リストが空の今は、すべての import をたどる。間接のものは許可リストに入れられない。
