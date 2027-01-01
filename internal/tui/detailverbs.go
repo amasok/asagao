@@ -295,7 +295,7 @@ func (m *Model) verbFields(d *readmodel.TaskDetail, active bool) (top, rest []ve
 		add(verbField{kind: itemTags, label: tDetailTags.In(l), value: tags})
 	}
 	for i, f := range d.CustomFields {
-		value := format.OneLineValue(f.Display)
+		value := fieldValueLine(f.Display)
 		if hex, ok := optionHex(f.Color); ok && value != "" && f.Type == readmodel.CFEnum {
 			value = lipgloss.NewStyle().Foreground(lipgloss.Color(hex)).Render(value)
 		}
@@ -393,6 +393,10 @@ func (m *Model) verbFields(d *readmodel.TaskDetail, active bool) (top, rest []ve
 	return top, rest
 }
 
+// fieldValueLine is a custom field's value on one line, without control characters (the
+// store drops them as well).
+func fieldValueLine(display string) string { return oneline.Fold(format.OneLineValue(display)) }
+
 // sizeWord is a file's size as the boards write it: 82 KB.
 func sizeWord(n int64) string {
 	s := formatSize(n)
@@ -454,7 +458,7 @@ func (m *Model) renderVerbFields(x *detailDraw, d *readmodel.TaskDetail) {
 		if i == 0 {
 			x.line(m.st.dim.Render(tDetailDetached.In(l)))
 		}
-		x.row(x.item(itemDetachedField, i), ansi.Truncate(m.st.dim.Render(padRight(ansi.Truncate(one(f.Name), labelW, "…"), labelW)+"  "+format.OneLineValue(f.Display)), w, "…"))
+		x.row(x.item(itemDetachedField, i), ansi.Truncate(m.st.dim.Render(padRight(ansi.Truncate(one(f.Name), labelW, "…"), labelW)+"  "+fieldValueLine(f.Display)), w, "…"))
 	}
 	if m.zoom && !m.narrow() {
 		x.line(m.ruleLine(w))
