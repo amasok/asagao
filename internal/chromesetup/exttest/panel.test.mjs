@@ -132,9 +132,10 @@ test("a name of which nothing is seen is said to be none", async () => {
   const host = newHost();
   const { task } = sample("page-task");
   const unseen = "\u200b\u2060 \u3164";
-  host.say.page = () => ({ kind: "task", task: { ...task, name: unseen, subtasks: [{ ...task.subtasks[0], name: unseen }] } });
+  host.say.page = () => ({ kind: "task", task: { ...task, name: unseen, project: unseen, parent: unseen, subtasks: [{ ...task.subtasks[0], name: unseen }] } });
   const p = await open({ host });
   assert.equal(p.document.querySelectorAll("h2")[0].textContent, "(名前なし)");
+  assert.ok(!p.main.includes("\u200b"));
   assert.equal(p.main.split("(名前なし)").length - 1, 3); // the heading, the subtask, and the box to write in
 });
 

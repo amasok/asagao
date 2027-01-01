@@ -122,6 +122,7 @@ export function makeViews(document, { t, lang, act }) {
     b.addEventListener("click", onclick);
     return b;
   };
+  const joined = (names) => names.filter((s) => !isBlank(s)).join(dot);
   const named = (name) => (isBlank(name) ? t("noName") : name);
   const who = (assignee) => ({ agent: t("ai"), me: t("you") })[assignee] ?? "";
 
@@ -156,7 +157,7 @@ export function makeViews(document, { t, lang, act }) {
   const rows = (items) => el("ul", {}, ...items);
   const others = (n) => (n > 0 ? el("p", { className: "small rest", textContent: t("others", n) }) : null);
 
-  const heading = (name, sub) => el("div", { className: "title" }, said("h2", "", named(name)), said("p", "small", sub.filter(Boolean).join(dot)));
+  const heading = (name, sub) => el("div", { className: "title" }, said("h2", "", named(name)), said("p", "small", joined(sub)));
 
   // pressable is a row that does something, plain one that does not (onclick null).
   function pressable(onclick, props, ...inside) {
@@ -383,7 +384,7 @@ export function makeViews(document, { t, lang, act }) {
   function approvalCard(a, where) {
     const state = APPROVALS[a.state];
     const command = approveCommand(a.id, where);
-    const changes = el("p", {}, said("bdi", "", a.by), a.name ? ": " : "", a.name ? said("bdi", "said", a.changes) : null);
+    const changes = el("p", {}, said("bdi", "", a.by), isBlank(a.name) ? "" : ": ", isBlank(a.name) ? null : said("bdi", "said", a.changes));
     return queueCard(
       { label: t(state ? state.label : "approvalAwaiting"), tone: "bad" },
       a.at,
@@ -562,7 +563,7 @@ export function makeViews(document, { t, lang, act }) {
         mark(x.completed),
         said("span", "grow", named(x.name)),
         x.awaiting ? awaitingChip() : null,
-        said("span", "small", [x.section, who(x.assignee) || t("inlineNoAssignee")].filter(Boolean).join(dot)),
+        said("span", "small", joined([x.section, who(x.assignee) || t("inlineNoAssignee")])),
       );
     return [
       el(
