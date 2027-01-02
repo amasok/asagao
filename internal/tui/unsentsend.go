@@ -152,15 +152,7 @@ func (m *Model) sendAloneNow(ids, requeued []int64) tea.Cmd {
 		rep, err := st.Outbox().SendOnly(ctx, ids, requeued, st.PushNow(remote.Help), func(ctx context.Context, p gid.Place) (app.Pusher, error) {
 			return remote.Pusher(ctx, p)
 		})
-		var told []int64 // (said with what became of the send, not again as a notice)
-		for _, c := range rep.Changes {
-			for _, d := range c.Discards {
-				if d.ID != 0 {
-					told = append(told, d.ID)
-				}
-			}
-		}
-		if len(told) > 0 {
+		if told := rep.Told(); len(told) > 0 { // (said with what became of the send, not again as a notice)
 			_ = st.Outbox().MarkDiscardsNotified(context.WithoutCancel(ctx), told)
 		}
 		return unsentSentMsg{rep: rep, err: err}

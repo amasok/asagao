@@ -608,6 +608,41 @@ func TestDeskSendRejectedKeepsWhatWasMadeUnderIt(t *testing.T) {
 	}
 }
 
+// Sent alone (the chosen changes only), each create says it went back to the desk, not what
+// the desk could not hold of it, which is still to be announced (Issue #472).
+func TestSendOnlyRejectedSaysWhatCameBack(t *testing.T) {
+	e := newSendEnv(t)
+	e.fake.refuse["断られる"] = 400
+	p := e.task(desk.NewTask{Name: "断られる"})
+	e.send(app.DeskSendInput{GID: p, Project: "新居"})
+	r, err := e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "子", Parent: e.record(p).SentTo})
+	e.must(err)
+	e.must(e.st.UpdateTaskLocal(e.ctx, r.GID(), map[string]any{"liked": true}, e.now))
+	ops, err := e.st.ListOps(e.ctx)
+	e.must(err)
+	var ids []int64
+	for _, op := range ops {
+		ids = append(ids, op.ID)
+	}
+	rep, err := e.uc.Outbox().SendOnly(e.ctx, ids, nil, e.uc.PushNow(nil), func(context.Context, gid.Place) (app.Pusher, error) { return e.syncer, nil })
+	e.must(err)
+	if len(rep.Changes) < 2 {
+		t.Fatalf("changes %+v", rep.Changes)
+	}
+	back := "Asana が受け付けなかったため、ローカルに戻しました"
+	for _, c := range rep.Changes {
+		if why := rep.Why(i18n.Ja, c); string(c.Op.Kind) == "create_task" && why != back {
+			t.Errorf("%s: %q, want %q", c.Op.TaskGID, why, back)
+		}
+	}
+	e.must(e.uc.Outbox().MarkDiscardsNotified(e.ctx, rep.Told()))
+	left, err := e.st.PendingDiscards(e.ctx)
+	e.must(err)
+	if len(left) != 1 || !left[0].NotKept() {
+		t.Errorf("still to be announced: %+v, want the like", left)
+	}
+}
+
 // Asana made it but the answer was lost (502): the create is checked in Asana and found,
 // not made twice.
 func TestDeskSend502Reconciles(t *testing.T) {

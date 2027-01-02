@@ -278,10 +278,23 @@ func (r SendReport) AllSent() bool {
 	return n > 0
 }
 
+// Told are the ids of the dropped changes Why tells, one for each change: the others the
+// send dropped (e.g. what the desk could not hold of a refused task, Issue #472) are still
+// to be announced.
+func (r SendReport) Told() []int64 {
+	var ids []int64
+	for _, c := range r.Changes {
+		if d, ok := readmodel.DiscardOf(c.Op, c.Discards); ok && d.ID != 0 {
+			ids = append(ids, d.ID)
+		}
+	}
+	return ids
+}
+
 // Why says in l why change c did not arrive, or what of it did not ("": it did, whole).
 func (r SendReport) Why(l i18n.Lang, c SentChange) string {
-	if len(c.Discards) > 0 {
-		return format.DiscardWhy(l, c.Discards[len(c.Discards)-1])
+	if d, ok := readmodel.DiscardOf(c.Op, c.Discards); ok {
+		return format.DiscardWhy(l, d)
 	}
 	if c.label && c.Reason == "" {
 		return format.OpLabel(l, c.Op)

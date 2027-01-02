@@ -182,15 +182,7 @@ func (a *app) sendOnly(ctx context.Context, out io.Writer, st *Local, ids []int6
 		if err := a.printJSON(a.sendResult(rep)); err != nil {
 			return err
 		}
-		var told []int64 // (in the result)
-		for _, c := range rep.Changes {
-			for _, d := range c.Discards {
-				if d.ID != 0 {
-					told = append(told, d.ID)
-				}
-			}
-		}
-		if len(told) > 0 {
+		if told := rep.Told(); len(told) > 0 { // (in the result)
 			_ = st.App.Outbox().MarkDiscardsNotified(ctx, told)
 		}
 	} else {
