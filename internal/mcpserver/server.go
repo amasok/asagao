@@ -321,16 +321,28 @@ func (s *Server) pushReport(ctx context.Context, t app.PushTarget) (WriteOutput,
 	if n := len(out.Discarded); n > 0 {
 		changed := 0   // confirmed custom field changes whose value changed in Asana (Issue #165)
 		withdrawn := 0 // parts taken out with a reason, nothing deleted (Issue #285)
+		returned := 0  // sends Asana refused, back on the desk (Issue #472)
+		notKept := 0   // what the desk cannot hold of them
 		for _, d := range out.Discarded {
 			switch {
+			case d.Reason == readmodel.DiscardReasonRejected:
+				returned++
+			case d.NotKept():
+				notKept++
 			case d.ConfirmedBeforeChanged():
 				changed++
 			case d.Withdrawn():
 				withdrawn++
 			}
 		}
-		if n > changed+withdrawn {
-			out.Note = tNoteDiscardedDeleted.F(s.Lang, n-changed-withdrawn)
+		if returned > 0 {
+			out.Note += tNoteDiscardedReturned.F(s.Lang, returned)
+		}
+		if notKept > 0 {
+			out.Note += tNoteDiscardedNotKept.F(s.Lang, notKept)
+		}
+		if deleted := n - changed - withdrawn - returned - notKept; deleted > 0 {
+			out.Note += tNoteDiscardedDeleted.F(s.Lang, deleted)
 		}
 		if withdrawn > 0 {
 			out.Note += tNoteDiscardedWithdrawn.F(s.Lang, withdrawn)

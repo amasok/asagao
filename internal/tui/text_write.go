@@ -347,5 +347,6 @@ var (
 	tOutboxKeptLocal    = i18n.New("こちらの値で上書きします", "Keeping mine: it will overwrite")
 	tOutboxKeptAsana    = i18n.New("Asana の値を採用しました", "Took Asana's value")
 	tOutboxRetry        = i18n.New("もう一度送ります", "Sending again")
+	tOutboxMoreNotKept  = i18n.New(" ほか %d 件、うち %d 件は付け直しが要ります（%s で一覧）", " and %d more, %d of them to add again (%s: list)")
 	tOutboxMoreDiscards = i18n.NewN(" ほか %d 件（%s で一覧）", " and %d more (%s: list)", " and %d more (%s: list)")
 )

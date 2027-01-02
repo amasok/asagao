@@ -103,6 +103,20 @@ func DiscardReasonParentNotMade(l i18n.Lang, parent string) string {
 	return tParentNotMade.F(l, parent)
 }
 
+// DiscardReasonMovedNotMade is, in l (the language it is stored in), the Reason of a move
+// of a task made under a local-only task that Asana refused to make: it went back to the
+// desk where it was made (Issue #472). task is its name.
+func DiscardReasonMovedNotMade(l i18n.Lang, task string) string { return tMovedNotMade.F(l, task) }
+
+// DiscardReasonNotKept is, in l (the language it is stored in), the Reason of something on
+// a task that Asana refused to make and that went back to the desk, which cannot hold it
+// (an attachment, a tag, another person as its assignee; Issue #472). task is its name.
+func DiscardReasonNotKept(l i18n.Lang, task string) string { return tNotKept.F(l, task) }
+
+// NotKept reports whether d is something the desk could not hold of a task that went back
+// to it (DiscardReasonNotKept): the user adds it again, if it is needed.
+func (d Discard) NotKept() bool { return d.reasonIs(tNotKept) }
+
 // reasonIs reports whether d's reason is t's (with one %s, after its words), in either
 // language.
 func (d Discard) reasonIs(t i18n.Text) bool {
@@ -126,7 +140,7 @@ var withdrawnFields = [][]string{
 // takenBackWhole reports whether a withdrawal of d leaves nothing of it. (A move under a
 // task that is gone from Asana is not withdrawn: it is told with what was deleted there.)
 func (d Discard) takenBackWhole() bool {
-	return d.Kind == outbox.KindDeleteTask || d.Kind == outbox.KindSetParent && d.reasonIs(tParentNotMade)
+	return d.Kind == outbox.KindDeleteTask || d.Kind == outbox.KindSetParent && (d.reasonIs(tParentNotMade) || d.reasonIs(tMovedNotMade))
 }
 
 // WithdrawnWhole is Withdrawn for a change of which nothing is sent: a delete, or a move
@@ -141,7 +155,8 @@ func (d Discard) WithdrawnWhole() bool { return d.takenBackWhole() && d.Withdraw
 // a start date, or only the kind of task and its custom type, dropped with a reason that
 // is not a code, nor the deletion in Asana. A delete_task so dropped is one too: a subtask
 // moved out of the task went back under it (Issue #341). So is a set_parent
-// dropped with DiscardReasonParentNotMade.
+// dropped with DiscardReasonParentNotMade or DiscardReasonMovedNotMade. What the desk could
+// not hold (NotKept) is not.
 func (d Discard) Withdrawn() bool {
 	if d.Place == outbox.PlaceGitHub || d.Reason == "" || len(d.Payload) == 0 {
 		return false
@@ -154,7 +169,7 @@ func (d Discard) Withdrawn() bool {
 		DiscardReasonGitHubLoggedOut, DiscardReasonGitHubAccountChanged:
 		return false
 	}
-	if d.DeletedInAsana() {
+	if d.DeletedInAsana() || d.NotKept() {
 		return false
 	}
 	if d.takenBackWhole() {

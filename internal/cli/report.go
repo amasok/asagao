@@ -233,6 +233,10 @@ func (a *app) pushText(ctx context.Context, st *Local, rep usecase.PushReport, d
 		return tPushAccount.F(a.lang, done, i18n.Message(a.lang, accountChanged(ctx, a.lang, st)))
 	case rep.Dropped && rep.BeforeChanged:
 		return tPushBefore.F(a.lang, done)
+	case rep.NotKept: // what was not kept is printed above (takeDiscards)
+		return tPushNotKept.F(a.lang, done)
+	case rep.Returned:
+		return tPushReturned.F(a.lang, done)
 	case rep.Dropped:
 		return tPushDropped.F(a.lang, done)
 	case rep.Withdrawn: // the parts and their reasons are printed above (takeDiscards)

@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/asagao/internal/app"
 	"github.com/amasok/asagao/internal/i18n"
+	"github.com/amasok/asagao/internal/readmodel"
 	"github.com/amasok/asagao/internal/store"
 	"github.com/amasok/asagao/internal/ui/format"
 )
@@ -220,6 +221,25 @@ func TestDiscardStatusUsesBoundKey(t *testing.T) {
 		m := New(context.Background(), onStore(fixtureStore(t), Deps{Now: func() time.Time { return testNow }, KeyBindings: tc.bindings}))
 		if got := m.discardStatus(ds); !strings.HasSuffix(got, tc.want) {
 			t.Errorf("bindings %v: %q, want suffix %q", tc.bindings, got, tc.want)
+		}
+	}
+}
+
+// The notice tells how many of the others the user has to add again (Issue #472), whichever
+// is told first.
+func TestDiscardStatusCountsWhatIsNotKept(t *testing.T) {
+	m := New(context.Background(), onStore(fixtureStore(t), Deps{Now: func() time.Time { return testNow }}))
+	back := store.Discard{TaskName: "親", Summary: "作成", Reason: readmodel.DiscardReasonRejected}
+	tag := store.Discard{TaskName: "子", Summary: "タグ", Reason: readmodel.DiscardReasonNotKept(i18n.Ja, "子")}
+	for _, tc := range []struct {
+		ds   []store.Discard
+		want string
+	}{
+		{[]store.Discard{back, back, tag}, " ほか 2 件、うち 1 件は付け直しが要ります（! で一覧）"},
+		{[]store.Discard{tag, back}, " ほか 1 件（! で一覧）"},
+	} {
+		if got := m.discardStatus(tc.ds); !strings.HasSuffix(got, tc.want) {
+			t.Errorf("%q, want suffix %q", got, tc.want)
 		}
 	}
 }

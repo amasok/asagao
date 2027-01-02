@@ -201,6 +201,10 @@ func (f *fakeAsana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		f.mu.Unlock()
 		reply(w, 200, out)
+	case r.Method == http.MethodPost && len(parts) == 3 && parts[0] == "tasks" && parts[2] == "duplicate":
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		reply(w, 201, map[string]any{"new_task": map[string]any{"gid": f.gid(), "name": in.Data["name"]}})
 	case r.Method == http.MethodGet && len(parts) == 2 && parts[0] == "tasks":
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -549,6 +553,93 @@ func TestDeskSendRejected(t *testing.T) {
 	}
 	if len(e.activity(desk.ActionReturnRejected)) != 1 {
 		t.Fatal("not in the activity")
+	}
+}
+
+// What was made under a task Asana refuses comes back with it, whatever was moved since:
+// the rest of the same push sends none of it, nor drops it as deleted in Asana (404), and
+// another push makes nothing twice (Issue #472).
+func TestDeskSendRejectedKeepsWhatWasMadeUnderIt(t *testing.T) {
+	e := newSendEnv(t)
+	e.fake.refuse["断られる"] = 400
+	p := e.task(desk.NewTask{Name: "断られる"})
+	e.send(app.DeskSendInput{GID: p, Project: "新居"})
+	local := e.record(p).SentTo
+	under := func(name string) string {
+		r, err := e.tasks().Create(e.ctx, app.CreateTaskInput{Name: name, Parent: local})
+		e.must(err)
+		return r.GID()
+	}
+	under("残る子")
+	out := under("外へ移した子")
+	e.must(e.taskOps().SetParent(e.ctx, out, "a1", model.Position{}))
+	e.must(e.taskOps().SetParent(e.ctx, "t1", local, model.Position{}))
+	e.must(e.st.DuplicateTaskLocal(e.ctx, "t1", "写し", e.now))
+
+	rep := e.push(true)
+	e.push(true)
+	for _, d := range rep.Result.Discarded {
+		if d.DeletedInAsana() {
+			t.Errorf("dropped as deleted: %+v", d)
+		}
+	}
+	rows, err := e.st.DeskTasks(e.ctx, readmodel.TaskFilter{ParentGID: p})
+	e.must(err)
+	var names []string
+	for _, r := range rows {
+		names = append(names, r.Name)
+	}
+	if !slices.Equal(names, []string{"残る子", "外へ移した子"}) {
+		t.Errorf("back on the desk: %q", names)
+	}
+	for _, name := range []string{"断られる", "残る子", "外へ移した子"} {
+		if n := len(e.fake.named(name)); n != 0 {
+			t.Errorf("Asana has %d tasks named %q", n, name)
+		}
+	}
+	dups := 0
+	for _, r := range e.srv.Requests() {
+		if strings.HasSuffix(r.Path, "/tasks/t1/duplicate") {
+			dups++
+		}
+	}
+	if dups != 1 {
+		t.Errorf("duplicated %d times", dups)
+	}
+}
+
+// Sent alone (the chosen changes only), each create says it went back to the desk, not what
+// the desk could not hold of it, which is still to be announced (Issue #472).
+func TestSendOnlyRejectedSaysWhatCameBack(t *testing.T) {
+	e := newSendEnv(t)
+	e.fake.refuse["断られる"] = 400
+	p := e.task(desk.NewTask{Name: "断られる"})
+	e.send(app.DeskSendInput{GID: p, Project: "新居"})
+	r, err := e.tasks().Create(e.ctx, app.CreateTaskInput{Name: "子", Parent: e.record(p).SentTo})
+	e.must(err)
+	e.must(e.st.UpdateTaskLocal(e.ctx, r.GID(), map[string]any{"liked": true}, e.now))
+	ops, err := e.st.ListOps(e.ctx)
+	e.must(err)
+	var ids []int64
+	for _, op := range ops {
+		ids = append(ids, op.ID)
+	}
+	rep, err := e.uc.Outbox().SendOnly(e.ctx, ids, nil, e.uc.PushNow(nil), func(context.Context, gid.Place) (app.Pusher, error) { return e.syncer, nil })
+	e.must(err)
+	if len(rep.Changes) < 2 {
+		t.Fatalf("changes %+v", rep.Changes)
+	}
+	back := "Asana が受け付けなかったため、ローカルに戻しました"
+	for _, c := range rep.Changes {
+		if why := rep.Why(i18n.Ja, c); string(c.Op.Kind) == "create_task" && why != back {
+			t.Errorf("%s: %q, want %q", c.Op.TaskGID, why, back)
+		}
+	}
+	e.must(e.uc.Outbox().MarkDiscardsNotified(e.ctx, rep.Told()))
+	left, err := e.st.PendingDiscards(e.ctx)
+	e.must(err)
+	if len(left) != 1 || !left[0].NotKept() {
+		t.Errorf("still to be announced: %+v, want the like", left)
 	}
 }
 

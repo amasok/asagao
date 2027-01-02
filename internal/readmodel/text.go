@@ -65,6 +65,11 @@ var (
 	// tParentNotMade is stored too: its words before the %s must not change either.
 	tParentNotMade = i18n.New("移した先のタスクを Asana に作れなかったため、元の場所に戻しました (移した先: %s)",
 		"the task it was moved under could not be made in Asana, so it went back to where it was (moved under: %s)")
+	// tMovedNotMade and tNotKept are stored too (Issue #472).
+	tMovedNotMade = i18n.New("動かしたタスクを Asana に作れなかったため、作った場所に戻しました (タスク: %s)",
+		"the moved task could not be made in Asana, so it went back to where it was made (task: %s)")
+	tNotKept = i18n.New("Asana に作れなかったタスクに付けていたもので、ローカルには置けません (タスク: %s)",
+		"it was on a task that could not be made in Asana, and the desk cannot hold it (task: %s)")
 
 	tAttachments  = i18n.New("添付ファイルを取得できませんでした: %w", "could not fetch the attachments: %w")
 	tTemplatePlan = i18n.New("このワークスペースのプランでは、%sを API で使えません (Asana が 402 を返しました)",

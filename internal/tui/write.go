@@ -473,10 +473,19 @@ func (m *Model) handleOutboxKey(key string) (tea.Model, tea.Cmd) {
 // discardStatus is the one-line notice for changes dropped by a push.
 func (m *Model) discardStatus(ds []readmodel.Discard) string {
 	s := format.DiscardHeading(m.lang, ds[0]) + ": " + format.DiscardLine(m.lang, ds[0])
-	if len(ds) > 1 {
-		s += tOutboxMoreDiscards.N(m.lang, len(ds)-1, len(ds)-1, m.actionKey("outbox"))
+	if len(ds) < 2 {
+		return s
 	}
-	return s
+	again := 0 // of the others, those the desk could not hold (Issue #472)
+	for _, d := range ds[1:] {
+		if d.NotKept() {
+			again++
+		}
+	}
+	if again > 0 {
+		return s + tOutboxMoreNotKept.F(m.lang, len(ds)-1, again, m.actionKey("outbox"))
+	}
+	return s + tOutboxMoreDiscards.N(m.lang, len(ds)-1, len(ds)-1, m.actionKey("outbox"))
 }
 
 // actionKey is how to run action id with the user's key bindings: its first shortcut, or

@@ -994,6 +994,8 @@ func (a *app) resolve(ctx context.Context, st *Local, out io.Writer, id int64, a
 			return tResolveRefused.F(a.lang, id, readmodel.InboxReadOnlyMessage(a.lang, a.cfg.Auth.Scopes)), nil
 		case rep.Outcome == usecase.PushAccountChanged:
 			return tResolveAccount.F(a.lang, id, i18n.Message(a.lang, accountChanged(ctx, a.lang, st))), nil
+		case rep.Returned:
+			return tResolveReturn.F(a.lang, id), nil
 		case rep.Dropped:
 			return tResolveDropped.F(a.lang, id), nil
 		case rep.Outcome == usecase.PushBusy:

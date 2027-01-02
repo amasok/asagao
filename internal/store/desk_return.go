@@ -665,9 +665,10 @@ func deskReturnComment(ctx context.Context, tx *sql.Tx, local string, action des
 // discarded, and what it sent goes back to the desk. handled is false (and nothing is
 // changed) for any other entry: it is marked failed as before. A create with local values
 // of custom fields says which of them cause (Asana's answer) names, as far as it does
-// (Issue #151 段 4, design 4 章「上げるとき」). It returns the entry's record, then those
-// of the moves under the task that is not made, which go back, and of the deletes these
-// take back (withdrawDelete).
+// (Issue #151 段 4, design 4 章「上げるとき」). What was made under a task that is not made
+// goes back to the desk with it (returnRefusedTree). It returns the entry's record, then
+// those of the moves taken back, of the creates of the subtasks, of what the desk cannot
+// hold, and of the deletes the moves take back (withdrawDelete).
 func (s *Store) DiscardRejectedSend(ctx context.Context, id int64, cause string, now time.Time) (out []Discard, handled bool, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		out = nil
@@ -689,25 +690,19 @@ func (s *Store) DiscardRejectedSend(ctx context.Context, id int64, cause string,
 			}
 		}
 		out = append(out, d)
-		if op.Kind == OpCreateTask { // (a comment's task stays)
-			if err := undoSetParentsInto(ctx, tx, op.TaskGID, func(move *Op) error {
-				p, _ := outbox.BestEffortPayload[outbox.SetParent](*move)
-				to, err := taskLabel(ctx, tx, p.Parent)
-				if err != nil {
-					return err
-				}
-				m, err := s.recordDiscard(ctx, tx, move, readmodel.DiscardReasonParentNotMade(i18n.Default(), to), now)
-				out = append(out, m)
-				return err
-			}); err != nil {
+		if op.Kind == OpCreateTask { // with what was made under it (desk_return_tree.go)
+			tree, err := s.returnRefusedTree(ctx, tx, op, now)
+			if err != nil {
 				return err
 			}
-		}
-		if err := deskReturnOp(ctx, tx, op, desk.ActionReturnRejected, true, now); err != nil {
-			return err
-		}
-		if err := discardOpTx(ctx, tx, op); err != nil {
-			return err
+			out = append(out, tree...)
+		} else { // (a comment's task stays)
+			if err := deskReturnOp(ctx, tx, op, desk.ActionReturnRejected, true, now); err != nil {
+				return err
+			}
+			if err := discardOpTx(ctx, tx, op); err != nil {
+				return err
+			}
 		}
 		withdrawn, err := withdrawnDeletesTx(ctx, tx, d.ID)
 		out = append(out, withdrawn...)

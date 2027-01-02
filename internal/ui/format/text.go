@@ -58,6 +58,7 @@ var (
 	tDiscardReturned    = i18n.New("Asana が受け付けなかったので、ローカルに戻しました", "Asana did not take these, so they went back to the desk")
 	tDiscardChanged     = i18n.New("確かめたあとで Asana の値が変わっていたので、送らずに破棄しました", "Dropped without sending: the value in Asana changed after it was confirmed")
 	tDiscardWithdrawn   = i18n.New("次の変更は、かっこの中の理由で取りやめました (消えたものはありません)", "Withdrew these changes, for the reason in parentheses (nothing was deleted)")
+	tDiscardNotKept     = i18n.New("ローカルに置けないので、次のものは付いていません。要るものは付け直してください", "The desk cannot hold these, so they are no longer on the task; add again those you need")
 	tDiscardOn          = i18n.New("「%s」: %s", "\"%s\": %s")
 	tParen              = i18n.New("%s（%s）", "%s (%s)")
 	tResetReturned      = i18n.New("初期化で破棄。ローカルに戻しました", "dropped by a reset; back on the desk")
