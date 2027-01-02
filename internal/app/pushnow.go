@@ -87,6 +87,11 @@ type PushReport struct {
 	// (readmodel.Discard.Withdrawn, Issue #285), e.g. a change into a milestone that would
 	// drop the task's start date in Asana. It does not set Dropped: nothing was deleted.
 	Withdrawn bool
+	// Returned is set when Asana refused to make the task (or the comment) and it went back
+	// to the desk (readmodel.DiscardReasonRejected, Issue #472): it was not sent, nor
+	// deleted in Asana, so Dropped is not set for it. NotKept is set when something on the
+	// task could not go back with it (readmodel.Discard.NotKept).
+	Returned, NotKept bool
 	// TaskGIDs, SectionGID and TimeEntryGID are the target's, with the Asana gid in place
 	// of a local one once it was created.
 	TaskGIDs     []string
@@ -240,6 +245,11 @@ func (r *PushReport) Drop(ds []readmodel.Discard) {
 			// is taken back whole (#341, see Run); one not of this push may be of an earlier
 			// one of the task, queued again since, and says nothing of this one.
 			r.Withdrawn = r.Withdrawn || !d.WithdrawnWhole()
+			continue
+		}
+		if mine && (d.Reason == readmodel.DiscardReasonRejected || d.NotKept()) { // back on the desk
+			r.Returned, r.Sent = true, false
+			r.NotKept = r.NotKept || d.NotKept()
 			continue
 		}
 		if mine {

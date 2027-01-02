@@ -107,6 +107,7 @@ flowchart TD
   - If the move is discarded, or the new parent is gone, the subtask is back under the old parent, so the delete is withdrawn and the reason is kept in the recently dropped changes (an approval's delete is held). To delete the subtask too, delete the parent again.
   - When the cache alone cannot tell whether the moved subtask was under that parent, asagao reads Asana before sending the delete. If it cannot tell even then (an error from Asana, or a very large tree), the delete stays with the reason and is checked again at the next sync.
 - When you move a task under a local-only task waiting to be sent, and Asana then does not accept that parent's creation, the moved task goes back to where it was. The move is kept in the recently dropped changes with the reason.
+- The subtasks made under that parent, and the comments, [come back to local](local.md#i-sent-it-but-it-came-back-to-local) with it (they are not taken as deleted in Asana).
 
 ### GitHub Project fields
 

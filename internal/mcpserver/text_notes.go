@@ -24,6 +24,8 @@ var (
 		"いまログインしている Asana のアカウントは、キャッシュを同期したアカウントと違うので、同期を止めています (前のアカウントの未送信の変更が %d 件)。利用者に伝えて、選んでもらってください: 変更を送るなら前のアカウントでログインし直す (`asagao auth login`)、新しいアカウントを使うならキャッシュを初期化する (`asagao reset`、または TUI のメニューの %q。未送信の変更は先に JSON ファイルに控えます)。この MCP サーバーはリセットできません。(%s)",
 		"the Asana account now logged in is not the one this local data was synced with, so syncing is stopped (%d unsent change(s) from the previous account). Tell the user, and let them choose: log in again with the previous account (`asagao auth login`) to send the changes, or reset the local data to use the new account (`asagao reset`, or %q in the TUI menu; unsent changes are backed up to a JSON file first). This MCP server cannot reset. (%s)")
 	tNoteDiscardedDeleted   = i18n.New("Asana で消された項目への変更 %d 件を捨てました; ", "%d change(s) to items deleted in Asana were discarded; ")
+	tNoteDiscardedReturned  = i18n.New("Asana が受け付けなかった %d 件をローカルに戻しました (新しい gid は sync_status の returned); ", "Asana did not take %d item(s), which went back to the desk (their new gids are in sync_status's returned); ")
+	tNoteDiscardedNotKept   = i18n.New("ローカルに置けない %d 件は付いていません (discarded の reason); ", "%d thing(s) the desk cannot hold are no longer on them (discarded's reason); ")
 	tNoteDiscardedWithdrawn = i18n.New("変更の一部 %d 件を取りやめました (タスクは消えていません。理由は discarded の reason); ", "%d part(s) of changes were withdrawn (nothing was deleted; the reason is in discarded's reason); ")
 	tNoteDiscardedConfirmed = i18n.New("確かめたカスタムフィールドの変更 %d 件を捨てました: 下見のあとで Asana の値が変わりました; ", "%d confirmed custom field change(s) were discarded: the value in Asana changed after the dry run; ")
 	tNotePushNotLoggedIn    = i18n.New(

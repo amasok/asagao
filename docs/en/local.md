@@ -483,7 +483,7 @@ A write queued for the user's approval (the setting `[write] approval = "require
 | `op` | When | `by` |
 |---|---|---|
 | `approval_sent` | approved and sent (final) | who approved it (`tui`, `web`) |
-| `approval_rejected` | the user discarded it, or a reset or a logout dropped it (final) | `tui` (`system` when dropped) |
+| `approval_rejected` | the user discarded it, a reset or a logout dropped it, or Asana refused the task it was to change, which went back to local and left nothing in it (final) | `tui` (`system` when dropped) |
 | `approval_failed` | approved, but where it was sent refused it (approved again, `approval_sent` comes later) | `system` |
 | `approval_held` | held by the check before sending (it waits until approved again or discarded) | `system` |
 
@@ -581,6 +581,14 @@ When the creation did not reach Asana, the task comes back to local (so that it 
 | (could not send) | No record of sending it was found |
 
 Fields changed as an Asana task (`local:…`) while it was being sent (name, description, completed, due date) are written back to local. If it was only canceled with nothing changed, the local description (headings, links, lists) stays as it was. Fix it and send it again.
+
+When Asana refused, the subtasks made under the task after it was sent (and those under them) and the comments come back to local with it too, where they were made.
+
+- Those from an approval are written by that agent, the others by "System" (it is not known whether you wrote them, or an agent whose writes need no approval). A comment by "System" can be deleted but not edited. The times are those of when they were written.
+- What local data cannot hold (attachments, tags, followers, time entries, a like, another person as the assignee, the type and status of an approval or a custom type, values of fields the cache does not know) is not on them. "The desk cannot hold these, so they are no longer on the task" is shown, and each is kept in `!` and in `asagao outbox discarded` (for an attachment, with the place of its copied file). Add again those you need.
+- What was moved before it was sent goes back to where it was. The move is kept in `!` with its reason.
+
+When Asana refuses a task that was to be made in Asana from the start, it does not come back: it stays in `!` as failed, and its subtasks keep waiting to be sent.
 
 ### It cannot be sent (checking Asana)
 
