@@ -450,7 +450,8 @@ type WriteOutput struct {
 	LocalProjectsRemoved []string `json:"local_projects_removed,omitempty"`
 	answerNote
 	// Discarded lists queued changes dropped because what they change was deleted in Asana,
-	// or (a custom field change written with a confirm token) changed there (reason says).
+	// or (a custom field change written with a confirm token) changed there (reason says);
+	// and what went back to the desk, or could not, with a send refused or cancelled.
 	Discarded []readmodel.Discard `json:"discarded,omitempty"`
 	// DryRun and Confirm are update_task's dry_run of custom field changes (Issue #165):
 	// nothing was written.

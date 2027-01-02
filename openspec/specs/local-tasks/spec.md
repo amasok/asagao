@@ -1306,7 +1306,7 @@ TUI でローカルのタスクかプロジェクトを 1 つ消すとき、確�
 - **THEN** 作成は失敗で残り、下のサブタスクとコメントは送信待ちのまま残る
 
 ### Requirement: 送信を取り消したときも下のものを戻す
-ローカルのタスクを上げる作成を、利用者が取り消した (TUI の「未送信」・`outbox discard`・`resolve_outbox`) か、それを含む承認待ちを捨てたときも、断られたときと同じ決まりで、下のものを同じトランザクションでローカルに戻し、置けないものを記録する (MUST)。違いは、記録の理由 (`cancelled`) とローカルの動きの種類 (`return`) だけとする。承認待ちを捨てるときは、承認の中の変更は捨て、外のものだけを戻す。はじめから Asana に作る作成の取り消しは変えない。
+ローカルのタスクを上げる作成を、利用者が取り消した (TUI の「未送信」・`outbox discard`・`resolve_outbox`) か、それを含む承認待ちを捨てたときも、断られたときと同じ決まりで、下のものを同じトランザクションでローカルに戻し、置けないものを記録する (MUST)。違いは、記録の理由 (`cancelled`) とローカルの動きの種類 (`return`) だけとする。承認待ちを捨てるときは、承認の中の変更は (作ったサブタスクは下のものごと) 捨て、ほかを戻す。はじめから Asana に作る作成の取り消しは変えない。
 根拠: Issue #480; store/desk_return_tree.go (cancelOpTx); TestCancelledSendBringsBackItsTree, TestDiscardedApprovalReturnsWhatIsNotItsOwn, TestAttackCancelledSendFailsAtEveryWrite
 
 #### Scenario: 下に足してから取り消す
@@ -1320,6 +1320,10 @@ TUI でローカルのタスクかプロジェクトを 1 つ消すとき、確�
 #### Scenario: 上げる承認待ちを捨てる
 - **WHEN** AI が上げる承認待ちの下に利用者がサブタスクを足し、その承認を TUI で捨てる
 - **THEN** 利用者のサブタスクは親と一緒にローカルに戻り、承認の中で AI が作ったサブタスクは残らない
+
+#### Scenario: 承認が作ったサブタスクの下に足したもの
+- **WHEN** 上げる承認待ちの中で AI が作ったサブタスクの下に、利用者が孫を足し、その承認を捨てる
+- **THEN** 確かめに消えるものとして孫の名前が出て、捨てると孫もサブタスクと一緒に消える (TestDiscardedApprovalDropsWhatIsUnderItsOwn)
 
 #### Scenario: 下に AI の承認待ちがある
 - **WHEN** 下に AI の承認待ちのサブタスクがあるタスクの作成を「未送信」から取り消す

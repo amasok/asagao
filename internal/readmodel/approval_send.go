@@ -61,6 +61,9 @@ type ApprovalOutside struct {
 	// Fate is what becomes of it when the approval is discarded (the store's
 	// ApprovalOutside): it goes back to the desk with the local-only task it was made under.
 	Fate Fate `json:"-"`
+	// Off is how many things on a task that goes back the desk cannot hold (its assignee, its
+	// kind), besides those of entries listed themselves.
+	Off int `json:"-"`
 }
 
 // Key tells o from another of what goes with an approval (the same thing named once).

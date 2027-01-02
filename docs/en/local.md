@@ -590,9 +590,9 @@ When Asana refused, and when you canceled the send yourself, the subtasks made u
 
 When canceling, the question (in the CLI, `outbox discard --dry-run`) says how many tasks under it come back with it, how many moves are undone and how many things are taken off.
 
-When you discard the approval that was to send it, the changes in that approval are dropped, and only what was added under the task from outside it (subtasks and comments you added, changes of other approvals) comes back with it. While an agent's approval waits under the task, the send cannot be canceled from the changes not sent yet: approve or discard that approval first.
+When you discard the approval that was to send it, the changes in that approval are dropped, and only what was added under the task from outside it (subtasks and comments you added, changes of other approvals) comes back with it. What was added under a subtask that approval makes goes with that subtask (the question before discarding names it among what is removed). While an agent's approval waits under the task, the send cannot be canceled from the changes not sent yet: approve or discard that approval first.
 
-When Asana refuses a task that was to be made in Asana from the start, it does not come back: it stays in `!` as failed, and its subtasks keep waiting to be sent. Canceling that creation yourself deletes the task with everything under it.
+When Asana refuses a task that was to be made in Asana from the start, it does not come back: it stays in `!` as failed, and its subtasks keep waiting to be sent. Canceling that creation yourself deletes the task with everything under it. A local task that was being sent under it comes back to local, but the subtasks and comments added under that one after it was sent are deleted: to keep them, cancel the creation of the local task first.
 
 ### It cannot be sent (checking Asana)
 

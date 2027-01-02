@@ -145,6 +145,28 @@ func TestCancelMarkedSendWithItsTree(t *testing.T) {
 	}
 }
 
+// A task made for Asana marked with its subtask: the subtask goes with it, and is done too.
+func TestCancelMarkedCreateForAsana(t *testing.T) {
+	h, st, clk := waitingHand(t, settings.KeymapVerbs, 160, 60)
+	ctx := context.Background()
+	root, err := st.CreateTaskLocal(ctx, task.NewTask{Name: "ふつうの親", ProjectGID: seeWeb, WorkspaceGID: "w1"}, boardNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := st.CreateTaskLocal(ctx, task.NewTask{Name: "ふつうの子", ParentGID: root, WorkspaceGID: "w1"}, boardNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.onUnsent(root)
+	h.m.waiting.picked = map[int64]bool{opOf(t, st, root).ID: true, opOf(t, st, child).ID: true}
+	h.key("x")
+	clk.at = clk.at.Add(time.Second)
+	h.key("y")
+	if opOf(t, st, root) != nil || opOf(t, st, child) != nil || strings.Contains(h.m.status, "そのまま") {
+		t.Errorf("said %q", h.m.status)
+	}
+}
+
 // The screen was closed while what it would do was read: no question opens elsewhere.
 func TestCancelReadAfterTheScreenClosed(t *testing.T) {
 	h, st, _ := waitingHand(t, settings.KeymapVerbs, 160, 40)
@@ -175,6 +197,11 @@ func TestOutsideLinesTellWhatComesBack(t *testing.T) {
 	h := newHarness(t, 120, 30)
 	o := func(name string, f readmodel.Fate) readmodel.ApprovalOutside {
 		return readmodel.ApprovalOutside{Kind: readmodel.OutsideEntry, GID: "local:" + name, Name: name, Op: "add_comment", Fate: f}
+	}
+	some := o("一部", readmodel.FateReturned)
+	some.Off = 2
+	if s := strings.Join(h.m.outsideLines([]readmodel.ApprovalOutside{some}), ""); !strings.Contains(s, "付いている 2 件は") {
+		t.Errorf("what is taken off is not told: %s", s)
 	}
 	lines := h.m.outsideLines([]readmodel.ApprovalOutside{o("戻る", readmodel.FateReturned), o("消える", readmodel.FateGone), o("外れる", readmodel.FateNotKept)})
 	s := strings.Join(lines, "\n")

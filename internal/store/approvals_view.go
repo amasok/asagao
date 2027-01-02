@@ -231,13 +231,22 @@ func (s *Store) ApprovalOutside(ctx context.Context, id string) ([]readmodel.App
 		if err != nil {
 			return err
 		}
+		off := map[string]int{} // by task, told once: with the first that names it
+		for _, d := range ds {
+			if d.NotKept() && !slices.ContainsFunc(outside, func(o readmodel.ApprovalOutside) bool { return o.GID == d.TaskGID && o.Op == string(d.Kind) }) {
+				off[d.TaskGID]++
+			}
+		}
 		for i := range outside {
 			o := &outside[i]
 			kind := OpCreateTask // (a local subtask)
 			if o.Kind == readmodel.OutsideEntry {
 				kind = Kind(o.Op)
 			}
-			o.Fate = readmodel.FateOf(ds, kind, o.GID)
+			if o.Fate = readmodel.FateOf(ds, kind, o.GID); o.Fate == readmodel.FateReturned {
+				o.Off = off[o.GID]
+				delete(off, o.GID)
+			}
 		}
 		return errPutBack
 	})

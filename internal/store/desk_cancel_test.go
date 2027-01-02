@@ -245,6 +245,49 @@ func TestDiscardedApprovalReturnsWhatIsNotItsOwn(t *testing.T) {
 	wantNothingLocal(t, s)
 }
 
+// What a subtask was made with that the desk cannot hold is counted before it is taken off.
+func TestApprovalOutsideCountsWhatIsTakenOff(t *testing.T) {
+	s, create := approvalScene(t)
+	under(t, s, context.Background(), create.TaskGID, NewTask{Name: "人に頼んだ子", AssigneeGID: "u1", Subtype: "approval"})
+	outside, err := s.ApprovalOutside(tuiCtx(), apvA)
+	must(t, err)
+	off, tagged := 0, 0
+	for _, o := range outside {
+		if o.Name == "人に頼んだ子" {
+			if off += o.Off; o.Fate != readmodel.FateReturned {
+				t.Errorf("%+v", o)
+			}
+		} else {
+			tagged += o.Off // (its tag is an entry, told itself)
+		}
+	}
+	if off != 2 || tagged != 0 {
+		t.Errorf("taken off: %d of the one, %d of the other: %+v", off, tagged, outside)
+	}
+}
+
+// What is under a subtask the approval itself makes goes with that one, and is named before.
+func TestDiscardedApprovalDropsWhatIsUnderItsOwn(t *testing.T) {
+	s, _ := approvalScene(t)
+	own := cacheStr(t, s, "SELECT gid FROM tasks WHERE name = '承認の子'")
+	under(t, s, context.Background(), own, NewTask{Name: "人の孫"})
+	outside, err := s.ApprovalOutside(tuiCtx(), apvA)
+	must(t, err)
+	told := false
+	for _, o := range outside {
+		told = told || o.Name == "人の孫" && o.Fate == readmodel.FateGone
+	}
+	if !told {
+		t.Errorf("it is not told that it goes: %+v", outside)
+	}
+	must(t, s.DiscardApproval(tuiCtx(), apvA, testNow, false))
+	if n := cacheStr(t, s, "SELECT count(*) FROM desk_tasks WHERE name = '人の孫'"); n != "0" {
+		t.Error("it came back")
+	}
+	deskNamed(t, s, "人の子")
+	wantNothingLocal(t, s)
+}
+
 func TestAttackDiscardedApprovalFailsAtEveryWrite(t *testing.T) {
 	failsAtEveryWrite(t, approvalScene, func(s *Store, _ Op) error {
 		return s.DiscardApproval(tuiCtx(), apvA, testNow, false)

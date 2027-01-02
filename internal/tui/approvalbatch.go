@@ -77,6 +77,9 @@ func (m *Model) outsideLines(outside []readmodel.ApprovalOutside) []string {
 		}
 		switch o.Fate {
 		case readmodel.FateReturned:
+			if o.Off > 0 {
+				s = tApvOutSomeOff.F(l, s, o.Off)
+			}
 			back = append(back, "  "+s)
 		case readmodel.FateNotKept:
 			back = append(back, "  "+tApvOutNotKept.F(l, s))

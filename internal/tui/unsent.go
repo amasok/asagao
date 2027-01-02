@@ -200,18 +200,19 @@ type unsentDoneMsg struct {
 
 // resolveShown does action on the change shown.
 func (m *Model) resolveShown(shown outbox.Op, action app.ResolveAction) tea.Cmd {
-	return m.resolveAll([]outbox.Op{shown}, func(outbox.Op) app.ResolveAction { return action })
+	return m.resolveAll([]outbox.Op{shown}, func(outbox.Op) app.ResolveAction { return action }, nil)
 }
 
 // resolveAll does what action says on each of ops, as they were shown ("": left as it is).
-func (m *Model) resolveAll(ops []outbox.Op, action func(outbox.Op) app.ResolveAction) tea.Cmd {
+// One that of said goes along with one before it is done once it is gone.
+func (m *Model) resolveAll(ops []outbox.Op, action func(outbox.Op) app.ResolveAction, of map[int64]readmodel.CancelPreview) tea.Cmd {
 	l, st := m.lang, m.deps.App
 	if cur := m.unsentOp(); cur != nil && slices.ContainsFunc(ops, func(op outbox.Op) bool { return op.ID == cur.ID }) {
 		m.outboxView.acted = cur.ID
 	}
 	return func() tea.Msg {
 		var msg unsentDoneMsg
-		var back []readmodel.Discard // what went back to the desk, and with what (Issue #480)
+		back := false // a local-only task, to the desk (Issue #480)
 		for _, op := range ops {
 			msg.asked = append(msg.asked, op.ID)
 			do := action(op)
@@ -227,7 +228,7 @@ func (m *Model) resolveAll(ops []outbox.Op, action func(outbox.Op) app.ResolveAc
 					msg.err = err
 				}
 				continue
-			case changed && do == app.Discard && recordedIn(back, op): // with its parent, just now
+			case changed && of[op.ID].Gone: // with its parent, just now
 				msg.done++
 				continue
 			case changed:
@@ -236,7 +237,7 @@ func (m *Model) resolveAll(ops []outbox.Op, action func(outbox.Op) app.ResolveAc
 				continue
 			}
 			msg.done++
-			back = append(back, r.Discards...)
+			back = back || r.Returned()
 			if r.Push {
 				msg.requeued = append(msg.requeued, op.ID)
 			}
@@ -262,19 +263,11 @@ func (m *Model) resolveAll(ops []outbox.Op, action func(outbox.Op) app.ResolveAc
 				}
 			}
 		}
-		if len(back) > 0 {
+		if back {
 			msg.said = tUnsentWentBack.In(l)
 		}
 		return msg
 	}
-}
-
-// recordedIn reports whether op went with what ds records: the task it is about went back to
-// the desk, or op itself was taken back.
-func recordedIn(ds []readmodel.Discard, op outbox.Op) bool {
-	return slices.ContainsFunc(ds, func(d readmodel.Discard) bool {
-		return d.TaskGID == op.TaskGID && (d.Kind == op.Kind || d.Reason == readmodel.DiscardReasonCancelled)
-	})
 }
 
 func (m *Model) onUnsentDone(msg unsentDoneMsg) tea.Cmd {
@@ -577,9 +570,9 @@ func (m *Model) askPickedWith(ops []outbox.Op, drop bool, of map[int64]readmodel
 			resolve = append(resolve, op)
 		}
 		if drop {
-			return m.resolveAll(resolve, act)
+			return m.resolveAll(resolve, act, of)
 		}
-		settle := m.resolveAll(resolve, act)
+		settle := m.resolveAll(resolve, act, nil)
 		return func() tea.Msg { // the marked ones alone are sent, once they are settled (onUnsentDone)
 			msg, ok := settle().(unsentDoneMsg)
 			if ok {
