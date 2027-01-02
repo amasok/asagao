@@ -19,7 +19,7 @@ import (
 )
 
 // What was made under a local-only task Asana refuses to make comes back to the desk with
-// it (Issue #472, openspec/changes/keep-refused-subtasks design.md).
+// it (Issue #472, openspec/changes/archive/2027-01-02-keep-refused-subtasks design.md).
 
 // refusedStore is fieldsStore with the moves store's t1c under t1a.
 func refusedStore(t *testing.T) *Store {

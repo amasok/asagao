@@ -17,7 +17,7 @@ import (
 )
 
 // What was made under a local-only task on its way to Asana, when Asana refuses to make
-// it (Issue #472, openspec/changes/keep-refused-subtasks design.md): the subtasks made
+// it (Issue #472, openspec/changes/archive/2027-01-02-keep-refused-subtasks design.md): the subtasks made
 // under it there, with theirs and their comments, were never sent, and would go with it.
 // They come back to the desk with it, where they were made; what the desk cannot hold is
 // recorded as dropped (readmodel.DiscardReasonNotKept), one by one.

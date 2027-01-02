@@ -2,7 +2,7 @@
 
 ## Purpose
 
-ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準。操作の種類、ローカル gid、畳み込みの規則、送る順番、結果ごとの扱い、再送してよいかの判断、照合、状態の移り変わり (Issue #387)、利用者による解決、選んだ変更と先に要るものだけを送ること (Issue #331) を書く。GitHub に固有の送り方は github-write が扱う。コンテキストは「送信待ち」と「同期」(docs/design/context-map.md)。今の実装は `internal/domain/outbox` (state.go・moves.go: 状態と移り変わりの表)、`internal/store` (outbox.go、outbox_states.go、outbox_move.go、outbox_send.go、task_edit.go、tags.go、relations.go、customfields.go、dependencies.go、sections.go、projects.go、notifications.go、results.go、discard*.go) と `internal/sync` (push.go、push_entry.go、withdrawal.go、batch.go、reconcile.go)、`internal/app/outbox.go` (利用者による解決)、`internal/domain/outbox/needs.go`・`internal/app/sendonly.go` (選んだものだけ送る)。
+ローカルの変更を outbox (送信待ちの操作) に積み、Asana に送り (push)、送れたか分からないときに Asana を見て照合する振る舞いの基準。操作の種類、ローカル gid、畳み込みの規則、送る順番、結果ごとの扱い、再送してよいかの判断、照合、状態の移り変わり (Issue #387)、利用者による解決、選んだ変更と先に要るものだけを送ること (Issue #331)、捨てた・取りやめた・ローカルに戻した変更の知らせ分けを書く。ローカルに何を戻すかは local-tasks が扱う。GitHub に固有の送り方は github-write が扱う。コンテキストは「送信待ち」と「同期」(docs/design/context-map.md)。今の実装は `internal/domain/outbox` (state.go・moves.go: 状態と移り変わりの表)、`internal/store` (outbox.go、outbox_states.go、outbox_move.go、outbox_send.go、task_edit.go、tags.go、relations.go、customfields.go、dependencies.go、sections.go、projects.go、notifications.go、results.go、discard*.go) と `internal/sync` (push.go、push_entry.go、withdrawal.go、batch.go、reconcile.go)、`internal/app/outbox.go` (利用者による解決)、`internal/domain/outbox/needs.go`・`internal/app/sendonly.go` (選んだものだけ送る)。
 
 ## Requirements
 
@@ -263,7 +263,7 @@ TUI・CLI・MCP の解決は `app.Outbox.Resolve` を通す (MUST)。`keep_local
 - **THEN** 次に入り口が結果を出すとき、捨てたことを 1 回だけ知らせる
 
 ### Requirement: 取りやめた変更は削除と分けて理由付きで知らせる
-取りやめたもの (マイルストーンへの変更・開始日・カスタムタイプ、削除、作成を断られた親への移動) は、「Asana で削除されたもの」とは別の見出しで知らせ、行に理由を出す (MUST, #285)。`outbox discarded` の文の出力と MCP の note でも、削除と分ける。見分けは、payload が開始日だけ、または種類とカスタムタイプだけの `update_task`・`update_project` か、`delete_task` で、理由がコードでも削除の文でもないこと。`set_parent` は、親を作れなかった理由のものだけ。
+取りやめたもの (マイルストーンへの変更・開始日・カスタムタイプ、削除、作成を断られた親への移動) は、「Asana で削除されたもの」とは別の見出しで知らせ、行に理由を出す (MUST, #285)。`outbox discarded` の文の出力と MCP の note でも、削除と分ける。見分けは、payload が開始日だけ、または種類とカスタムタイプだけの `update_task`・`update_project` か、`delete_task` で、理由がコードでも削除の文でもないこと。`set_parent` は、移した先の親か、動かしたタスク自身を作れなかった理由のものだけ。
 根拠: readmodel/discard.go (Withdrawn、DeletedInAsana); ui/format/format.go (DiscardGroup、DiscardLine); mcpserver/server.go; TestDiscardWithdrawnHeadingAndReason, TestDiscardWithdrawnExcludes
 
 #### Scenario: マイルストーンへの変更を取りやめた
@@ -853,6 +853,30 @@ asagao は、TUI の「未送信」のタブの `y` と CLI の `outbox send <id
 #### Scenario: 送り始める直前の編集
 - **WHEN** 期日の変更を送り始める直前に、同じタスクの名前を変えて同じ操作に合わさる
 - **THEN** 期日と名前の両方が Asana に届き、名前の変更は失われない
+
+### Requirement: 断られてローカルに戻したものの答え
+上げる作成が断られてローカルに戻したタスクは、一緒に上げたサブタスクも下に足したサブタスクも、作成 1 件につき 1 つ、理由 `rejected` で捨てた変更に記録する (MUST)。CLI の書き込みのあとの文と MCP の `note` は、これを「Asana で削除された」と言わず、ローカルに戻したと答え、`sent` は `false` にする。
+根拠: Issue #472; app/pushnow.go (Returned); cli/report.go (pushText); mcpserver/server.go (pushReport); TestPushNowReturnedIsNotDeleted, TestWriteUnderARefusedTask, TestCreateUnderARefusedTask
+
+#### Scenario: サブタスクを作ったら親が断られた
+- **WHEN** MCP の `create_task` で上げている途中のタスクの下にサブタスクを作り、その push で親の作成が 400 で断られる
+- **THEN** 答えは `sent: false` で、`discarded` に親とサブタスクの作成が `reason: "rejected"` で入り、`note` はローカルに戻したと述べる
+
+### Requirement: 付け直しの要るものを分けて知らせる
+作成を断られたタスクに付けていてローカルに置けないものは、削除とも取りやめとも別の見出しで、付いていないので付け直すよう知らせる (MUST)。TUI の 1 行の知らせは、ほかの件数のうち付け直しの要る件数も出す。MCP の `note` も件数を分ける。
+根拠: Issue #472; readmodel/discard.go (NotKept); ui/format/format.go (DiscardGroup); tui/write.go (discardStatus); readmodel/sendonly.go (DiscardOf); TestDiscardNotKeptLine, TestDiscardStatusCountsWhatIsNotKept, TestSendOnlyRejectedSaysWhatCameBack
+
+#### Scenario: 作れなかったタスクの添付
+- **WHEN** ローカルのタスクを上げる作成が 400 で断られ、その下のサブタスクに付けた添付を取りやめる
+- **THEN** 付け直しの見出しの下に理由付きで出し、全文の欄にファイルの場所を出す。「消えたものはありません」とは言わない
+
+### Requirement: 作れなかったタスクの移動は取りやめとして知らせる
+作成を断られたタスクの下に作ったタスクの未送信の移動は、取り消して捨てた変更に記録し、取りやめの見出しの下に理由付きで出す (MUST)。
+根拠: Issue #472; readmodel/discard.go (DiscardReasonMovedNotMade); TestRefusedTreeUndoesTheMoves
+
+#### Scenario: 下のサブタスクを並べ替えていた
+- **WHEN** 上げている途中のタスクの下に作った 2 つのサブタスクの片方を、もう片方の下へ移し、親の作成が 400 で断られる
+- **THEN** 2 つとも作った場所でローカルに戻り、移動は取りやめの見出しの下に出る
 
 ## 未確認
 
