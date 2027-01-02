@@ -112,6 +112,9 @@ func TestDiscardGroupAttack(t *testing.T) {
 		{readmodel.Discard{Reason: "deleted"}, 0},
 		{readmodel.Discard{Kind: outbox.KindCreateTask, Reason: readmodel.DiscardReasonRejected}, 2},
 		{readmodel.Discard{Kind: outbox.KindCreateTask, Reason: readmodel.DiscardReasonResetReturned}, 2},
+		{readmodel.Discard{Kind: outbox.KindAddTag, Reason: readmodel.DiscardReasonNotKept(i18n.Ja, "T")}, 4},
+		{readmodel.Discard{Kind: outbox.KindUpdateTask, Reason: readmodel.DiscardReasonNotKept(i18n.En, "T"),
+			Payload: map[string]any{"resource_subtype": "approval"}}, 4}, // (looks like a withdrawal)
 		{readmodel.Discard{}, 0},
 	} {
 		if got := DiscardGroup(c.d); got != c.want {
@@ -125,7 +128,8 @@ func TestDiscardGroupAttack(t *testing.T) {
 	}
 	for _, l := range []i18n.Lang{i18n.En, i18n.Ja} {
 		h := DiscardHeadings(l)
-		if len(h) != 4 || h[0] != DiscardNotice(l) || h[1] != DiscardChangedNotice(l) || h[2] != DiscardReturnedNotice(l) || h[3] != DiscardWithdrawnNotice(l) {
+		if len(h) != 5 || h[0] != DiscardNotice(l) || h[1] != DiscardChangedNotice(l) || h[2] != DiscardReturnedNotice(l) || h[3] != DiscardWithdrawnNotice(l) ||
+			h[4] != DiscardNotKeptNotice(l) {
 			t.Errorf("headings in %v: %q", l, h)
 		}
 	}

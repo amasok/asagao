@@ -114,18 +114,25 @@ func DiscardChangedNotice(l i18n.Lang) string { return tDiscardChanged.In(l) }
 // nothing was deleted.
 func DiscardWithdrawnNotice(l i18n.Lang) string { return tDiscardWithdrawn.In(l) }
 
+// DiscardNotKeptNotice heads the notice about what was on a task Asana refused to make and
+// the desk cannot hold (Discard.NotKept, Issue #472): the user adds it again.
+func DiscardNotKeptNotice(l i18n.Lang) string { return tDiscardNotKept.In(l) }
+
 // DiscardHeadings are the headings, in the order they are told.
 func DiscardHeadings(l i18n.Lang) []string {
-	return []string{DiscardNotice(l), DiscardChangedNotice(l), DiscardReturnedNotice(l), DiscardWithdrawnNotice(l)}
+	return []string{DiscardNotice(l), DiscardChangedNotice(l), DiscardReturnedNotice(l), DiscardWithdrawnNotice(l), DiscardNotKeptNotice(l)}
 }
 
 // DiscardGroup is which of DiscardHeadings a dropped change is told under (an index into
 // it): DiscardReturnedNotice for a send that went back to the desk, DiscardChangedNotice
 // for a confirmed custom field change whose value changed in Asana,
-// DiscardWithdrawnNotice for a part of a change taken out with its reason, DiscardNotice
-// for the others.
+// DiscardWithdrawnNotice for a part of a change taken out with its reason,
+// DiscardNotKeptNotice for what the desk cannot hold of a task that went back to it,
+// DiscardNotice for the others.
 func DiscardGroup(d readmodel.Discard) int {
 	switch {
+	case d.NotKept():
+		return 4
 	case d.ReturnedToDesk():
 		return 2
 	case d.ConfirmedBeforeChanged():
@@ -162,7 +169,7 @@ func DiscardLine(l i18n.Lang, d readmodel.Discard) string {
 		s = tParen.F(l, s, tRejectedReturned.In(l))
 	case d.IsReset():
 		s = tParen.F(l, s, tReset.In(l))
-	case d.ConfirmedBeforeChanged(), d.Withdrawn(): // why, as Asana's answer said it (#285)
+	case d.ConfirmedBeforeChanged(), d.Withdrawn(), d.NotKept(): // why, as Asana's answer said it (#285)
 		s = tParen.F(l, s, d.Reason)
 	}
 	return termsafe.String(OneLineValue(s)) // Asana's value in the reason may have line breaks (Issue #187)

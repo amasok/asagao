@@ -31,6 +31,8 @@ func TestDiscardWithdrawnHeadingAndReason(t *testing.T) {
 		// a move under a task Asana did not take
 		{Kind: outbox.KindSetParent, Reason: readmodel.DiscardReasonParentNotMade(i18n.Ja, "P"), Payload: map[string]any{"parent": "local:1"}},
 		{Kind: outbox.KindSetParent, Reason: readmodel.DiscardReasonParentNotMade(i18n.En, "P"), Payload: map[string]any{"parent": "local:1"}},
+		// a move of a task Asana did not take (Issue #472)
+		{Kind: outbox.KindSetParent, Reason: readmodel.DiscardReasonMovedNotMade(i18n.Ja, "P"), Payload: map[string]any{"parent": "1"}},
 	} {
 		if !w.Withdrawn() || DiscardGroup(w) != 3 {
 			t.Errorf("%+v not told as withdrawn", w)
@@ -46,6 +48,17 @@ func TestDiscardWithdrawnHeadingAndReason(t *testing.T) {
 	d.Reason = "a\x1b[31mb\nc"
 	if line := DiscardLine(i18n.En, d); strings.ContainsAny(line, "\x1b\n") {
 		t.Errorf("unsafe line %q", line)
+	}
+}
+
+// What the desk cannot hold of a refused task says so, and whose it was (Issue #472): the
+// summary with the names, safe to show whatever they hold.
+func TestDiscardNotKeptLine(t *testing.T) {
+	d := readmodel.Discard{Kind: outbox.KindUpdateTask, TaskName: "子", Summary: "担当者の変更 (佐藤\x1b[31m 花子)",
+		Reason: readmodel.DiscardReasonNotKept(i18n.Ja, "子"), Payload: map[string]any{"assignee": "1"}}
+	line := DiscardLine(i18n.Ja, d)
+	if !strings.Contains(line, "花子") || !strings.Contains(line, "ローカルには置けません (タスク: 子)") || strings.Contains(line, "\x1b") {
+		t.Errorf("line %q", line)
 	}
 }
 
