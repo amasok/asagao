@@ -58,6 +58,9 @@ type ApprovalOutside struct {
 	Op         string `json:"op,omitempty"`
 	ApprovalID string `json:"approval_id,omitempty"`
 	Seq        int    `json:"seq,omitempty"`
+	// Fate is what becomes of it when the approval is discarded (the store's
+	// ApprovalOutside): it goes back to the desk with the local-only task it was made under.
+	Fate Fate `json:"-"`
 }
 
 // Key tells o from another of what goes with an approval (the same thing named once).

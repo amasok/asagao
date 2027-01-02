@@ -247,7 +247,7 @@ Asana にもうあるタスクだけを変える操作 (更新・カスタムフ
 - **THEN** 反映を待つ 5 分のあいだは自動確認中のまま残し、過ぎても同じなら、そのタスクに決めず、送り直さず、`failed` にして利用者に任せる (TestLostDuplicateIsNotAColleagues)
 
 ### Requirement: 利用者による解決
-TUI・CLI・MCP の解決は `app.Outbox.Resolve` を通す (MUST)。`keep_local` と `keep_remote` は `conflict` だけ、`retry` は `failed` だけ、`discard` はどの状態でもできる。`sending` の操作は断る。`retry` は試した回数を 0 に戻し、Asana を確かめずに `pending` にする。捨てた操作はローカルで元に戻し (作成ならローカルのタスクとサブタスクを消す)、取り直す対象のタスクを返す。
+TUI・CLI・MCP の解決は `app.Outbox.Resolve` を通す (MUST)。`keep_local` と `keep_remote` は `conflict` だけ、`retry` は `failed` だけ、`discard` はどの状態でもできる。`sending` の操作は断る。`retry` は試した回数を 0 に戻し、Asana を確かめずに `pending` にする。捨てた操作はローカルで元に戻し (作成ならサブタスクごと消す。ローカルから上げた作成は木ごと戻す: local-tasks)、取り直す対象のタスクを返す。
 根拠: internal/app/outbox.go ((*Outbox).Resolve); store/outbox.go:435-595; TestResolveStateRules, TestResolveRefusesSending, TestRetryResetsAttempts, TestDiscardOpByKind
 
 #### Scenario: 送信中の操作を捨てようとする
@@ -275,7 +275,7 @@ TUI・CLI・MCP の解決は `app.Outbox.Resolve` を通す (MUST)。`keep_local
 - **THEN** 移したタスクは元の場所に戻り、その `set_parent` も捨てた変更に記録して、取りやめの見出しの下に理由付きで出す (TestRejectedSendTellsTheMovesUnderIt)
 
 ### Requirement: 捨てた理由と要約には表示の文言を保存しない
-捨てた理由は、初期化で消したものはコード `reset` (`readmodel.DiscardReasonReset`)、それ以外は Asana の応答を述べる文で保存する (MUST)。表示の文言は保存せず、#82 より前の日本語の文はマイグレーションで `reset` にする。CLI と MCP は `reason` を保存したまま返す。要約は `Store.SetDescribeChange` で渡された説明で記録し、なければ空にして、表示のときに種類と payload から作る。
+捨てた理由は、初期化で消したものはコード `reset` (`readmodel.DiscardReasonReset`)、ローカルに戻した作成は `rejected` (断られた)・`cancelled` (取り消した)、それ以外は Asana の応答を述べる文で保存する (MUST)。表示の文言は保存せず、#82 より前の日本語の文はマイグレーションで `reset` にする。CLI と MCP は `reason` を保存したまま返す。要約は `Store.SetDescribeChange` で渡された説明で記録し、なければ空にして、表示のときに種類と payload から作る。
 根拠: store/schema.go (最後のマイグレーション); readmodel/discard.go (DiscardReasonReset、IsReset); TestMigrateResetReasonToCode, TestResetDiscardReasonAndSummary, TestOpenStoreDescribesDroppedChanges
 
 #### Scenario: 初期化で変更を捨てた

@@ -15,4 +15,5 @@ var (
 	tResolveKeepRemote = i18n.New("Asana の値を採用して取り消し", "take Asana's value and cancel it")
 	tResolveRetry      = i18n.New("もう一度送信", "send it again")
 	tResolveDiscard    = i18n.New("取り消し", "cancel it")
+	tListSemicolon     = i18n.New("。", "; ")
 )

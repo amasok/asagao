@@ -180,7 +180,7 @@ tools = ["core", "view"]
 | `mark_notifications` | 通知を既読 / 未読にする |
 | `link_pull_request` / `unlink_pull_request` | GitHub の PR をタスクに結ぶ / 結び付けを外す（`task`・`pull_request`）。`task` はローカルのタスクの `desk:…` も（上げている途中・上げ終えた・GitHub に送ったものは断る）。結べるのはキャッシュにある PR・見るリポジトリの PR・自分の PR だけ。TUI で決めた組はやり直さない。合わせて 1 時間に 60 回まで |
 | `add_time_entry` / `update_time_entry` / `delete_time_entry` | 作業時間を記録する / 直す / 削除する（削除は `dry_run` で確かめられる） |
-| `resolve_outbox` | 送れなかった変更を解決（こちらを採用 / Asana を採用 / 再送 / 取り消し） |
+| `resolve_outbox` | 送れなかった変更を解決（こちらを採用 / Asana を採用 / 再送 / 取り消し）。ローカルから上げた作成の取り消しは、下に足したものも一緒にローカルに戻し、`discarded` と `note` で答える |
 | `save_view` / `rename_view` / `delete_view` | プロジェクトの名前付きビューを保存 / 名前の変更 / 削除（`views.toml`、この PC だけ。Asana にも outbox にも書かない）。`save_view` は `project`・`name`・`mode`・`status`・`tags`・`tag_match`・`fields`・`assignees`・`group_by`・`where`（`"all"`（既定。Asana とローカルの両方）・`"local"`・`"asana"`）・`columns`（TUI の行に出す項目を出す順に。`"assignee"`・`"due"`・`"tags"`・`"field:<名前か gid>"`、何も出さないなら `["none"]`。無いか `[]` ならプロジェクトの設定に従う）。タグ・項目・人・列のフィールドの名前はキャッシュで確かめて gid で書く。同じ名前は `overwrite: true` で置き換える。1 つのプロジェクトに 20 個まで（[名前付きビュー](features.md#プロジェクトの名前付きビュー)）。`project` はローカルのプロジェクト（`desk:…` か名前。両方に当たる名前は Asana のほう）も受け、そのビューは `mode`・`status`・`columns` の `"due"`・`"none"` だけ（`where: "local"` は受けて書かない。[ローカルのプロジェクトのビュー](features.md#ローカルのプロジェクトのビュー)） |
 
 長さには上限があります。名前（タスク・プロジェクト・セクション・タグの名前、ステータス更新とブリーフのタイトル）は 1,024 文字、本文（タスクとプロジェクトの説明、コメント、ステータス更新とブリーフの本文）は 65,000 文字までです（マークダウンのまま数え、コメントは末尾に付ける 1 行も入れて数えます。`write_batch`・ローカルのタスクと同じ）。超えると「説明が長すぎます（65000 文字まで、70000 文字あります）」のように断り、何も書きません。Asana にもともとある長い名前や本文は、そのまま残せます（ほかの項目だけを変えられ、同じ内容をもう一度渡しても断りません）。複製の名前を省いたときの「… のコピー」が上限を超えるなら、元の名前のほうを切ります。

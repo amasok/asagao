@@ -124,8 +124,7 @@ func (m *Model) handleUnsentKey(cmd string) (tea.Cmd, bool) {
 			if ids := m.toSend(); cmd == cmdGoOn && len(ids) == len(m.waiting.picked) {
 				return m.sendAlone(ids, nil), true // (nothing is overwritten: not asked)
 			}
-			m.askPicked(cmd == cmdDiscard)
-			return nil, true
+			return m.askPicked(cmd == cmdDiscard), true
 		}
 		if op == nil {
 			return nil, true
@@ -212,6 +211,7 @@ func (m *Model) resolveAll(ops []outbox.Op, action func(outbox.Op) app.ResolveAc
 	}
 	return func() tea.Msg {
 		var msg unsentDoneMsg
+		var back []readmodel.Discard // what went back to the desk, and with what (Issue #480)
 		for _, op := range ops {
 			msg.asked = append(msg.asked, op.ID)
 			do := action(op)
@@ -227,12 +227,16 @@ func (m *Model) resolveAll(ops []outbox.Op, action func(outbox.Op) app.ResolveAc
 					msg.err = err
 				}
 				continue
+			case changed && do == app.Discard && recordedIn(back, op): // with its parent, just now
+				msg.done++
+				continue
 			case changed:
 				msg.left++
 				msg.changed = true
 				continue
 			}
 			msg.done++
+			back = append(back, r.Discards...)
 			if r.Push {
 				msg.requeued = append(msg.requeued, op.ID)
 			}
@@ -258,8 +262,19 @@ func (m *Model) resolveAll(ops []outbox.Op, action func(outbox.Op) app.ResolveAc
 				}
 			}
 		}
+		if len(back) > 0 {
+			msg.said = tUnsentWentBack.In(l)
+		}
 		return msg
 	}
+}
+
+// recordedIn reports whether op went with what ds records: the task it is about went back to
+// the desk, or op itself was taken back.
+func recordedIn(ds []readmodel.Discard, op outbox.Op) bool {
+	return slices.ContainsFunc(ds, func(d readmodel.Discard) bool {
+		return d.TaskGID == op.TaskGID && (d.Kind == op.Kind || d.Reason == readmodel.DiscardReasonCancelled)
+	})
 }
 
 func (m *Model) onUnsentDone(msg unsentDoneMsg) tea.Cmd {
@@ -309,8 +324,62 @@ func (m *Model) onUnsentDone(msg unsentDoneMsg) tea.Cmd {
 
 // --- the questions ---
 
+// unsentCancelMsg is what cancelling ops, one after the other, would do (preview, one of
+// each): ask opens the question that says it.
+type unsentCancelMsg struct {
+	preview []readmodel.CancelPreview
+	err     error
+	ask     func(m *Model, preview []readmodel.CancelPreview)
+}
+
+// mayReturn reports whether cancelling op may take more than op back to the desk: only the
+// store knows whether it sends a local-only task.
+func mayReturn(op outbox.Op) bool {
+	return op.Kind == outbox.KindCreateTask && op.Place != outbox.PlaceGitHub
+}
+
+// askCancel reads what cancelling ops would do, then asks by ask.
+func (m *Model) askCancel(ops []outbox.Op, ask func(m *Model, preview []readmodel.CancelPreview)) tea.Cmd {
+	m.waiting.asking = true
+	st := m.deps.App
+	return func() tea.Msg {
+		preview, err := st.Outbox().PreviewCancel(m.ctx, ops)
+		return unsentCancelMsg{preview: preview, err: err, ask: ask}
+	}
+}
+
+func (msg unsentCancelMsg) handle(m *Model) tea.Cmd {
+	m.waiting.asking = false
+	if msg.err != nil {
+		m.status = tWriteError.F(m.lang, errText(m.lang, msg.err))
+		return nil
+	}
+	if msg.ask == nil || !m.showing(overlayWaiting) || m.apv.section != sectionUnsent {
+		return nil // (closed meanwhile)
+	}
+	msg.ask(m, msg.preview)
+	return nil
+}
+
 // askResolve asks before action on op: what it is about and what is lost.
 func (m *Model) askResolve(op outbox.Op, action app.ResolveAction) tea.Cmd {
+	if action != app.Discard || !mayReturn(op) {
+		m.askResolveWith(op, action, nil)
+		return nil
+	}
+	return m.askCancel([]outbox.Op{op}, func(m *Model, preview []readmodel.CancelPreview) {
+		p := preview[0]
+		if p.Err != nil {
+			m.status = tWriteError.F(m.lang, errText(m.lang, p.Err))
+			return
+		}
+		// (gone meanwhile: yes finds it so, and says it)
+		m.askResolveWith(op, action, format.CancelLines(m.lang, p.Discards))
+	})
+}
+
+// askResolveWith is askResolve, back saying what goes back to the desk.
+func (m *Model) askResolveWith(op outbox.Op, action app.ResolveAction, back []string) {
 	l := m.lang
 	where := unsentWhere(op)
 	var title string
@@ -329,17 +398,16 @@ func (m *Model) askResolve(op outbox.Op, action app.ResolveAction) tea.Cmd {
 	inner := max(1, m.windowSize(confirmWidth, m.bodyHeight()).w-4)
 	vs := m.shownValues(format.ConflictValuesApart(l, op))
 	for _, valW := range []int{inner * 2, inner, inner / 2, 12} {
-		m.waiting.ask.lines = m.resolveLines(op, action, vs, max(4, valW))
+		m.waiting.ask.lines = m.resolveLines(op, action, vs, back, max(4, valW))
 		if m.askFits(layerOf(layerWaitAsk)) {
 			break
 		}
 	}
-	return nil
 }
 
 // resolveLines are the lines of askResolve, each of the values vs at most valW wide: from a
 // little before where the two differ.
-func (m *Model) resolveLines(op outbox.Op, action app.ResolveAction, vs []unsentValue, valW int) []string {
+func (m *Model) resolveLines(op outbox.Op, action app.ResolveAction, vs []unsentValue, back []string, valW int) []string {
 	short := func(s string) string { return ansi.Truncate(s, valW, "…") }
 	lines := []string{"  " + short(m.unsentName(op))}
 	if action == app.Discard {
@@ -359,24 +427,30 @@ func (m *Model) resolveLines(op outbox.Op, action app.ResolveAction, vs []unsent
 		}
 	}
 	if action != app.KeepLocal {
-		if s := m.dropWarning(op); s != "" {
-			lines = append(lines, "", m.st.today.Render(s))
+		for i, s := range m.dropWarnings(op, back) {
+			if i == 0 {
+				lines = append(lines, "")
+			}
+			lines = append(lines, m.st.today.Render(s))
 		}
 	}
 	return lines
 }
 
-// dropWarning is what else must be known before op is dropped ("": nothing).
-func (m *Model) dropWarning(op outbox.Op) string {
+// dropWarnings are what else must be known before op is dropped, back what goes back to the
+// desk with it (format.CancelLines).
+func (m *Model) dropWarnings(op outbox.Op, back []string) []string {
 	switch {
 	case op.Verify && op.Place == outbox.PlaceGitHub:
-		return tUnsentMayBeOnGH.In(m.lang)
+		return []string{tUnsentMayBeOnGH.In(m.lang)}
 	case op.Verify:
-		return tUnsentMayBeThere.In(m.lang)
+		return append([]string{tUnsentMayBeThere.In(m.lang)}, back...)
+	case len(back) > 0:
+		return back
 	case op.State != outbox.StateConflict && op.Kind == outbox.KindCreateTask:
-		return tUnsentMadeGoes.In(m.lang)
+		return []string{tUnsentMadeGoes.In(m.lang)}
 	}
-	return ""
+	return nil
 }
 
 // goOn is what sending does with op ("": nothing can be done).
@@ -395,14 +469,32 @@ const unsentListed = 8
 
 // askPicked asks before the marked changes are sent (or dropped: drop), naming what happens
 // to each.
-func (m *Model) askPicked(drop bool) {
-	l := m.lang
-	var ops []outbox.Op
+func (m *Model) askPicked(drop bool) tea.Cmd {
+	var ops, dropped []outbox.Op
 	for _, op := range m.outboxView.ops { // (the conflicts first, as they are listed)
 		if m.waiting.picked[op.ID] {
 			ops = append(ops, op)
+			if op.State != outbox.StateSending {
+				dropped = append(dropped, op)
+			}
 		}
 	}
+	if !drop || !slices.ContainsFunc(dropped, mayReturn) {
+		m.askPickedWith(ops, drop, nil)
+		return nil
+	}
+	return m.askCancel(dropped, func(m *Model, preview []readmodel.CancelPreview) {
+		of := map[int64]readmodel.CancelPreview{}
+		for i, op := range dropped {
+			of[op.ID] = preview[i]
+		}
+		m.askPickedWith(ops, drop, of)
+	})
+}
+
+// askPickedWith is askPicked of ops, of saying what cancelling each of them would do.
+func (m *Model) askPickedWith(ops []outbox.Op, drop bool, of map[int64]readmodel.CancelPreview) {
+	l := m.lang
 	act := func(op outbox.Op) app.ResolveAction {
 		switch {
 		case op.State == outbox.StateSending:
@@ -417,8 +509,19 @@ func (m *Model) askPicked(drop bool) {
 	pending := func(op outbox.Op) bool { return op.State == outbox.StatePending && !op.Verify }
 	var lines []string
 	more, over := 0, 0
+	moreBack, moreOff := 0, 0
+	var taken []readmodel.Discard // by those before
 	for i, op := range ops {
+		p := of[op.ID]
+		taken = append(taken, p.Discards...)
 		if i >= unsentListed {
+			for _, d := range p.Discards {
+				if d.NotKept() {
+					moreOff++
+				} else if d.Reason == readmodel.DiscardReasonCancelled {
+					moreBack++
+				}
+			}
 			more++
 			if op.State == outbox.StateConflict {
 				over++
@@ -429,10 +532,21 @@ func (m *Model) askPicked(drop bool) {
 		switch {
 		case act(op) == "" && !(!drop && pending(op)):
 			what = tUnsentNotOnce.F(l, format.OpLabel(l, op))
+		case p.Err != nil:
+			what = tUnsentRefused.F(l, errText(l, p.Err))
+		case p.Gone:
+			switch readmodel.FateOf(taken, op.Kind, op.TaskGID) {
+			case readmodel.FateReturned:
+				what = tUnsentAlongBack.In(l)
+			case readmodel.FateNotKept:
+				what = tUnsentAlongOff.In(l)
+			default:
+				what = tUnsentAlongGone.In(l)
+			}
 		case drop:
 			_, what = m.unsentWords(op)
-			if s := m.dropWarning(op); s != "" {
-				what += " (" + s + ")"
+			if s := m.dropWarnings(op, format.CancelLines(l, p.Discards)); len(s) > 0 {
+				what += " (" + strings.Join(s, tUnsentAnd.In(l)) + ")"
 			}
 		default:
 			what, _ = m.unsentWords(op)
@@ -444,6 +558,9 @@ func (m *Model) askPicked(drop bool) {
 		lines = append(lines, "  "+tUnsentMoreDrop.F(l, more))
 	case more > 0:
 		lines = append(lines, "  "+tUnsentMoreMarked.F(l, more, over))
+	}
+	if moreBack+moreOff > 0 {
+		lines = append(lines, "  "+tUnsentMoreBack.F(l, moreBack, moreOff))
 	}
 	title := tUnsentAskGoAll
 	if drop {

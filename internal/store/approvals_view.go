@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/amasok/asagao/internal/domain/approval"
 	"github.com/amasok/asagao/internal/domain/outbox"
@@ -216,14 +218,32 @@ func renameAwaited(ops []Op) (name string, ok bool) {
 
 // ApprovalOutside returns what is not approval id's but would go with it when it is
 // discarded (entryClosureTx): other approvals' or the user's entries naming a task it
-// creates, local subtasks of one, each named as the cache has it.
+// creates, local subtasks of one, each named as the cache has it. What becomes of each
+// (Fate) is found by discarding it and putting everything back.
 func (s *Store) ApprovalOutside(ctx context.Context, id string) ([]readmodel.ApprovalOutside, error) {
 	var outside []readmodel.ApprovalOutside
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		var err error
-		_, outside, err = entryClosureTx(ctx, tx, id, nil)
-		return err
+		if _, outside, err = entryClosureTx(ctx, tx, id, nil); err != nil || len(outside) == 0 {
+			return err
+		}
+		ds, err := s.cancelApprovalOpsTx(discardingApproval(ctx), tx, id, time.Now())
+		if err != nil {
+			return err
+		}
+		for i := range outside {
+			o := &outside[i]
+			kind := OpCreateTask // (a local subtask)
+			if o.Kind == readmodel.OutsideEntry {
+				kind = Kind(o.Op)
+			}
+			o.Fate = readmodel.FateOf(ds, kind, o.GID)
+		}
+		return errPutBack
 	})
+	if errors.Is(err, errPutBack) {
+		err = nil
+	}
 	return outside, err
 }
 

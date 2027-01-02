@@ -26,12 +26,15 @@ type OutboxStore interface {
 	UnsentOps(ctx context.Context) ([]outbox.Op, error)
 	ResolveKeepLocal(ctx context.Context, id int64) error
 	RetryOp(ctx context.Context, id int64) error
-	DiscardOp(ctx context.Context, id int64) error
 	// The same of the entry shown, compared with it in the transaction that resolves it
 	// (changed: it is not that one any more, nothing was done).
 	KeepLocalShown(ctx context.Context, shown outbox.Op) (changed bool, err error)
 	RetryShown(ctx context.Context, shown outbox.Op) (changed bool, err error)
-	DiscardShown(ctx context.Context, shown outbox.Op) (changed bool, err error)
+	// CancelOp drops entry id, as shown (nil: whatever it is); ds is what it recorded of a
+	// send of a local-only task, which went back to the desk. PreviewCancel says what
+	// cancelling the entries shown in order would do, and does nothing.
+	CancelOp(ctx context.Context, id int64, shown *outbox.Op) (ds []readmodel.Discard, changed bool, err error)
+	PreviewCancel(ctx context.Context, shown []outbox.Op) ([]readmodel.CancelPreview, error)
 	PendingDiscards(ctx context.Context) ([]readmodel.Discard, error)
 	MarkDiscardsNotified(ctx context.Context, ids []int64) error
 }
@@ -101,6 +104,20 @@ type Resolution struct {
 	// change was dropped ("" when there is nothing to fetch: the entry created the task,
 	// the task only exists locally, or the entry is about a section or project).
 	RefreshGID string
+	// Discards are what cancelling the send of a local-only task recorded: what went back to
+	// the desk, and what it cannot hold (Issue #480). They are still to be announced.
+	Discards []readmodel.Discard
+}
+
+// Returned reports whether what was cancelled went back to the desk.
+func (r Resolution) Returned() bool { return len(r.Discards) > 0 }
+
+// PreviewCancel says what cancelling the changes shown, one after the other, would do.
+func (o *Outbox) PreviewCancel(ctx context.Context, shown []outbox.Op) ([]readmodel.CancelPreview, error) {
+	if err := refuseWhenApproving(ctx); err != nil {
+		return nil, err
+	}
+	return o.Store.PreviewCancel(ctx, shown)
 }
 
 // Resolve applies action to outbox entry id in the local store.
@@ -129,7 +146,7 @@ func (o *Outbox) Resolve(ctx context.Context, id int64, action ResolveAction, ch
 	r, _, err := resolve(ctx, *op, action, resolveBy{
 		keepLocal: func(ctx context.Context) (bool, error) { return false, o.Store.ResolveKeepLocal(ctx, id) },
 		retry:     func(ctx context.Context) (bool, error) { return false, o.Store.RetryOp(ctx, id) },
-		discard:   func(ctx context.Context) (bool, error) { return false, o.Store.DiscardOp(ctx, id) },
+		cancel:    func(ctx context.Context) ([]readmodel.Discard, bool, error) { return o.Store.CancelOp(ctx, id, nil) },
 	})
 	return r, err
 }
@@ -145,14 +162,17 @@ func (o *Outbox) ResolveShown(ctx context.Context, shown outbox.Op, action Resol
 	return resolve(ctx, shown, action, resolveBy{
 		keepLocal: func(ctx context.Context) (bool, error) { return o.Store.KeepLocalShown(ctx, shown) },
 		retry:     func(ctx context.Context) (bool, error) { return o.Store.RetryShown(ctx, shown) },
-		discard:   func(ctx context.Context) (bool, error) { return o.Store.DiscardShown(ctx, shown) },
+		cancel: func(ctx context.Context) ([]readmodel.Discard, bool, error) {
+			return o.Store.CancelOp(ctx, shown.ID, &shown)
+		},
 	})
 }
 
 // resolveBy is what the store does for each action, and whether it found another change
 // than the one shown.
 type resolveBy struct {
-	keepLocal, retry, discard func(context.Context) (changed bool, err error)
+	keepLocal, retry func(context.Context) (changed bool, err error)
+	cancel           func(context.Context) (ds []readmodel.Discard, changed bool, err error)
 }
 
 // resolve does action to op by by, when its state takes it.
@@ -183,7 +203,7 @@ func resolve(ctx context.Context, op outbox.Op, action ResolveAction, by resolve
 		if action == KeepRemote && op.State != outbox.StateConflict {
 			return r, false, wrong
 		}
-		if changed, err = by.discard(ctx); err == nil {
+		if r.Discards, changed, err = by.cancel(ctx); err == nil {
 			r.RefreshGID = refreshTarget(op)
 		}
 	default:

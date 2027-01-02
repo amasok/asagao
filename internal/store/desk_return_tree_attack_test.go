@@ -96,12 +96,19 @@ func faultScene(t *testing.T) (*Store, Op) {
 
 // A failure of any single write, of any table, leaves every table as it was.
 func TestAttackRefusedTreeFailsAtEveryWrite(t *testing.T) {
-	ctx := context.Background()
+	failsAtEveryWrite(t, faultScene, func(s *Store, create Op) error {
+		_, _, err := s.DiscardRejectedSend(context.Background(), create.ID, "400", testNow.Add(time.Hour))
+		return err
+	})
+}
+
+// failsAtEveryWrite does do in scene with each of its writes failing, one after the other.
+func failsAtEveryWrite(t *testing.T, scene func(*testing.T) (*Store, Op), do func(*Store, Op) error) {
 	for _, table := range []string{"desk_tasks", "desk_comments", "desk_field_values", "desk_activity", "discarded_changes",
 		"outbox", "approvals", "tasks", "sync_state", "stories"} {
 		for _, verb := range []string{"INSERT", "UPDATE", "DELETE"} {
 			t.Run(table+" "+verb, func(t *testing.T) {
-				s, create := faultScene(t)
+				s, create := scene(t)
 				execT(t, s, "CREATE TABLE fault(n INTEGER)")
 				execT(t, s, "INSERT INTO fault VALUES(0)")
 				execT(t, s, fmt.Sprintf(`CREATE TRIGGER broken BEFORE %s ON %s BEGIN UPDATE fault SET n = n - 1;
@@ -109,7 +116,7 @@ func TestAttackRefusedTreeFailsAtEveryWrite(t *testing.T) {
 				before := dumpRows(t, s)
 				for k := 1; k < 200; k++ {
 					execT(t, s, "UPDATE fault SET n = ?", k)
-					_, _, err := s.DiscardRejectedSend(ctx, create.ID, "400", testNow.Add(time.Hour))
+					err := do(s, create)
 					if err == nil {
 						if n := cacheStr(t, s, "SELECT n FROM fault"); n == "0" || strings.HasPrefix(n, "-") {
 							t.Fatalf("write %d failed and nothing was said", k)
@@ -186,6 +193,11 @@ func secondStore(t *testing.T, s *Store) *Store {
 // Another process writes into the tree while it is refused: each write either comes back
 // (or is recorded), or is refused to its writer. Nothing is left behind, nothing twice.
 func TestAttackRefusedTreeWithConcurrentWrites(t *testing.T) {
+	endsAmidWrites(t, func(s *Store, create Op) { refuse(t, s, create) })
+}
+
+// endsAmidWrites ends the send of a task by end while another process writes under it.
+func endsAmidWrites(t *testing.T, end func(*Store, Op)) {
 	ctx := context.Background()
 	for round := range 12 {
 		s := refusedStore(t)
@@ -233,7 +245,7 @@ func TestAttackRefusedTreeWithConcurrentWrites(t *testing.T) {
 			}
 		}()
 		<-started
-		refuse(t, s, create)
+		end(s, create)
 		wg.Wait()
 		for _, n := range tasks {
 			if got := cacheStr(t, s, "SELECT count(*) FROM desk_tasks WHERE name = ?", n); got != "1" {

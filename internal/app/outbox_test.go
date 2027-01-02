@@ -28,6 +28,7 @@ type outboxStore struct {
 	discardErr error
 	markErr    error
 	marked     []int64
+	cancelled  []readmodel.Discard
 }
 
 func (f *outboxStore) PendingDiscards(context.Context) ([]readmodel.Discard, error) {
@@ -60,9 +61,18 @@ func (f *outboxStore) RetryOp(_ context.Context, id int64) error {
 	return f.err
 }
 
-func (f *outboxStore) DiscardOp(_ context.Context, id int64) error {
-	f.calls = append(f.calls, fmt.Sprint("DiscardOp ", id))
-	return f.err
+func (f *outboxStore) CancelOp(_ context.Context, id int64, shown *outbox.Op) ([]readmodel.Discard, bool, error) {
+	if shown != nil {
+		f.calls = append(f.calls, fmt.Sprint("CancelOp shown ", shown.ID))
+		return f.cancelled, f.changed, f.err
+	}
+	f.calls = append(f.calls, fmt.Sprint("CancelOp ", id))
+	return f.cancelled, false, f.err
+}
+
+func (f *outboxStore) PreviewCancel(context.Context, []outbox.Op) ([]readmodel.CancelPreview, error) {
+	f.calls = append(f.calls, "PreviewCancel")
+	return nil, f.err
 }
 
 func (f *outboxStore) KeepLocalShown(_ context.Context, shown outbox.Op) (bool, error) {
@@ -72,11 +82,6 @@ func (f *outboxStore) KeepLocalShown(_ context.Context, shown outbox.Op) (bool, 
 
 func (f *outboxStore) RetryShown(_ context.Context, shown outbox.Op) (bool, error) {
 	f.calls = append(f.calls, fmt.Sprint("RetryShown ", shown.ID))
-	return f.changed, f.err
-}
-
-func (f *outboxStore) DiscardShown(_ context.Context, shown outbox.Op) (bool, error) {
-	f.calls = append(f.calls, fmt.Sprint("DiscardShown ", shown.ID))
 	return f.changed, f.err
 }
 
@@ -124,7 +129,7 @@ func TestOutboxResolveRunsTheChecksFirst(t *testing.T) {
 // could change until it is resolved), and does nothing more when it is another change.
 func TestOutboxResolveShownComparesInTheStore(t *testing.T) {
 	for action, call := range map[ResolveAction]string{
-		KeepLocal: "KeepLocalShown 7", KeepRemote: "DiscardShown 7", Discard: "DiscardShown 7",
+		KeepLocal: "KeepLocalShown 7", KeepRemote: "CancelOp shown 7", Discard: "CancelOp shown 7",
 	} {
 		for _, changed := range []bool{false, true} {
 			st := &outboxStore{getErr: errors.New("read apart from the write"), changed: changed}
@@ -163,13 +168,13 @@ func TestOutboxResolve(t *testing.T) {
 		{Retry, pending, "", false, "", ErrWrongState},
 		{Retry, conflict, "", false, "", ErrWrongState},
 		{Retry, sending, "", false, "", readmodel.ErrOpSending},
-		{KeepRemote, conflict, "DiscardOp 7", false, "1200", nil},
+		{KeepRemote, conflict, "CancelOp 7", false, "1200", nil},
 		{KeepRemote, pending, "", false, "", ErrWrongState},
 		{KeepRemote, failed, "", false, "", ErrWrongState},
 		{KeepRemote, sending, "", false, "", readmodel.ErrOpSending},
-		{Discard, pending, "DiscardOp 7", false, "1200", nil},
-		{Discard, conflict, "DiscardOp 7", false, "1200", nil},
-		{Discard, failed, "DiscardOp 7", false, "1200", nil},
+		{Discard, pending, "CancelOp 7", false, "1200", nil},
+		{Discard, conflict, "CancelOp 7", false, "1200", nil},
+		{Discard, failed, "CancelOp 7", false, "1200", nil},
 		{Discard, sending, "", false, "", readmodel.ErrOpSending},
 		{"explode", pending, "", false, "", nil}, // an error, but not one of these
 		{"", conflict, "", false, "", nil},

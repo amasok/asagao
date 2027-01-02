@@ -29,7 +29,7 @@ const (
 	holdMenuTyping     = "a name typed in the space window"
 	holdChatList       = "the conversations' search"
 	holdMarks          = "the marks of the tasks and the notifications"
-	holdDiscard        = "the question to discard approvals"
+	holdDiscard        = "the question to discard approvals, or changes not sent"
 	holdUnsentShown    = "a change not sent, on the screen"
 	holdUnsent         = "a change not sent being rewritten or asked about"
 	holdUnsentMarks    = "the marks of the changes not sent"
@@ -60,7 +60,7 @@ var holds = []hold{
 	{holdMenuTyping, true, true, func(m *Model) bool { return m.showing(overlayMenu) && m.win.search.typing }},
 	{holdChatList, true, true, func(m *Model) bool { return m.showing(overlayChatList) && m.chatList.finding }},
 	{holdMarks, true, true, func(m *Model) bool { return m.markCount() > 0 }},
-	{holdDiscard, true, true, func(m *Model) bool { return m.apv.asking }},
+	{holdDiscard, true, true, func(m *Model) bool { return m.apv.asking || m.waiting.asking }},
 	{holdUnsentShown, true, true, func(m *Model) bool { return m.showing(overlayWaiting) && m.waiting.edit != nil }},
 	{holdUnsent, false, true, func(m *Model) bool { return m.waiting.ask != nil || m.waiting.edit != nil }},
 	{holdUnsentMarks, true, true, func(m *Model) bool { return m.showing(overlayWaiting) && len(m.waiting.picked) > 0 }},

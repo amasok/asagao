@@ -25,6 +25,7 @@ var (
 		"the Asana account now logged in is not the one this local data was synced with, so syncing is stopped (%d unsent change(s) from the previous account). Tell the user, and let them choose: log in again with the previous account (`asagao auth login`) to send the changes, or reset the local data to use the new account (`asagao reset`, or %q in the TUI menu; unsent changes are backed up to a JSON file first). This MCP server cannot reset. (%s)")
 	tNoteDiscardedDeleted   = i18n.New("Asana で消された項目への変更 %d 件を捨てました; ", "%d change(s) to items deleted in Asana were discarded; ")
 	tNoteDiscardedReturned  = i18n.New("Asana が受け付けなかった %d 件をローカルに戻しました (新しい gid は sync_status の returned); ", "Asana did not take %d item(s), which went back to the desk (their new gids are in sync_status's returned); ")
+	tNoteDiscardedCancelled = i18n.New("送信が取り消された %d 件をローカルに戻しました (新しい gid は sync_status の returned); ", "the send of %d item(s) was cancelled, so they went back to the desk (their new gids are in sync_status's returned); ")
 	tNoteDiscardedNotKept   = i18n.New("ローカルに置けない %d 件は付いていません (discarded の reason); ", "%d thing(s) the desk cannot hold are no longer on them (discarded's reason); ")
 	tNoteDiscardedWithdrawn = i18n.New("変更の一部 %d 件を取りやめました (タスクは消えていません。理由は discarded の reason); ", "%d part(s) of changes were withdrawn (nothing was deleted; the reason is in discarded's reason); ")
 	tNoteDiscardedConfirmed = i18n.New("確かめたカスタムフィールドの変更 %d 件を捨てました: 下見のあとで Asana の値が変わりました; ", "%d confirmed custom field change(s) were discarded: the value in Asana changed after the dry run; ")
@@ -43,6 +44,7 @@ var (
 	tNotePushRemaining     = i18n.New("変更 %d 件がまだ積まれています (オフライン・待ち・Asana で確かめる分)。次の同期で送ります。sync_status を見てください", "%d change(s) still queued (offline, waiting or to be checked in Asana); they will be sent on the next sync, see sync_status")
 	tNoteDroppedDeleted    = i18n.New("この変更は捨てました: 変える先が Asana で消されていました", "this change was discarded: what it changes was deleted in Asana")
 	tNoteLocalDropped      = i18n.New("こちらの変更を捨てました", "local change dropped")
+	tNoteSendCancelled     = i18n.New("送信を取り消しました: %s (新しい gid は sync_status の returned、外れたものは discarded の reason)", "the send was cancelled: %s (new gids are in sync_status's returned; what was taken off is in discarded, with its reason)")
 	tNoteLoadNextSync      = i18n.New("; Asana の値は次の同期で読み込みます (%s)", "; Asana's values will be loaded on the next sync (%s)")
 	tNoteFieldDryRun       = i18n.New(
 		"下見: 何も書いていません。利用者にそれぞれのフィールドの前と後を見せて、答えを待ってください。よければ、同じ引数とこの confirm で update_task をもう一度呼んでください (前と後がこのままのあいだだけ通ります)",

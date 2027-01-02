@@ -63,14 +63,17 @@ func TestRejectedSendTellsTheMovesUnderIt(t *testing.T) {
 	}
 }
 
-// The user who drops the send knows: nothing more is told.
-func TestDiscardedSendDoesNotTellTheMoves(t *testing.T) {
+// The user who drops the send is told of the move undone with it, and that they cancelled
+// it, not that Asana refused it (Issue #480).
+func TestDiscardedSendTellsTheMoves(t *testing.T) {
 	ctx := context.Background()
 	s := newMovesStore(t)
 	create := sendingTask(t, s, "手元の親")
 	moveTo(t, s, "t2", create.TaskGID)
 	must(t, s.DiscardOp(ctx, create.ID))
-	if ds, err := s.PendingDiscards(ctx); err != nil || len(ds) != 0 {
+	ds, err := s.PendingDiscards(ctx)
+	if err != nil || len(ds) != 2 || ds[0].Reason != readmodel.DiscardReasonCancelled ||
+		ds[1].TaskGID != "t2" || ds[1].Reason != readmodel.DiscardReasonParentCancelled(i18n.Default(), "手元の親") {
 		t.Errorf("recorded %+v, %v", ds, err)
 	}
 	if got := opKindsOf(t, s); len(got) != 0 {

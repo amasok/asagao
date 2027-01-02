@@ -213,7 +213,7 @@ var drawnMsgs = strings.Fields(`
 	overviewReadMsg parentCandidatesMsg projectFieldSetMsg projectFieldsMsg projectTemplatesMsg
 	proposalsAppliedMsg relationToggledMsg remoteEventMsg requestMadeMsg savedSearchesLoadedMsg sendEditedMsg
 	startTaskReadMsg statusesLoadedMsg syncDoneMsg tagsLoadedMsg tagsManageMsg tagToggledMsg taskTagsMsg
-	taskTemplatesMsg teamChoiceMsg timeEntriesMsg timeWrittenMsg unsentEditorMsg unsentOptionsMsg
+	taskTemplatesMsg teamChoiceMsg timeEntriesMsg timeWrittenMsg unsentCancelMsg unsentEditorMsg unsentOptionsMsg
 	unsentReplacedMsg unsentSentMsg usersLoadedMsg viewSavedMsg viewsLoadedMsg waitingLoadedMsg wkDoneMsg
 	wkInterruptedMsg wkLoadedMsg wkReceivedMsg wkStartedMsg writeEditorDoneMsg writeEditorReadyMsg`)
 
@@ -370,7 +370,7 @@ var allMsgs = []ownMsg{
 	scopesLoadedMsg{}, sendEditedMsg{}, startTaskReadMsg{}, statusEditDoneMsg{}, statusEditReadyMsg{},
 	statusMsg(""), statusesLoadedMsg{}, syncDoneMsg{}, syncTickMsg{}, tagToggledMsg{}, tagsLoadedMsg{}, tagsManageMsg{},
 	taskDeletedMsg{}, taskOrderMsg{}, taskTagsMsg{}, taskTemplatesMsg{}, tasksLoadedMsg{}, teamChoiceMsg{},
-	timeEntriesMsg{}, timeWrittenMsg{}, unsentDoneMsg{}, unsentEditorMsg{}, unsentOptionsMsg{}, unsentReplacedMsg{},
+	timeEntriesMsg{}, timeWrittenMsg{}, unsentCancelMsg{}, unsentDoneMsg{}, unsentEditorMsg{}, unsentOptionsMsg{}, unsentReplacedMsg{},
 	unsentSendLaterMsg{}, unsentSentMsg{}, usersLoadedMsg{}, viewGroupSetMsg{}, viewSavedMsg{}, viewsLoadedMsg{},
 	waitingLoadedMsg{}, wkDoneMsg{}, wkInterruptedMsg{}, wkLoadedMsg{}, wkReceivedMsg{}, wkStartedMsg{},
 	writeDoneMsg{}, writeEditorDoneMsg{}, writeEditorReadyMsg{},

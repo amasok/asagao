@@ -48,6 +48,7 @@ type waitingScreen struct {
 	// 0 once a key was pressed.
 	choose int
 	ask    *waitAsk
+	asking bool           // what cancelling changes not sent would do is being read (askCancel)
 	edit   *unsentEdit    // another value being written for a change not sent (unsent.go)
 	picked map[int64]bool // the changes not sent that are marked (V, *)
 	// lastSend is the last key that sends pressed here, taken or not (sendHeld): kept as what
@@ -325,6 +326,9 @@ func (m *Model) handleWaitingKey(key string) (tea.Model, tea.Cmd) {
 	}
 	if m.waiting.edit != nil {
 		return m, m.handleUnsentEditKey(key)
+	}
+	if m.waiting.asking {
+		return m, nil // (the question is about to open)
 	}
 	m.waiting.choose = 0
 	if key == "?" && m.apv.screen != nil && !m.typingApproval() && !m.apv.asking {

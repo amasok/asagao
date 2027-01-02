@@ -205,19 +205,15 @@ func (s *Store) ResolveKeepLocal(ctx context.Context, id int64) error {
 	return err
 }
 
-// KeepLocalShown, RetryShown and DiscardShown are ResolveKeepLocal, RetryOp and DiscardOp
-// of the entry shown, only while it is what shown is: changed when it is not, or is gone
-// (nothing was done: read it again). It is compared in the transaction that resolves it.
+// KeepLocalShown and RetryShown are ResolveKeepLocal and RetryOp of the entry shown, only
+// while it is what shown is: changed when it is not, or is gone (nothing was done: read it
+// again). It is compared in the transaction that resolves it. (CancelOp takes what is shown.)
 func (s *Store) KeepLocalShown(ctx context.Context, shown Op) (changed bool, err error) {
 	return s.resolveOp(ctx, shown.ID, &shown, keepLocalTx)
 }
 
 func (s *Store) RetryShown(ctx context.Context, shown Op) (changed bool, err error) {
 	return s.resolveOp(ctx, shown.ID, &shown, retryOpTx)
-}
-
-func (s *Store) DiscardShown(ctx context.Context, shown Op) (changed bool, err error) {
-	return s.resolveOp(withDropWhy(ctx, audit.ReasonUserDiscarded), shown.ID, &shown, discardOpTx)
 }
 
 // resolveOp does what do says to entry id, in one transaction: refused when it is being
@@ -313,11 +309,10 @@ func retryOpTx(ctx context.Context, tx *sql.Tx, op *Op) error {
 }
 
 // DiscardOp drops a local change. The task keeps its local values until the next sync
-// (or FetchDetails) brings the server values back; offline-created tasks/comments are removed.
+// (or FetchDetails) brings the server values back; offline-created tasks/comments are removed,
+// those of the desk go back there. It is CancelOp for who does not tell what it recorded.
 func (s *Store) DiscardOp(ctx context.Context, id int64) error {
-	// The user drops it, and what undoing it drops with it (design-record.md 2.2): the
-	// discarded lines say user_discarded, by the user's entry point.
-	_, err := s.resolveOp(withDropWhy(ctx, audit.ReasonUserDiscarded), id, nil, discardOpTx)
+	_, _, err := s.CancelOp(ctx, id, nil)
 	return err
 }
 

@@ -120,18 +120,57 @@ func DiscardNotKeptNotice(l i18n.Lang) string { return tDiscardNotKept.In(l) }
 
 // DiscardHeadings are the headings, in the order they are told.
 func DiscardHeadings(l i18n.Lang) []string {
-	return []string{DiscardNotice(l), DiscardChangedNotice(l), DiscardReturnedNotice(l), DiscardWithdrawnNotice(l), DiscardNotKeptNotice(l)}
+	return []string{DiscardNotice(l), DiscardChangedNotice(l), DiscardReturnedNotice(l), DiscardWithdrawnNotice(l),
+		DiscardCancelledNotice(l), DiscardNotKeptNotice(l)}
+}
+
+// DiscardCancelledNotice heads the notice about sends of local-only tasks that were
+// cancelled: they went back to the desk, with what was made under them (Issue #480).
+func DiscardCancelledNotice(l i18n.Lang) string { return tDiscardCancelled.In(l) }
+
+// CancelLines say what cancelling the send of a local-only task does, which records ds: it
+// goes back to the desk, how many tasks with it, how many moves are undone and how many
+// things are to be added again. Nil when ds says that nothing goes back.
+func CancelLines(l i18n.Lang, ds []readmodel.Discard) []string {
+	tasks, moves, again := 0, 0, 0
+	for _, d := range ds {
+		switch {
+		case d.Reason == readmodel.DiscardReasonCancelled:
+			tasks++
+		case d.NotKept():
+			again++
+		case d.Kind == outbox.KindSetParent:
+			moves++
+		}
+	}
+	if tasks == 0 {
+		return nil
+	}
+	out := []string{tCancelBack.In(l)}
+	if tasks > 1 {
+		out[0] = tCancelBackWith.N(l, tasks-1, tasks-1)
+	}
+	if moves > 0 {
+		out = append(out, tCancelMoves.N(l, moves, moves))
+	}
+	if again > 0 {
+		out = append(out, tCancelAgain.N(l, again, again))
+	}
+	return out
 }
 
 // DiscardGroup is which of DiscardHeadings a dropped change is told under (an index into
 // it): DiscardReturnedNotice for a send that went back to the desk, DiscardChangedNotice
 // for a confirmed custom field change whose value changed in Asana,
 // DiscardWithdrawnNotice for a part of a change taken out with its reason,
+// DiscardCancelledNotice for a send that was cancelled,
 // DiscardNotKeptNotice for what the desk cannot hold of a task that went back to it,
 // DiscardNotice for the others.
 func DiscardGroup(d readmodel.Discard) int {
 	switch {
 	case d.NotKept():
+		return 5
+	case d.Reason == readmodel.DiscardReasonCancelled:
 		return 4
 	case d.ReturnedToDesk():
 		return 2
@@ -167,6 +206,8 @@ func DiscardLine(l i18n.Lang, d readmodel.Discard) string {
 		s = tParen.F(l, s, tResetReturned.In(l))
 	case d.Reason == readmodel.DiscardReasonRejected:
 		s = tParen.F(l, s, tRejectedReturned.In(l))
+	case d.Reason == readmodel.DiscardReasonCancelled:
+		s = tParen.F(l, s, tCancelledReturned.In(l))
 	case d.IsReset():
 		s = tParen.F(l, s, tReset.In(l))
 	case d.ConfirmedBeforeChanged(), d.Withdrawn(), d.NotKept(): // why, as Asana's answer said it (#285)
@@ -185,6 +226,8 @@ func DiscardWhy(l i18n.Lang, d readmodel.Discard) string {
 		s = tResetReturned.In(l)
 	case s == readmodel.DiscardReasonRejected:
 		s = tRejectedReturned.In(l)
+	case s == readmodel.DiscardReasonCancelled:
+		s = tCancelledReturned.In(l)
 	case d.IsReset():
 		s = tReset.In(l)
 	}

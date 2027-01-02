@@ -59,20 +59,37 @@ func (m *Model) rationaleLines(v *approvalView, inner int) []string {
 	return append(out, m.st.dim.Render("└"+strings.Repeat("─", max(0, inner-1))))
 }
 
-// outsideLines name what is not an approval's but would go with it when it is discarded.
+// outsideLines name what is not an approval's but would go with it when it is discarded,
+// under their headings: what is removed with it, then what goes back to the desk with the
+// task the approval was sending (Issue #480).
 func (m *Model) outsideLines(outside []readmodel.ApprovalOutside) []string {
 	l := m.lang
-	var out []string
+	var gone, back []string
 	for _, o := range outside {
-		name := one(o.Name)
+		name, s := one(o.Name), ""
 		switch {
 		case o.Kind == readmodel.OutsideLocalTask:
-			out = append(out, tApvOutTask.F(l, name, one(o.GID)))
+			s = tApvOutTask.F(l, name, one(o.GID))
 		case o.ApprovalID == "":
-			out = append(out, tApvOutEntry.F(l, m.opWord(o.Op), name, one(o.GID)))
+			s = tApvOutEntry.F(l, m.opWord(o.Op), name, one(o.GID))
 		default:
-			out = append(out, tApvOutOther.F(l, m.opWord(o.Op), name, one(o.GID), shortID(o.ApprovalID)+" ["+strconv.Itoa(o.Seq)+"]"))
+			s = tApvOutOther.F(l, m.opWord(o.Op), name, one(o.GID), shortID(o.ApprovalID)+" ["+strconv.Itoa(o.Seq)+"]")
 		}
+		switch o.Fate {
+		case readmodel.FateReturned:
+			back = append(back, "  "+s)
+		case readmodel.FateNotKept:
+			back = append(back, "  "+tApvOutNotKept.F(l, s))
+		default:
+			gone = append(gone, "  "+s)
+		}
+	}
+	var out []string
+	if len(gone) > 0 {
+		out = append([]string{m.st.errorText.Render(tApvOutsideHead.In(l))}, gone...)
+	}
+	if len(back) > 0 {
+		out = append(append(out, m.st.today.Render(tApvOutBackHead.In(l))), back...)
 	}
 	return out
 }

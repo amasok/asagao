@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -142,7 +143,7 @@ func (a *Approvals) DiscardPreview(ctx context.Context, ids []string) ([]readmod
 		return nil, nil
 	}
 	var out []readmodel.ApprovalOutside
-	seen := map[string]bool{}
+	seen := map[string]int{} // where each is in out
 	for _, id := range ids {
 		outside, err := a.Store.ApprovalOutside(ctx, id)
 		if err != nil {
@@ -152,9 +153,16 @@ func (a *Approvals) DiscardPreview(ctx context.Context, ids []string) ([]readmod
 			if slices.Contains(ids, o.ApprovalID) { // discarded too: not outside them
 				continue
 			}
-			if key := o.Key(); !seen[key] {
-				seen[key] = true
+			key := o.Key()
+			i, twice := seen[key]
+			if !twice {
+				seen[key] = len(out)
 				out = append(out, o)
+				continue
+			}
+			// One of them may drop what goes back to the desk with another: the worst is told.
+			if o.Fate == readmodel.FateGone || out[i].Fate == readmodel.FateReturned {
+				out[i].Fate = o.Fate
 			}
 		}
 	}
@@ -410,6 +418,28 @@ func (a *Approvals) DiscardShown(ctx context.Context, ids []string, shown []read
 	return a.discard(approval.WithShown(ctx, s), ids)
 }
 
+// newestFirst is ids, those whose first entry was queued last first: what one made under a
+// local-only task another sends is turned down by itself, before that task goes back to the
+// desk with what was made under it (Issue #480).
+func (a *Approvals) newestFirst(ctx context.Context, ids []string) []string {
+	if len(ids) < 2 {
+		return ids
+	}
+	first := map[string]int64{}
+	for _, id := range ids {
+		if rec, err := a.Store.GetApprovalRecord(ctx, id); err == nil { // (else discarding it says so)
+			for _, op := range rec.Ops {
+				if first[id] == 0 || op.ID < first[id] {
+					first[id] = op.ID
+				}
+			}
+		}
+	}
+	ids = slices.Clone(ids)
+	slices.SortStableFunc(ids, func(x, y string) int { return cmp.Compare(first[y], first[x]) })
+	return ids
+}
+
 func (a *Approvals) discard(ctx context.Context, ids []string) error {
 	if _, err := human(ctx); err != nil {
 		return err
@@ -417,7 +447,7 @@ func (a *Approvals) discard(ctx context.Context, ids []string) error {
 	if a.Store == nil || a.Key == nil {
 		return approval.ErrNotHuman
 	}
-	for _, id := range ids {
+	for _, id := range a.newestFirst(ctx, ids) {
 		// whether it is sending is seen in the store's transaction (it may be approved
 		// meanwhile): the push lock is taken when it is free, and one sending is refused
 		// without it

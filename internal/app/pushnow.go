@@ -91,7 +91,9 @@ type PushReport struct {
 	// to the desk (readmodel.DiscardReasonRejected, Issue #472): it was not sent, nor
 	// deleted in Asana, so Dropped is not set for it. NotKept is set when something on the
 	// task could not go back with it (readmodel.Discard.NotKept).
-	Returned, NotKept bool
+	// Cancelled is set with Returned when its send was cancelled meanwhile, not refused
+	// (readmodel.DiscardReasonCancelled, Issue #480).
+	Returned, NotKept, Cancelled bool
 	// TaskGIDs, SectionGID and TimeEntryGID are the target's, with the Asana gid in place
 	// of a local one once it was created.
 	TaskGIDs     []string
@@ -247,8 +249,10 @@ func (r *PushReport) Drop(ds []readmodel.Discard) {
 			r.Withdrawn = r.Withdrawn || !d.WithdrawnWhole()
 			continue
 		}
-		if mine && (d.Reason == readmodel.DiscardReasonRejected || d.NotKept()) { // back on the desk
+		cancelled := d.Reason == readmodel.DiscardReasonCancelled
+		if mine && (d.Reason == readmodel.DiscardReasonRejected || cancelled || d.NotKept()) { // back on the desk
 			r.Returned, r.Sent = true, false
+			r.Cancelled = r.Cancelled || cancelled
 			r.NotKept = r.NotKept || d.NotKept()
 			continue
 		}

@@ -15,8 +15,8 @@ func TestApprovalOutsideTaskIsCalledLocal(t *testing.T) {
 	for lang, want := range map[i18n.Lang]string{i18n.Ja: "ローカルのサブタスク「買い出し」(local:1)", i18n.En: `local subtask "買い出し" (local:1)`} {
 		m := &Model{lang: lang}
 		got := m.outsideLines(outside)
-		if len(got) != 1 || !strings.HasPrefix(got[0], want) || strings.Contains(got[0], "手元") {
-			t.Errorf("%v: %q, want it to start with %q", lang, got, want)
+		if len(got) != 2 || !strings.HasPrefix(got[1], "  "+want) || strings.Contains(strings.Join(got, ""), "手元") { // (under its heading)
+			t.Errorf("%v: %q, want a heading and one that starts with %q", lang, got, want)
 		}
 	}
 }

@@ -12,6 +12,7 @@ package mcpserver
 import (
 	"context"
 	"reflect"
+	"strings"
 	stdsync "sync"
 	"sync/atomic"
 	"time"
@@ -286,6 +287,42 @@ func (s *Server) written(ctx context.Context, r app.WriteResult, taskGID string)
 	return s.push(ctx, taskGID)
 }
 
+// discardedNote says how many changes a push dropped, by why ("" for none).
+func discardedNote(l i18n.Lang, ds []readmodel.Discard) string {
+	returned, cancelled := 0, 0 // sends back on the desk: refused by Asana (Issue #472), cancelled (Issue #480)
+	notKept := 0                // what the desk cannot hold of them
+	withdrawn := 0              // parts taken out with a reason, nothing deleted (Issue #285)
+	changed := 0                // confirmed custom field changes whose value changed in Asana (Issue #165)
+	deleted := 0
+	for _, d := range ds {
+		switch {
+		case d.Reason == readmodel.DiscardReasonRejected:
+			returned++
+		case d.Reason == readmodel.DiscardReasonCancelled:
+			cancelled++
+		case d.NotKept():
+			notKept++
+		case d.ConfirmedBeforeChanged():
+			changed++
+		case d.Withdrawn():
+			withdrawn++
+		default:
+			deleted++
+		}
+	}
+	note := ""
+	for _, c := range []struct {
+		n    int
+		text i18n.Text
+	}{{returned, tNoteDiscardedReturned}, {cancelled, tNoteDiscardedCancelled}, {notKept, tNoteDiscardedNotKept},
+		{deleted, tNoteDiscardedDeleted}, {withdrawn, tNoteDiscardedWithdrawn}, {changed, tNoteDiscardedConfirmed}} {
+		if c.n > 0 {
+			note += c.text.F(l, c.n)
+		}
+	}
+	return note
+}
+
 // pushTarget is push for a write that names what it made (a section, a time entry).
 func (s *Server) pushTarget(ctx context.Context, t app.PushTarget) WriteOutput {
 	out, _ := s.pushReport(ctx, t)
@@ -318,39 +355,7 @@ func (s *Server) pushReport(ctx context.Context, t app.PushTarget) (WriteOutput,
 	if rep.Result != nil {
 		out.Discarded = rep.Result.Discarded
 	}
-	if n := len(out.Discarded); n > 0 {
-		changed := 0   // confirmed custom field changes whose value changed in Asana (Issue #165)
-		withdrawn := 0 // parts taken out with a reason, nothing deleted (Issue #285)
-		returned := 0  // sends Asana refused, back on the desk (Issue #472)
-		notKept := 0   // what the desk cannot hold of them
-		for _, d := range out.Discarded {
-			switch {
-			case d.Reason == readmodel.DiscardReasonRejected:
-				returned++
-			case d.NotKept():
-				notKept++
-			case d.ConfirmedBeforeChanged():
-				changed++
-			case d.Withdrawn():
-				withdrawn++
-			}
-		}
-		if returned > 0 {
-			out.Note += tNoteDiscardedReturned.F(s.Lang, returned)
-		}
-		if notKept > 0 {
-			out.Note += tNoteDiscardedNotKept.F(s.Lang, notKept)
-		}
-		if deleted := n - changed - withdrawn - returned - notKept; deleted > 0 {
-			out.Note += tNoteDiscardedDeleted.F(s.Lang, deleted)
-		}
-		if withdrawn > 0 {
-			out.Note += tNoteDiscardedWithdrawn.F(s.Lang, withdrawn)
-		}
-		if changed > 0 {
-			out.Note += tNoteDiscardedConfirmed.F(s.Lang, changed)
-		}
-	}
+	out.Note += discardedNote(s.Lang, out.Discarded)
 	switch rep.Outcome {
 	case app.PushNotLoggedIn:
 		out.Note += tNotePushNotLoggedIn.F(s.Lang, rep.LoginHelp)
@@ -473,6 +478,10 @@ func (s *Server) resolveOutbox(ctx context.Context, _ *mcp.CallToolRequest, in R
 		return nil, s.push(ctx, r.Op.TaskGID), nil
 	}
 	out := WriteOutput{TaskGID: r.Op.TaskGID, Sent: true, Note: tNoteLocalDropped.In(s.Lang)}
+	if r.Returned() { // a send of a local-only task (Issue #480)
+		out.Discarded = r.Discards
+		out.Note = tNoteSendCancelled.F(s.Lang, strings.Join(format.CancelLines(s.Lang, r.Discards), "; "))
+	}
 	if r.RefreshGID != "" {
 		if err := s.fetchDetails(ctx, r.RefreshGID); err != nil {
 			out.Note += tNoteLoadNextSync.F(s.Lang, i18n.Message(s.Lang, err))

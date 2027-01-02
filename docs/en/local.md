@@ -571,24 +571,28 @@ The shape of the exported JSON:
 
 ### I sent it, but it came back to local
 
-When the creation did not reach Asana, the task comes back to local (so that it is not lost). A line with the reason shows in "⌂ Local activity". When Asana refused, "Asana did not take these, so they went back to the desk" is also shown on the TUI's bottom line and after a CLI write (shown separately from changes to things deleted in Asana).
+When the creation did not reach Asana, the task comes back to local (so that it is not lost). A line with the reason shows in "⌂ Local activity". When Asana refused, "Asana did not take these, so they went back to the desk" is also shown on the TUI's bottom line and after a CLI write (shown separately from changes to things deleted in Asana). When you canceled the send yourself, it says "The send was cancelled, so these went back to the desk".
 
 | Reason | What happened |
 |---|---|
-| (send cancelled) | The creation was canceled from the changes not sent yet with `!` |
+| (send cancelled) | The creation was canceled from the changes not sent yet with `!`, with `asagao outbox discard` or with MCP's `resolve_outbox`; or the approval that was to send it was discarded |
 | (reset) | The local data was reset before sending |
 | (Asana refused) | Asana refused with a 4xx other than 404 (no permission, the project is gone, and so on). Certainly not created |
 | (could not send) | No record of sending it was found |
 
 Fields changed as an Asana task (`local:…`) while it was being sent (name, description, completed, due date) are written back to local. If it was only canceled with nothing changed, the local description (headings, links, lists) stays as it was. Fix it and send it again.
 
-When Asana refused, the subtasks made under the task after it was sent (and those under them) and the comments come back to local with it too, where they were made.
+When Asana refused, and when you canceled the send yourself, the subtasks made under the task after it was sent (and those under them) and the comments come back to local with it too, where they were made.
 
 - Those from an approval are written by that agent, the others by "System" (it is not known whether you wrote them, or an agent whose writes need no approval). A comment by "System" can be deleted but not edited. The times are those of when they were written.
 - What local data cannot hold (attachments, tags, followers, time entries, a like, another person as the assignee, the type and status of an approval or a custom type, values of fields the cache does not know) is not on them. "The desk cannot hold these, so they are no longer on the task" is shown, and each is kept in `!` and in `asagao outbox discarded` (for an attachment, with the place of its copied file). Add again those you need.
 - What was moved before it was sent goes back to where it was. The move is kept in `!` with its reason.
 
-When Asana refuses a task that was to be made in Asana from the start, it does not come back: it stays in `!` as failed, and its subtasks keep waiting to be sent.
+When canceling, the question (in the CLI, `outbox discard --dry-run`) says how many tasks under it come back with it, how many moves are undone and how many things are taken off.
+
+When you discard the approval that was to send it, the changes in that approval are dropped, and only what was added under the task from outside it (subtasks and comments you added, changes of other approvals) comes back with it. While an agent's approval waits under the task, the send cannot be canceled from the changes not sent yet: approve or discard that approval first.
+
+When Asana refuses a task that was to be made in Asana from the start, it does not come back: it stays in `!` as failed, and its subtasks keep waiting to be sent. Canceling that creation yourself deletes the task with everything under it.
 
 ### It cannot be sent (checking Asana)
 

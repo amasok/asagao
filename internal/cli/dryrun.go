@@ -375,9 +375,12 @@ func (a *app) dryRunResolve(cmd *cobra.Command, d *dryRunStore, id int64, act us
 	if err != nil {
 		return err
 	}
+	what := tDryRunResolve.F(a.lang, id, format.DescribeOp(a.lang, r.Op), resolveLabels[act].In(a.lang))
+	for _, s := range format.CancelLines(a.lang, r.Discards) { // (Issue #480)
+		what += tListSemicolon.In(a.lang) + s
+	}
 	return a.dryRunPlan(cmd, plannedChange{
-		Kind: string(act), TaskGID: dryRunGID(r.Op.TaskGID), TaskName: r.Op.TaskName,
-		Description: tDryRunResolve.F(a.lang, id, format.DescribeOp(a.lang, r.Op), resolveLabels[act].In(a.lang)),
+		Kind: string(act), TaskGID: dryRunGID(r.Op.TaskGID), TaskName: r.Op.TaskName, Description: what,
 	})
 }
 

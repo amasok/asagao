@@ -103,10 +103,7 @@ func (m *Model) confirmDiscard(ids []string, outside []readmodel.ApprovalOutside
 	}
 	lines = append(lines, m.st.dim.Render(tApvDiscardBack.In(m.lang)))
 	if len(outside) > 0 {
-		lines = append(lines, "", m.st.errorText.Render(tApvOutsideHead.In(m.lang)))
-		for _, s := range m.outsideLines(outside) {
-			lines = append(lines, "  "+s)
-		}
+		lines = append(append(lines, ""), m.outsideLines(outside)...)
 	}
 	m.waiting.ask = &waitAsk{title: tApvDiscardTitle.N(m.lang, len(ids), len(ids)), lines: lines, do: func(m *Model) tea.Cmd {
 		apv := m.approvals()
@@ -234,11 +231,8 @@ func (m *Model) changesFirst(v *approvalView, inner int) []string {
 	if b := m.editedBanner(v); b != "" {
 		add(b)
 	}
-	if len(v.outside) > 0 {
-		add(m.st.errorText.Render(tApvOutsideHead.In(l)))
-		for _, s := range m.outsideLines(v.outside) {
-			add("  " + s)
-		}
+	for _, s := range m.outsideLines(v.outside) {
+		add(s)
 	}
 	if v.sc.Offline {
 		add(m.st.today.Render(tApvOffline.In(l)))

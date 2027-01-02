@@ -1165,11 +1165,8 @@ func (m *Model) approvalScreenLines(v *approvalView, inner int) []string {
 		add(b)
 	}
 	out = append(out, m.rationaleLines(v, inner)...) // (already wrapped)
-	if len(v.outside) > 0 {
-		add(m.st.errorText.Render(tApvOutsideHead.In(l)))
-		for _, s := range m.outsideLines(v.outside) {
-			add("  " + s)
-		}
+	for _, s := range m.outsideLines(v.outside) {
+		add(s)
 	}
 	add(strings.Repeat("─", inner))
 	if sc.Offline {
