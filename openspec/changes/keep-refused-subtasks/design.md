@@ -92,7 +92,7 @@ outbox の行には書き手が無い。確かに分かるのは、承認の行 
 `DiscardRejectedSend` の今の 1 つのトランザクションの中で、親の作成を記録したあとに次を行う。新しい関数は `internal/store/desk_return_tree.go` に置く。
 
 1. 2.2 の木を集める。木の行が入っている承認の注記 (`approvalNoteTx`) も、行を消す前に読む。
-2. 木の中で作ったタスクの `set_parent` を新しい順に、記録して `discardOpTx` で取り消す。続けて、今の `undoSetParentsInto` で、よそから来たタスクを戻す。複製の親を直す。ここまでで、キャッシュの木は 2.2 の木と同じ形になる。
+2. 木の中で作ったタスクの `set_parent` を新しい順に、記録して `discardOpTx` で取り消す。続けて、今の `undoSetParentsInto` で、よそから来たタスクを戻す。複製の親を直す。送り直し (`requeue`) で行の番号が入れ替わっていると、新しい順に取り消しても作った場所に戻らないことがあるので、最後にキャッシュの親を `create_task` の payload の `parent` にそろえる。ここまでで、キャッシュの木は 2.2 の木と同じ形になる。
 3. 木を上から順に見る。
    - ローカルから上げたタスク: `deskReturnSend` (`return_rejected`) で戻す。
    - 下に足したタスク: `insertTask` でローカルの親の下に作り、フィールド (`returnFields`) を写す。
