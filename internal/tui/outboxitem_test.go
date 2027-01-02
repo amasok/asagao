@@ -103,7 +103,7 @@ func TestConflictRowsShowDifference(t *testing.T) {
 		op := outbox.Op{Kind: outbox.KindUpdateTask, State: outbox.StateConflict, TaskName: "t",
 			Payload: map[string]any{"notes": head + "こちらの末尾"}, Conflict: map[string]any{"notes": head + "Asanaの末尾"}}
 		whole := strings.NewReplacer("\n", "", " ", "").Replace(ansi.Strip(strings.Join(h.m.unsentLines(op, false, 80), "\n")))
-		asked := ansi.Strip(strings.Join(h.m.resolveLines(op, app.KeepLocal, h.m.unsentValues(op), 40), "\n"))
+		asked := ansi.Strip(strings.Join(h.m.resolveLines(op, app.KeepLocal, h.m.unsentValues(op), nil, 40), "\n"))
 		for _, want := range []string{"こちらの末尾", "Asanaの末尾"} {
 			if !strings.Contains(whole, head+want) {
 				t.Errorf("noColor %v: %q is not whole in the tab: %q", nc, want, whole)

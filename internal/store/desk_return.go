@@ -691,7 +691,7 @@ func (s *Store) DiscardRejectedSend(ctx context.Context, id int64, cause string,
 		}
 		out = append(out, d)
 		if op.Kind == OpCreateTask { // with what was made under it (desk_return_tree.go)
-			tree, err := s.returnRefusedTree(ctx, tx, op, now)
+			tree, err := s.returnRefusedTree(ctx, tx, op, sendRefused, now)
 			if err != nil {
 				return err
 			}

@@ -755,7 +755,7 @@ func excludeBodyTx(ctx context.Context, tx *sql.Tx, by approval.ApprovedBy, r re
 		if len(a.edits.Entries) == 0 {
 			a.edits.Entries = nil
 		}
-		if err := undoApprovalOpsTx(ctx, tx, slices.Clone(inside), a.edits.Kept); err != nil {
+		if err := undoApprovalOpsTx(ctx, tx, slices.Clone(inside), a.edits.Kept, discardOpTx); err != nil {
 			return err
 		}
 		for _, op := range inside {

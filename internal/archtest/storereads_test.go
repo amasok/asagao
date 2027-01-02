@@ -100,9 +100,15 @@ func droppedReads(fset *token.FileSet, f *ast.File) (out []string, fns []string)
 				if !ok || len(a.Rhs) != 1 {
 					return true
 				}
-				r, err := readCall(a.Rhs[0]), a.Lhs[len(a.Lhs)-1].(*ast.Ident)
+				r, err := readCall(a.Rhs[0]), ""
+				switch v := a.Lhs[len(a.Lhs)-1].(type) {
+				case *ast.Ident:
+					err = v.Name
+				case *ast.SelectorExpr: // (a field: x.err)
+					err = v.Sel.Name
+				}
 				if r != "" && (n.Else == nil && comparesNil(n.Cond, token.EQL) ||
-					comparesNil(n.Cond, token.NEQ) && !names(n.Body, err.Name)) {
+					comparesNil(n.Cond, token.NEQ) && !names(n.Body, err)) {
 					add(n, r)
 				}
 			}

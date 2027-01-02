@@ -994,6 +994,8 @@ func (a *app) resolve(ctx context.Context, st *Local, out io.Writer, id int64, a
 			return tResolveRefused.F(a.lang, id, readmodel.InboxReadOnlyMessage(a.lang, a.cfg.Auth.Scopes)), nil
 		case rep.Outcome == usecase.PushAccountChanged:
 			return tResolveAccount.F(a.lang, id, i18n.Message(a.lang, accountChanged(ctx, a.lang, st))), nil
+		case rep.Cancelled:
+			return tResolveBack.F(a.lang, id), nil
 		case rep.Returned:
 			return tResolveReturn.F(a.lang, id), nil
 		case rep.Dropped:
@@ -1010,6 +1012,10 @@ func (a *app) resolve(ctx context.Context, st *Local, out io.Writer, id int64, a
 			return tResolveKept.F(a.lang, id), nil
 		}
 		return tResolveSent.F(a.lang, id), nil
+	}
+	if r.Returned() { // what went back, and what to add again, is printed first
+		a.takeDiscards(ctx, st, out, true)
+		return tResolveBack.F(a.lang, id), nil
 	}
 	if r.RefreshGID != "" {
 		if err := a.fetchDetails(ctx, st, r.RefreshGID); err != nil {

@@ -268,7 +268,7 @@ func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time, p
 	if err := webWrite(ctx); err != nil { // asagao web never discards (Issue #247)
 		return err
 	}
-	ctx = withDropWhy(approval.Managing(ctx), audit.ReasonUserDiscarded)
+	ctx = discardingApproval(ctx)
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var state approval.State
 		err := tx.QueryRowContext(ctx, "SELECT state FROM approvals WHERE id = ?", id).Scan(&state)
@@ -295,20 +295,12 @@ func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time, p
 				}
 			}
 		}
-		ops, err := opsWhere(ctx, tx, nil, "approval_id = ?", id)
-		if err != nil {
-			return err
-		}
 		// what its row says, before the undoing takes the local tasks back (Issue #292, 3.2)
 		note, _, err := approvalNoteTx(ctx, tx, id)
 		if err != nil {
 			return err
 		}
-		kept, err := keptOfTx(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if err := undoApprovalOpsTx(ctx, tx, ops, kept); err != nil {
+		if _, err := s.cancelApprovalOpsTx(ctx, tx, id, now); err != nil {
 			return err
 		}
 		if err := mustMoveApprovalTx(ctx, tx, id, approval.EventDiscard, approvalCols{finishedAt: new(formatTime(now))}); err != nil {
@@ -318,13 +310,47 @@ func (s *Store) DiscardApproval(ctx context.Context, id string, now time.Time, p
 	})
 }
 
+// discardingApproval is ctx for the user's discarding of an approval, which changes the
+// entries of any.
+func discardingApproval(ctx context.Context) context.Context {
+	return withDropWhy(approval.Managing(ctx), audit.ReasonUserDiscarded)
+}
+
+// cancelApprovalOpsTx undoes the entries of approval id as it is discarded, and returns what
+// it recorded. What is not the approval's, made under a local-only task it was sending, goes
+// back to the desk with that task (cancelOpTx, Issue #480); the approval's own changes were
+// turned down, and go.
+func (s *Store) cancelApprovalOpsTx(ctx context.Context, tx *sql.Tx, id string, now time.Time) ([]Discard, error) {
+	ops, err := opsWhere(ctx, tx, nil, "approval_id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	kept, err := keptOfTx(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	settling := []string{id} // (its row, and those of the others discarded with it, say so themselves)
+	if shown, ok := approval.ShownFrom(ctx); ok {
+		settling = append(settling, shown.IDs...)
+	}
+	var out []Discard
+	err = undoApprovalOpsTx(ctx, tx, ops, kept, func(ctx context.Context, tx *sql.Tx, op *Op) error {
+		ds, err := s.cancelOpTx(ctx, tx, op, now, settling...)
+		out = append(out, ds...)
+		return err
+	})
+	return out, err
+}
+
 // undoApprovalOpsTx removes the entries ops of an approval (those sent as they are, the
-// others undone as the user's discard of an entry undoes it: the cache goes back), gives
+// others undone by discard, as the user's discard of an entry undoes it: the cache goes
+// back; discardOpTx when nothing but them can go), gives
 // the entries of other approvals queued later on the same fields their base
 // (rebaseLaterTx) and applies again what is left queued for the same tasks. It is what
 // discarding an approval and taking a batch back (AbandonApproval) share. kept is what is
 // kept of the entries, by seq (approval.Edits.Kept): shown again as each is undone.
-func undoApprovalOpsTx(ctx context.Context, tx *sql.Tx, ops []Op, kept map[string]map[string]any) error {
+func undoApprovalOpsTx(ctx context.Context, tx *sql.Tx, ops []Op, kept map[string]map[string]any,
+	discard func(context.Context, *sql.Tx, *Op) error) error {
 	// the last first: what a later entry did is undone before what an earlier one did
 	slices.SortStableFunc(ops, func(a, b Op) int { return b.ApprovalSeq - a.ApprovalSeq })
 	var tasks []string
@@ -343,7 +369,7 @@ func undoApprovalOpsTx(ctx context.Context, tx *sql.Tx, ops []Op, kept map[strin
 			continue
 		}
 		op.State = OpPending // undone as an entry not sent
-		if err := discardOpTx(ctx, tx, op); err != nil {
+		if err := discard(ctx, tx, op); err != nil {
 			return err
 		}
 		if err := showKeptTx(ctx, tx, *op, kept[strconv.Itoa(op.ApprovalSeq)], true); err != nil {

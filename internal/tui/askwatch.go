@@ -745,7 +745,7 @@ func (m *Model) occupied() bool {
 	case m.editorOpen, m.sendAfterEdit != nil, m.arrive.askFor != nil,
 		m.showing(overlayChatList) && m.chatList.finding, m.showing(overlayMenu) && m.win.search.typing:
 		return true
-	case m.waiting.ask != nil, m.waiting.edit != nil, m.wk != nil, m.apv.asking: // (maybe off the screen)
+	case m.waiting.ask != nil, m.waiting.edit != nil, m.wk != nil, m.apv.asking, m.waiting.asking: // (maybe off the screen)
 		return true
 	}
 	v := m.apv.screen

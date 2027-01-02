@@ -195,7 +195,7 @@ func abandonApprovalTx(ctx context.Context, tx *sql.Tx, id string, now time.Time
 		_, err := tx.ExecContext(ctx, "UPDATE approvals SET building = ? WHERE id = ?", approval.BuildFailed, id)
 		return outside, err
 	}
-	if err := undoApprovalOpsTx(ctx, tx, ops, nil); err != nil {
+	if err := undoApprovalOpsTx(ctx, tx, ops, nil, discardOpTx); err != nil {
 		return nil, err
 	}
 	return nil, mustMoveApprovalTx(ctx, tx, id, approval.EventAbandon, approvalCols{building: new(approval.BuildDone), finishedAt: new(formatTime(now))})
@@ -239,6 +239,7 @@ func entryClosureTx(ctx context.Context, tx *sql.Tx, id string, seqs []int) (ins
 			take(op)
 		}
 	}
+	others := map[string]bool{} // the tasks another approval makes: named as its entries, not as the user's
 	outSeen := map[string]bool{}
 	addOut := func(o readmodel.ApprovalOutside) {
 		key := o.Kind + "\x00" + o.GID + "\x00" + o.ApprovalID + "\x00" + strconv.Itoa(o.Seq) + "\x00" + o.Op
@@ -267,6 +268,9 @@ func entryClosureTx(ctx context.Context, tx *sql.Tx, id string, seqs []int) (ins
 			}
 			addOut(readmodel.ApprovalOutside{Kind: readmodel.OutsideEntry, GID: r.TaskGID, Name: name,
 				Op: string(r.Kind), ApprovalID: r.ApprovalID, Seq: r.ApprovalSeq})
+			if r.Kind == OpCreateTask && r.ApprovalID != "" {
+				others[r.TaskGID] = true
+			}
 			// (a task made in a section, or with an option, stays: what names it does too)
 			if !made[g] && r.Kind == OpCreateTask && gid.IsLocal(r.TaskGID) && !seen[r.TaskGID] {
 				seen[r.TaskGID] = true
@@ -287,7 +291,7 @@ func entryClosureTx(ctx context.Context, tx *sql.Tx, id string, seqs []int) (ins
 				id, string(OpCreateTask), string(OpDuplicateTask), sub).Scan(&n); err != nil {
 				return nil, nil, err
 			}
-			if n == 0 {
+			if n == 0 && !others[sub] {
 				var name sql.NullString
 				if err := scanIfAny(tx.QueryRowContext(ctx, "SELECT name FROM tasks WHERE gid = ?", sub), &name); err != nil {
 					return nil, nil, err

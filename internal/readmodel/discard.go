@@ -47,6 +47,11 @@ const DiscardReasonResetReturned = "reset_returned"
 // (a 4xx other than 404) and never made: the task went back to the desk (Issue #99).
 const DiscardReasonRejected = "rejected"
 
+// DiscardReasonCancelled is the Reason of a send of a local-only task that was cancelled
+// before it was made in Asana: the task went back to the desk, with what was made under it
+// meanwhile (Issue #480).
+const DiscardReasonCancelled = "cancelled"
+
 // The Reasons of GitHub's changes not sent when GitHub's cache was emptied (Issue #106):
 // a logout, or a sync finding another account behind the login.
 const (
@@ -80,9 +85,9 @@ func (d Discard) ConfirmedBeforeChanged() bool {
 }
 
 // ReturnedToDesk reports whether d was a send of a local-only task that went back to the
-// desk when it was dropped (reset, or refused by Asana).
+// desk when it was dropped (reset, refused by Asana, or cancelled).
 func (d Discard) ReturnedToDesk() bool {
-	return d.Reason == DiscardReasonResetReturned || d.Reason == DiscardReasonRejected
+	return d.Reason == DiscardReasonResetReturned || d.Reason == DiscardReasonRejected || d.Reason == DiscardReasonCancelled
 }
 
 // DiscardReasonDeletedInAsana is, in l (the language it is stored in), the Reason of a
@@ -113,9 +118,57 @@ func DiscardReasonMovedNotMade(l i18n.Lang, task string) string { return tMovedN
 // (an attachment, a tag, another person as its assignee; Issue #472). task is its name.
 func DiscardReasonNotKept(l i18n.Lang, task string) string { return tNotKept.F(l, task) }
 
+// DiscardReasonParentCancelled, DiscardReasonMovedCancelled and DiscardReasonNotKeptCancelled
+// are DiscardReasonParentNotMade, DiscardReasonMovedNotMade and DiscardReasonNotKept when
+// the send was cancelled, not refused (Issue #480).
+func DiscardReasonParentCancelled(l i18n.Lang, parent string) string {
+	return tParentCancelled.F(l, parent)
+}
+
+func DiscardReasonMovedCancelled(l i18n.Lang, task string) string { return tMovedCancelled.F(l, task) }
+
+func DiscardReasonNotKeptCancelled(l i18n.Lang, task string) string {
+	return tNotKeptCancelled.F(l, task)
+}
+
 // NotKept reports whether d is something the desk could not hold of a task that went back
-// to it (DiscardReasonNotKept): the user adds it again, if it is needed.
-func (d Discard) NotKept() bool { return d.reasonIs(tNotKept) }
+// to it (DiscardReasonNotKept, DiscardReasonNotKeptCancelled): the user adds it again, if
+// it is needed.
+func (d Discard) NotKept() bool { return d.reasonIs(tNotKept) || d.reasonIs(tNotKeptCancelled) }
+
+// CancelPreview is what cancelling a change not sent would do (the store's PreviewCancel).
+type CancelPreview struct {
+	// Discards are what it would record: what goes back to the desk with a send.
+	Discards []Discard
+	// Gone: a change cancelled before it, of those asked about together, takes it along.
+	Gone bool
+	// Err is why it would be refused.
+	Err error
+}
+
+// Fate is what becomes of a change when the send of a local-only task is cancelled.
+type Fate int
+
+const (
+	FateGone     Fate = iota // it is dropped
+	FateReturned             // it goes back to the desk, with its task
+	FateNotKept              // its task goes back; the desk cannot hold (all of) it
+)
+
+// FateOf is what became of a change of kind to task g, when what was cancelled recorded ds.
+func FateOf(ds []Discard, kind outbox.Kind, g string) Fate {
+	fate := FateGone
+	for _, d := range ds {
+		switch {
+		case d.TaskGID != g:
+		case d.NotKept() && d.Kind == kind:
+			return FateNotKept
+		case d.Reason == DiscardReasonCancelled && kind != outbox.KindSetParent: // (a move is undone)
+			fate = FateReturned
+		}
+	}
+	return fate
+}
 
 // reasonIs reports whether d's reason is t's (with one %s, after its words), in either
 // language.
@@ -140,7 +193,8 @@ var withdrawnFields = [][]string{
 // takenBackWhole reports whether a withdrawal of d leaves nothing of it. (A move under a
 // task that is gone from Asana is not withdrawn: it is told with what was deleted there.)
 func (d Discard) takenBackWhole() bool {
-	return d.Kind == outbox.KindDeleteTask || d.Kind == outbox.KindSetParent && (d.reasonIs(tParentNotMade) || d.reasonIs(tMovedNotMade))
+	return d.Kind == outbox.KindDeleteTask || d.Kind == outbox.KindSetParent &&
+		slices.ContainsFunc([]i18n.Text{tParentNotMade, tMovedNotMade, tParentCancelled, tMovedCancelled}, d.reasonIs)
 }
 
 // WithdrawnWhole is Withdrawn for a change of which nothing is sent: a delete, or a move
@@ -155,8 +209,8 @@ func (d Discard) WithdrawnWhole() bool { return d.takenBackWhole() && d.Withdraw
 // a start date, or only the kind of task and its custom type, dropped with a reason that
 // is not a code, nor the deletion in Asana. A delete_task so dropped is one too: a subtask
 // moved out of the task went back under it (Issue #341). So is a set_parent
-// dropped with DiscardReasonParentNotMade or DiscardReasonMovedNotMade. What the desk could
-// not hold (NotKept) is not.
+// dropped with DiscardReasonParentNotMade or DiscardReasonMovedNotMade, or theirs of a
+// cancelled send. What the desk could not hold (NotKept) is not.
 func (d Discard) Withdrawn() bool {
 	if d.Place == outbox.PlaceGitHub || d.Reason == "" || len(d.Payload) == 0 {
 		return false
@@ -165,7 +219,7 @@ func (d Discard) Withdrawn() bool {
 		return false
 	}
 	switch d.Reason {
-	case DiscardReasonReset, DiscardReasonResetReturned, DiscardReasonRejected,
+	case DiscardReasonReset, DiscardReasonResetReturned, DiscardReasonRejected, DiscardReasonCancelled,
 		DiscardReasonGitHubLoggedOut, DiscardReasonGitHubAccountChanged:
 		return false
 	}

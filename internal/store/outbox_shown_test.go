@@ -16,9 +16,12 @@ func TestResolveShownOnlyAsShown(t *testing.T) {
 		return s, onlyOp(t, s)
 	}
 	for name, do := range map[string]func(*Store, Op) (bool, error){
-		"keep":    func(s *Store, op Op) (bool, error) { return s.KeepLocalShown(ctx, op) },
-		"discard": func(s *Store, op Op) (bool, error) { return s.DiscardShown(ctx, op) },
-		"retry":   func(s *Store, op Op) (bool, error) { return s.RetryShown(ctx, op) },
+		"keep": func(s *Store, op Op) (bool, error) { return s.KeepLocalShown(ctx, op) },
+		"discard": func(s *Store, op Op) (bool, error) {
+			_, changed, err := s.CancelOp(ctx, op.ID, &op)
+			return changed, err
+		},
+		"retry": func(s *Store, op Op) (bool, error) { return s.RetryShown(ctx, op) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, shown := start(t)

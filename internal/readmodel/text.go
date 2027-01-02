@@ -70,6 +70,13 @@ var (
 		"the moved task could not be made in Asana, so it went back to where it was made (task: %s)")
 	tNotKept = i18n.New("Asana に作れなかったタスクに付けていたもので、ローカルには置けません (タスク: %s)",
 		"it was on a task that could not be made in Asana, and the desk cannot hold it (task: %s)")
+	// The same of a send that was cancelled (Issue #480), stored too.
+	tParentCancelled = i18n.New("移した先のタスクの送信を取り消したため、元の場所に戻しました (移した先: %s)",
+		"the send of the task it was moved under was cancelled, so it went back to where it was (moved under: %s)")
+	tMovedCancelled = i18n.New("動かしたタスクの送信を取り消したため、作った場所に戻しました (タスク: %s)",
+		"the send of the moved task was cancelled, so it went back to where it was made (task: %s)")
+	tNotKeptCancelled = i18n.New("送信を取り消したタスクに付けていたもので、ローカルには置けません (タスク: %s)",
+		"it was on a task whose send was cancelled, and the desk cannot hold it (task: %s)")
 
 	tAttachments  = i18n.New("添付ファイルを取得できませんでした: %w", "could not fetch the attachments: %w")
 	tTemplatePlan = i18n.New("このワークスペースのプランでは、%sを API で使えません (Asana が 402 を返しました)",

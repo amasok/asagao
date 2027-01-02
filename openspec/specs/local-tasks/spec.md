@@ -1305,6 +1305,38 @@ TUI でローカルのタスクかプロジェクトを 1 つ消すとき、確�
 - **WHEN** ローカルから上げたものでないタスクの作成が 400 で断られる
 - **THEN** 作成は失敗で残り、下のサブタスクとコメントは送信待ちのまま残る
 
+### Requirement: 送信を取り消したときも下のものを戻す
+ローカルのタスクを上げる作成を、利用者が取り消した (TUI の「未送信」・`outbox discard`・`resolve_outbox`) か、それを含む承認待ちを捨てたときも、断られたときと同じ決まりで、下のものを同じトランザクションでローカルに戻し、置けないものを記録する (MUST)。違いは、記録の理由 (`cancelled`) とローカルの動きの種類 (`return`) だけとする。承認待ちを捨てるときは、承認の中の変更は (作ったサブタスクは下のものごと) 捨て、ほかを戻す。はじめから Asana に作る作成の取り消しは変えない。
+根拠: Issue #480; store/desk_return_tree.go (cancelOpTx); TestCancelledSendBringsBackItsTree, TestDiscardedApprovalReturnsWhatIsNotItsOwn, TestAttackCancelledSendFailsAtEveryWrite
+
+#### Scenario: 下に足してから取り消す
+- **WHEN** ローカルのタスクを上げ、送る前に下へサブタスク・孫・コメント・タグを足し、「未送信」で親の作成を取り消す
+- **THEN** サブタスクと孫とコメントは親の下に戻り、タグは捨てた変更に残る
+
+#### Scenario: 下のものも印を付けて取り消す
+- **WHEN** 親の作成と、下のサブタスクの作成の両方に印を付けて取り消す
+- **THEN** サブタスクは親と一緒に戻り、「そのまま」には数えない
+
+#### Scenario: 上げる承認待ちを捨てる
+- **WHEN** AI が上げる承認待ちの下に利用者がサブタスクを足し、その承認を TUI で捨てる
+- **THEN** 利用者のサブタスクは親と一緒にローカルに戻り、承認の中で AI が作ったサブタスクは残らない
+
+#### Scenario: 承認が作ったサブタスクの下に足したもの
+- **WHEN** 上げる承認待ちの中で AI が作ったサブタスクの下に、利用者が孫を足し、その承認を捨てる
+- **THEN** 確かめに消えるものとして孫の名前が出て、捨てると孫もサブタスクと一緒に消える (TestDiscardedApprovalDropsWhatIsUnderItsOwn)
+
+#### Scenario: 下に AI の承認待ちがある
+- **WHEN** 下に AI の承認待ちのサブタスクがあるタスクの作成を「未送信」から取り消す
+- **THEN** 理由を出して断り、何も変わらない
+
+### Requirement: 取り消す前に何が戻るかを見せる
+TUI の確かめと `--dry-run` は、一緒に戻るタスク・戻る移動・外れるものの数を、`resolve_outbox` は結果の数を出す (MUST)。承認待ちを捨てる確かめは、戻るものと消えるものを分けて並べる。数は、実際に取り消してから元に戻す下見で求め、下見は何も残さない。
+根拠: Issue #480; store/desk_return_tree.go (PreviewCancel); ui/format/format.go (CancelLines); TestPreviewCancelDoesNothing, TestCancelASendSaysWhatComesBack, TestOutsideLinesTellWhatComesBack, TestDiscardASendOfTheDesk, TestResolveOutboxReturnsTheTree
+
+#### Scenario: 戻る数と外れる数
+- **WHEN** 下にサブタスク 1 件と、そのフォロワーの変更を足したタスクの作成を「未送信」で取り消そうとする
+- **THEN** 確かめに「下のタスク 1 件も」戻ることと「1 件はローカルに置けないので外れます」が出て、答えるまで何も変わらない
+
 ### Requirement: 戻すときローカルに置けないものは記録する
 断られたタスクとその下のもののうち、ローカルに置けないもの (添付・タグ・フォロワー・作業時間・いいね・ほかの人の担当・承認とカスタムタイプの種類と状態・定義がキャッシュに無いフィールドの値) は、捨てた変更に、人や種類の名前も含めて中身ごと記録する (MUST)。添付のコピーは消さない。上げるときに積んだ担当と依存は、失わないので記録しない。
 根拠: Issue #472; store/desk_return_tree.go (keepRest・recordNotKept); TestRefusedTreeRecordsWhatIsNotKept

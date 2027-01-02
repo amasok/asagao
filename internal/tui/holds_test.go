@@ -58,6 +58,7 @@ var heldFields = []heldField{
 	{"list.marked", 0, holdMarks, "me", func(m *Model) { m.list.marked = map[string]bool{"501": true} }},
 	{"asanaState.inboxMarks", 0, holdMarks, "me", func(m *Model) { m.inboxMarks = map[string]bool{"1": true} }},
 	{"apv.asking", 0, holdDiscard, "me", func(m *Model) { m.apv.asking = true }},
+	{"waiting.asking", 0, holdDiscard, "me", func(m *Model) { m.waiting.asking = true }},
 	{"apv.picked", 0, holdApprovalMarks, "me", func(m *Model) { m.apv.picked = map[string]bool{tuiApvID: true} }},
 	{"apv.queue", overlayWaiting, holdQueue, "e", func(m *Model) { m.apv.queue = []string{tuiApvID} }},
 	{"apv.screen", overlayHelp, holdApprovalOff, "e", func(m *Model) {

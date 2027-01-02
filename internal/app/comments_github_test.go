@@ -295,10 +295,10 @@ func TestGitHubCommentTextAndList(t *testing.T) {
 	}
 	other := ops[0]
 	other.Payload = map[string]any{"body": "別の本文"}
-	if changed, err := st.DiscardShown(ctx, other); !changed || err != nil {
+	if _, changed, err := st.CancelOp(ctx, other.ID, &other); !changed || err != nil {
 		t.Errorf("another text: changed %v, %v", changed, err)
 	}
-	if changed, err := st.DiscardShown(ctx, ops[0]); changed || err != nil || len(ghCommentsQueued(t, st)) != 0 {
+	if _, changed, err := st.CancelOp(ctx, ops[0].ID, &ops[0]); changed || err != nil || len(ghCommentsQueued(t, st)) != 0 {
 		t.Errorf("discard: changed %v, %v", changed, err)
 	}
 }

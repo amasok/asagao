@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/asagao/internal/audit"
 	"github.com/amasok/asagao/internal/domain/desk"
 	"github.com/amasok/asagao/internal/domain/outbox"
 	"github.com/amasok/asagao/internal/domain/task"
@@ -20,7 +21,28 @@ import (
 // it (Issue #472, openspec/changes/archive/2027-01-02-keep-refused-subtasks design.md): the subtasks made
 // under it there, with theirs and their comments, were never sent, and would go with it.
 // They come back to the desk with it, where they were made; what the desk cannot hold is
-// recorded as dropped (readmodel.DiscardReasonNotKept), one by one.
+// recorded as dropped (readmodel.DiscardReasonNotKept), one by one. It is the same when the
+// send is cancelled (Issue #480, cancelOpTx): "refused" below is either.
+
+// returnWhy is how a send ended without its task made in Asana. What goes back to the desk
+// does not depend on it: only what is said of it does.
+type returnWhy struct {
+	reason string      // of the records of the creates
+	action desk.Action // of the rows of the activity
+	// definite: Asana's answer to the last request said that it did not make the task
+	// (sentSince).
+	definite bool
+	// the reasons of the records of a move under a task of the tree, of a move of one of
+	// its tasks, and of what the desk cannot hold, which name a task
+	parentGone, moved, notKept func(l i18n.Lang, name string) string
+}
+
+var (
+	sendRefused = returnWhy{reason: readmodel.DiscardReasonRejected, action: desk.ActionReturnRejected, definite: true,
+		parentGone: readmodel.DiscardReasonParentNotMade, moved: readmodel.DiscardReasonMovedNotMade, notKept: readmodel.DiscardReasonNotKept}
+	sendCancelled = returnWhy{reason: readmodel.DiscardReasonCancelled, action: desk.ActionReturn,
+		parentGone: readmodel.DiscardReasonParentCancelled, moved: readmodel.DiscardReasonMovedCancelled, notKept: readmodel.DiscardReasonNotKeptCancelled}
+)
 
 // refusedTask is a task not sent that goes back to the desk with the refused one.
 type refusedTask struct {
@@ -39,6 +61,7 @@ type refusedTree struct {
 	ctx     context.Context
 	tx      *sql.Tx
 	now     time.Time
+	why     returnWhy
 	tasks   []refusedTask // the refused one first, each after its parent, siblings as made
 	in      map[string]bool
 	me      string // the user's gid in Asana
@@ -54,12 +77,13 @@ type notKept struct {
 	names []string
 }
 
-// returnRefusedTree returns to the desk the task whose create root Asana refused (recorded
-// already), and every task not sent made under it, in tx, with their moves undone; and
-// drops them from the cache and the outbox. It returns what it recorded, in order: the
-// moves, the creates, and what the desk cannot hold.
-func (s *Store) returnRefusedTree(ctx context.Context, tx *sql.Tx, root *Op, now time.Time) ([]Discard, error) {
-	r := &refusedTree{s: s, ctx: ctx, tx: tx, now: now, in: map[string]bool{}, writers: map[string]string{}}
+// returnRefusedTree returns to the desk the task whose create root Asana refused, or whose
+// send was cancelled (why; recorded already), and every task not sent made under it, in tx,
+// with their moves undone; and drops them from the cache and the outbox. It returns what it
+// recorded, in order: the moves, the creates, and what the desk cannot hold. The approvals
+// settling are its caller's to end, even when nothing is left in them.
+func (s *Store) returnRefusedTree(ctx context.Context, tx *sql.Tx, root *Op, why returnWhy, now time.Time, settling ...string) ([]Discard, error) {
+	r := &refusedTree{s: s, ctx: ctx, tx: tx, now: now, why: why, in: map[string]bool{}, writers: map[string]string{}}
 	// (read before the entries and the tasks go: their rows of the activity tell them)
 	notes, err := vanishingApprovalsTx(ctx, tx)
 	if err != nil {
@@ -80,7 +104,87 @@ func (s *Store) returnRefusedTree(ctx context.Context, tx *sql.Tx, root *Op, now
 	if err := discardOpTx(ctx, tx, root); err != nil { // the tasks of the cache, and every entry of them
 		return nil, err
 	}
+	for _, id := range settling {
+		delete(notes, id)
+	}
 	return r.out, dropEmptiedApprovalsTx(ctx, tx, notes, now)
+}
+
+// cancelOpTx drops entry op, not sent, for the user (or an agent that may) who cancels it,
+// as discardOpTx does; the send of a local-only task takes back to the desk what was made
+// under it too (returnRefusedTree), and it returns what it recorded of that. settling are
+// the approvals being discarded.
+func (s *Store) cancelOpTx(ctx context.Context, tx *sql.Tx, op *Op, now time.Time, settling ...string) ([]Discard, error) {
+	if op.Kind == OpCreateTask {
+		send, err := deskSendOf(ctx, tx, op)
+		if err != nil {
+			return nil, err
+		}
+		if send {
+			d, err := s.recordDiscard(ctx, tx, op, sendCancelled.reason, now)
+			if err != nil {
+				return nil, err
+			}
+			tree, err := s.returnRefusedTree(ctx, tx, op, sendCancelled, now, settling...)
+			if err != nil {
+				return nil, err
+			}
+			withdrawn, err := withdrawnDeletesTx(ctx, tx, d.ID)
+			return slices.Concat([]Discard{d}, tree, withdrawn), err
+		}
+	}
+	return nil, discardOpTx(ctx, tx, op)
+}
+
+// CancelOp drops the change id not sent (DiscardOp), and returns what it recorded: what
+// went back to the desk with the send of a local-only task (Issue #480), none for another
+// change. With shown, only while it is what shown is: changed when it is not, or is gone
+// (nothing was done: read it again), compared in the transaction that drops it.
+func (s *Store) CancelOp(ctx context.Context, id int64, shown *Op) (ds []Discard, changed bool, err error) {
+	// The user drops it, and what undoing it drops with it (design-record.md 2.2): the
+	// discarded lines say user_discarded, by the user's entry point.
+	changed, err = s.resolveOp(withDropWhy(ctx, audit.ReasonUserDiscarded), id, shown, func(ctx context.Context, tx *sql.Tx, op *Op) (err error) {
+		ds, err = s.cancelOpTx(ctx, tx, op, time.Now())
+		return err
+	})
+	if err != nil || changed {
+		return nil, changed, err
+	}
+	return ds, false, nil
+}
+
+// PreviewCancel is what cancelling the changes shown, one after the other, would do: it is
+// done and put back, so that it says what CancelOp does.
+func (s *Store) PreviewCancel(ctx context.Context, shown []Op) ([]readmodel.CancelPreview, error) {
+	out := make([]readmodel.CancelPreview, len(shown))
+	err := s.tx(withDropWhy(ctx, audit.ReasonUserDiscarded), func(tx *sql.Tx) error {
+		for i := range shown {
+			op, err := getOpTx(ctx, tx, shown[i].ID)
+			if errors.Is(err, ErrNotFound) {
+				out[i].Gone = true
+				continue
+			} else if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "SAVEPOINT cancel"); err != nil {
+				return err
+			}
+			if err = ensureResolvable(ctx, tx, op); err == nil {
+				out[i].Discards, err = s.cancelOpTx(ctx, tx, op, time.Now())
+			}
+			if err != nil { // (refused: the others are not)
+				out[i] = readmodel.CancelPreview{Err: err}
+				if _, err := tx.ExecContext(ctx, "ROLLBACK TO cancel"); err != nil {
+					return err
+				}
+			}
+		}
+		return errPutBack
+	})
+	if errors.Is(err, errPutBack) {
+		err = nil
+	}
+	return out, err
 }
 
 // collect finds the tree by where its tasks were made (the parent their creates name), not
@@ -160,7 +264,7 @@ func (r *refusedTree) undoMoves() error {
 		if err != nil {
 			return err
 		}
-		if err := r.record(op, readmodel.DiscardReasonMovedNotMade(i18n.Default(), name)); err != nil {
+		if err := r.record(op, r.why.moved(i18n.Default(), name)); err != nil {
 			return err
 		}
 		if err := discardOpTx(r.ctx, r.tx, op); err != nil {
@@ -183,7 +287,7 @@ func (r *refusedTree) undoMoves() error {
 			if err != nil {
 				return err
 			}
-			return r.record(move, readmodel.DiscardReasonParentNotMade(i18n.Default(), to))
+			return r.record(move, r.why.parentGone(i18n.Default(), to))
 		}); err != nil {
 			return err
 		}
@@ -248,7 +352,7 @@ func (r *refusedTree) returnTasks() error {
 	for i, t := range r.tasks {
 		g := t.create.TaskGID
 		if i > 0 { // (the refused one is recorded already)
-			if err := r.record(&t.create, readmodel.DiscardReasonRejected); err != nil {
+			if err := r.record(&t.create, r.why.reason); err != nil {
 				return err
 			}
 		}
@@ -272,7 +376,7 @@ func (r *refusedTree) returnTasks() error {
 					}
 				}
 			}
-			if err := deskReturnSend(r.ctx, r.tx, g, desk.ActionReturnRejected, true, r.now); err != nil {
+			if err := deskReturnSend(r.ctx, r.tx, g, r.why.action, r.why.definite, r.now); err != nil {
 				return err
 			}
 		} else {
@@ -350,7 +454,7 @@ func (r *refusedTree) makeTask(t refusedTask, v refusedValues, parent string) (s
 	if err := w.returnFields(g, v.fields, nil); err != nil {
 		return "", err
 	}
-	return g, systemWrite(r.ctx, r.tx, r.now).log(desk.ActionReturnRejected, g, row.ProjectGID, row.Name)
+	return g, systemWrite(r.ctx, r.tx, r.now).log(r.why.action, g, row.ProjectGID, row.Name)
 }
 
 // markdownOr is rich text html as Markdown, or plain when that says nothing.
@@ -397,7 +501,7 @@ func (r *refusedTree) returnComments(t refusedTask, g string) error {
 	}
 	for _, op := range ops {
 		if t.commentsFromDesk[op.ID] {
-			if err := deskReturnOp(r.ctx, r.tx, &op, desk.ActionReturnRejected, true, r.now); err != nil {
+			if err := deskReturnOp(r.ctx, r.tx, &op, r.why.action, r.why.definite, r.now); err != nil {
 				return err
 			}
 			continue
@@ -580,7 +684,7 @@ func (r *refusedTree) recordNotKept() error {
 		if err != nil {
 			return err
 		}
-		if err := r.record(&k.op, readmodel.DiscardReasonNotKept(l, name)); err != nil {
+		if err := r.record(&k.op, r.why.notKept(l, name)); err != nil {
 			return err
 		}
 		if len(k.names) == 0 {

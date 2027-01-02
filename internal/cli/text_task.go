@@ -180,6 +180,7 @@ var (
 	tResolveKept    = i18n.New("#%d: こちらの値で上書きしました", "#%d: overwrote it with your value")
 	tResolveSent    = i18n.New("#%d: 送信しました", "#%d: sent")
 	tResolveUndone  = i18n.New("#%d を取り消しました（Asana の最新値は次の sync で反映されます）", "#%d cancelled (the next sync brings Asana's latest value)")
+	tResolveBack    = i18n.New("#%d を取り消したので、ローカルに戻しました", "#%d cancelled, so it went back to the desk")
 	tResolveCancel  = i18n.New("#%d を取り消しました", "#%d cancelled")
 )
 
@@ -191,6 +192,7 @@ var (
 	tPushAccount   = i18n.New("%s（まだ送っていません）\n%v", "%s (not sent yet)\n%v")
 	tPushBefore    = i18n.New("%s。ただし確かめたあとで Asana の値が変わっていたため、送らずに破棄しました", "%s, but Asana's value changed after it was checked, so it was discarded without sending")
 	tPushWithdrawn = i18n.New("%s。ただし変更の一部は、上の理由で取りやめました", "%s, but a part of the change was withdrawn, for the reason above")
+	tPushCancelled = i18n.New("%s。ただし送信が取り消されたため、ローカルに戻しました", "%s, but its send was cancelled, so it went back to the desk")
 	tPushReturned  = i18n.New("%s。ただし Asana が受け付けなかったため、ローカルに戻しました", "%s, but Asana did not take it, so it went back to the desk")
 	tPushNotKept   = i18n.New("%s。ただし Asana が受け付けなかったため、タスクはローカルに戻しました。上の「付いていません」のものは付け直してください", "%s, but Asana did not take it, so the task went back to the desk. Add again what is listed above as no longer on the task")
 	tPushDropped   = i18n.New("%s。ただし対象のタスクが Asana で削除されていたため、変更は破棄されました", "%s, but the task was deleted in Asana, so the change was discarded")
