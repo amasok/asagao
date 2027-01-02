@@ -1,7 +1,13 @@
 ## MODIFIED Requirements
 
 ### Requirement: 取りやめた変更は削除と分けて理由付きで知らせる
-取りやめたもの (マイルストーンへの変更・開始日・カスタムタイプ、削除、作成を断られた親への移動、作成を断られたタスクに付けていてローカルに置けないもの) は、「Asana で削除されたもの」とは別の見出しで知らせ、行に理由を出す (MUST, #285)。`outbox discarded` の文の出力と MCP の note でも、削除と分ける。見分けは、payload が開始日だけ、または種類とカスタムタイプだけの `update_task`・`update_project` か、`delete_task` で、理由がコードでも削除の文でもないこと。`set_parent` は、親を作れなかった理由のものだけ。作れなかったタスクに付けていてローカルに置けない変更は、種類によらず、その理由で見分ける。
+取りやめたものは、「Asana で削除されたもの」とは別の見出しで知らせ、行に理由を出す (MUST, #285)。`outbox discarded` の文の出力と MCP の note でも分ける。取りやめたものとは、理由がコードでも削除の文でもない次のもの。
+
+- payload が開始日だけ、または種類とカスタムタイプだけの `update_task`・`update_project`
+- `delete_task`
+- 親を作れなかった理由の `set_parent`
+- 作れなかったタスクに付けていてローカルに置けない理由のもの (種類によらない)
+
 根拠: readmodel/discard.go (Withdrawn、DeletedInAsana); ui/format/format.go (DiscardGroup、DiscardLine); mcpserver/server.go; TestDiscardWithdrawnHeadingAndReason, TestDiscardWithdrawnExcludes
 
 #### Scenario: マイルストーンへの変更を取りやめた
